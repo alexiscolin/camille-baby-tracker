@@ -1,10 +1,9 @@
-import { MEAL_SLOTS } from '../types/food';
+import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Acceptance, FoodUnit, MealSlot } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
 
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
-const MAX_FOOD_NAME = 100;
 
 const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
@@ -42,7 +41,7 @@ function parseItem(raw: unknown): VoiceMealResponseItem | null {
   return {
     heard: heard.slice(0, MAX_HEARD),
     foodId,
-    newFoodName: newFoodName === null ? null : newFoodName.slice(0, MAX_FOOD_NAME),
+    newFoodName: newFoodName === null ? null : newFoodName.slice(0, MAX_FOOD_NAME_LENGTH),
     alternatives: alternatives.filter(isString),
     quantity,
     unit,

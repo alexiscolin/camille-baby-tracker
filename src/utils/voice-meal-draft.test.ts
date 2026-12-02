@@ -73,6 +73,18 @@ describe('toVoiceDraft', () => {
         { isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add as new' },
       ]);
     });
+    it('should fall back to heard when newFoodName is blank', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'kabocha', foodId: null, newFoodName: '   ' })] }), ctx());
+      expect(d.questions[0].pick?.choices).toEqual([{ isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add as new' }]);
+    });
+    it('should offer the catalog entry instead of Add as new when the new name matches its id', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'pumpkin', foodId: null, newFoodName: 'Pumpkin' })] }), ctx());
+      expect(d.questions[0].pick?.choices).toEqual([{ foodId: 'pumpkin', name: 'Pumpkin', label: 'Pumpkin' }]);
+    });
+    it('should not repeat that catalog entry when it is already an alternative', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'pumpkin', foodId: null, newFoodName: 'Pumpkin', alternatives: ['pumpkin'] })] }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['pumpkin']);
+    });
     it('should trim the new food name to 100 characters', () => {
       const long = 'a'.repeat(150);
       const d = toVoiceDraft(res({ items: [item({ foodId: null, newFoodName: long })] }), ctx());
@@ -100,6 +112,11 @@ describe('toVoiceDraft', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: 'okayu', foodId: 'okayu-7x', alternatives: ['okayu-5x'] })] }), ctx());
       expect(d.questions).toEqual([]);
       expect(d.ready.map((r) => r.foodId)).toEqual(['okayu-7x']);
+    });
+    it('should ask when any alternative carries an allergen', () => {
+      const catalog = [...CATALOG, { id: 'okayu-wheat', name: 'Wheat okayu', usageCount: 0, allergens: ['wheat' as const] }];
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['okayu-wheat'] })] }), ctx({ catalog }));
+      expect(d.questions[0].pick?.kind).toBe('variant');
     });
     it('should ask when the chosen food was never used', () => {
       const d = toVoiceDraft(res({ items: [item({ foodId: 'pumpkin', alternatives: ['carrot'] })] }), ctx());
@@ -137,6 +154,31 @@ describe('toVoiceDraft', () => {
         expect(q.pick).toBeDefined();
         expect(q.food).toBeUndefined();
       }
+    });
+  });
+
+  describe('choices exclude foods already taken', () => {
+    it('should drop a food already in the form from variant choices', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-whole-boiled', 'egg-white'] })] }),
+        ctx({ existingFoodIds: ['egg-white'] }));
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-whole-boiled']);
+    });
+    it('should drop a food settled earlier in the draft from variant and unknown choices', () => {
+      const d = toVoiceDraft(res({
+        items: [item(), item({ heard: 'x', foodId: null, alternatives: ['carrot', 'banana'] })],
+      }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['banana', 'x']);
+    });
+    it('should drop a taken food from unknown-food choices', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'x', foodId: null, alternatives: ['carrot', 'banana'] })] }),
+        ctx({ existingFoodIds: ['carrot'] }));
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['banana', 'x']);
+    });
+    it('should fall back to the row logic when filtering leaves no alternative', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'] })] }),
+        ctx({ existingFoodIds: ['egg-white'] }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk']);
     });
   });
 
@@ -227,7 +269,7 @@ describe('toVoiceDraft', () => {
     it('should count rows already in the form through the capacity the caller gives', () => {
       const d = toVoiceDraft(res(), ctx({ capacity: 0 }));
       expect(d.ready).toEqual([]);
-      expect(d.hints).toEqual(['overflow', 'empty']);
+      expect(d.hints).toEqual(['overflow']);
     });
     it('should not hint overflow when everything fits exactly', () => {
       const d = toVoiceDraft(res({ items: [item(), item({ foodId: 'banana' })] }), ctx({ capacity: 2 }));
@@ -317,10 +359,25 @@ describe('toVoiceDraft', () => {
     it('should not reject a said time when the form is on a past day and no day was said', () => {
       expect(toVoiceDraft(res({ time: '23:00' }), ctx({ formDay: '2026-12-01' })).time).toBe('23:00');
     });
-    it('should hint a badly formatted said time and fall back to the slot default', () => {
-      const d = toVoiceDraft(res({ time: '7pm', mealSlot: 'dinner', daysAgo: 1 }), ctx());
-      expect(d.time).toBe('18:00');
+    it('should hint a badly formatted said time and apply no time at all', () => {
+      const d = toVoiceDraft(res({ time: '19h30', mealSlot: 'dinner', daysAgo: 1 }), ctx());
+      expect(d.time).toBeUndefined();
       expect(d.hints).toContain('time-rejected');
+    });
+    it('should apply no day, slot, time or day hint when there is nothing to fill', () => {
+      const said = { daysAgo: 1, mealSlot: 'dinner' as const, time: '19:00' };
+      for (const items of [[], [item()]]) {
+        const d = toVoiceDraft(res({ ...said, items }), ctx({ existingFoodIds: ['carrot'] }));
+        expect(d.day).toBeUndefined();
+        expect(d.mealSlot).toBeUndefined();
+        expect(d.time).toBeUndefined();
+        expect(d.hints).not.toContain('day-changed');
+        expect(d.hints).not.toContain('time-rejected');
+      }
+    });
+    it('should not hint empty when everything was skipped as duplicate or overflow', () => {
+      expect(toVoiceDraft(res(), ctx({ existingFoodIds: ['carrot'] })).hints).toEqual(['duplicate']);
+      expect(toVoiceDraft(res(), ctx({ capacity: 0 })).hints).toEqual(['overflow']);
     });
     it.each(['24:00', '9:30', '12:60', ''])('should reject the time %j', (time) => {
       const d = toVoiceDraft(res({ time, daysAgo: 1 }), ctx());

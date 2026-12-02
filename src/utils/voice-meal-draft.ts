@@ -31,31 +31,41 @@ function toChoices(entries: CatalogEntry[]): FoodChoice[] {
   return entries.map((e, i) => ({ foodId: e.id, name: e.name, label: labels[i] }));
 }
 
-/** Known catalog entries named as alternatives, without the chosen one or repeats. */
-function knownAlternatives(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
+/** Known catalog entries named as alternatives, without the chosen one, repeats or taken foods. */
+function knownAlternatives(
+  item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>, taken: Set<string>,
+): CatalogEntry[] {
   const seen = new Set<string | null>([item.foodId]);
   const entries: CatalogEntry[] = [];
   for (const id of item.alternatives) {
     const entry = catalog.get(id);
-    if (!entry || seen.has(id)) continue;
+    if (!entry || seen.has(id) || taken.has(id)) continue;
     seen.add(id);
     entries.push(entry);
   }
   return entries;
 }
 
-/** Ambiguity worth a question: allergen food, never-used food, or a more-used alternative. */
+/** Ambiguity worth a question: an allergen on either side, a never-used food, or a more-used alternative. */
 function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]): boolean {
   if (alternatives.length === 0) return false;
   return chosen.allergens.length > 0
     || chosen.usageCount === 0
+    || alternatives.some((a) => a.allergens.length > 0)
     || alternatives.some((a) => a.usageCount > chosen.usageCount);
 }
 
-function unknownFoodChoices(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): FoodChoice[] {
-  const choices = toChoices(knownAlternatives(item, catalog));
-  const name = (item.newFoodName ?? item.heard).trim().slice(0, MAX_FOOD_NAME_LENGTH).trim();
-  if (name) choices.push({ isNew: true, foodId: slugify(name), name, label: 'Add as new' });
+/** Listed alternatives, then the catalog food the new name would collide with, else Add as new. */
+function unknownFoodChoices(
+  item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>, taken: Set<string>,
+): FoodChoice[] {
+  const entries = knownAlternatives(item, catalog, taken);
+  const name = (item.newFoodName?.trim() || item.heard.trim()).slice(0, MAX_FOOD_NAME_LENGTH).trim();
+  const sameId = name ? slugify(name) : '';
+  const existing = catalog.get(sameId);
+  if (existing && !taken.has(existing.id) && !entries.includes(existing)) entries.push(existing);
+  const choices = toChoices(entries);
+  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: 'Add as new' });
   return choices;
 }
 
@@ -74,15 +84,15 @@ type Settled =
   | { kind: 'row'; foodId: string; row: MealItem }
   | { kind: 'question'; foodId: string | null; question: VoiceQuestion };
 
-function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): Settled {
+function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>, taken: Set<string>): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   const amount = validAmount(item);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    question.pick = { kind: 'unknown', choices: unknownFoodChoices(item, catalog) };
+    question.pick = { kind: 'unknown', choices: unknownFoodChoices(item, catalog, taken) };
     return { kind: 'question', foodId: null, question };
   }
-  const alternatives = knownAlternatives(item, catalog);
+  const alternatives = knownAlternatives(item, catalog, taken);
   if (needsVariantQuestion(chosen, alternatives)) {
     const question = baseQuestion(item, amount);
     question.pick = { kind: 'variant', choices: toChoices([chosen, ...alternatives].sort(byUsageThenName)) };
@@ -105,8 +115,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   const ready: MealItem[] = [];
   const questions: VoiceQuestion[] = [];
   for (const item of res.items) {
-    const settled = settleItem(item, catalog);
-    if (settled.foodId !== null && taken.has(settled.foodId)) {
+    if (item.foodId !== null && catalog.has(item.foodId) && taken.has(item.foodId)) {
       hints.add('duplicate');
       continue;
     }
@@ -114,6 +123,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
       hints.add('overflow');
       continue;
     }
+    const settled = settleItem(item, catalog, taken);
     if (settled.foodId !== null) taken.add(settled.foodId);
     if (settled.kind === 'row') ready.push(settled.row);
     else questions.push(settled.question);
@@ -122,19 +132,16 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
 }
 
 /**
- * A said time wins (rejected when malformed or later than now on today, with a hint);
- * without a usable said time, the slot's default, dropped silently when it is still ahead today.
+ * A said time wins; malformed or later than now on today, it is rejected with a hint and the
+ * form keeps its time. Not said: the slot's default, dropped silently when still ahead today.
  */
 function pickTime(res: VoiceMealResponse, day: string, now: Date, hints: Set<VoiceHint>): string | undefined {
   const isToday = day === format(now, 'yyyy-MM-dd');
   const tooLate = (time: string) => isToday && time > format(now, 'HH:mm');
   if (res.time !== null) {
-    if (TIME_FORMAT.test(res.time)) {
-      if (!tooLate(res.time)) return res.time;
-      hints.add('time-rejected');
-      return undefined;
-    }
+    if (TIME_FORMAT.test(res.time) && !tooLate(res.time)) return res.time;
     hints.add('time-rejected');
+    return undefined;
   }
   if (res.mealSlot === null) return undefined;
   const fallback = DEFAULT_SLOT_TIMES[res.mealSlot];
@@ -163,10 +170,12 @@ function buildWhen(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHi
  */
 export function toVoiceDraft(res: VoiceMealResponse, ctx: DraftContext): VoiceDraft {
   const hints = new Set<VoiceHint>();
-  const when = ctx.allowSlotTime ? buildWhen(res, ctx, hints) : {};
+  const { ready, questions } = buildItems(res, ctx, hints);
+  const nothingToFill = ready.length === 0 && questions.length === 0;
+  // Nothing to fill: the form stays as it is, day, slot and time included.
+  const when = ctx.allowSlotTime && !nothingToFill ? buildWhen(res, ctx, hints) : {};
   if (res.mentionsReaction) hints.add('reaction');
   if (res.multipleMeals) hints.add('multiple-meals');
-  const { ready, questions } = buildItems(res, ctx, hints);
-  if (ready.length === 0 && questions.length === 0) hints.add('empty');
+  if (nothingToFill && !hints.has('duplicate') && !hints.has('overflow')) hints.add('empty');
   return { transcript: res.transcript, ready, questions, ...when, hints: [...hints] };
 }
