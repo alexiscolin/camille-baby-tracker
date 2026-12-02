@@ -149,3 +149,13 @@ export interface MealEvent extends BaseEvent {
 }
 
 export const MAX_MEAL_ITEMS = 12;
+/** firestore.rules caps a food name at 100 characters. */
+export const MAX_FOOD_NAME_LENGTH = 100;
+
+/** Meal time applied when a slot is said without a time. */
+export const DEFAULT_SLOT_TIMES: Record<MealSlot, string> = {
+  breakfast: '08:00',
+  lunch: '12:00',
+  snack: '16:00',
+  dinner: '18:00',
+};

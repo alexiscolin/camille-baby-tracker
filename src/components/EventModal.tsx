@@ -18,7 +18,7 @@ import { MedicationFields } from './EventModal/MedicationFields';
 import { MilestoneFields } from './EventModal/MilestoneFields';
 import { MealFields } from './EventModal/MealFields';
 import { buildReactionPayload, markFirstTry, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
-import { MAX_MEAL_ITEMS } from '../types/food';
+import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, Reaction } from '../types/food';
 import type { EventType, FeedingType, BabyEvent, FeedingEvent, PoopEvent, MedicationEvent } from '../types/events';
 import { getTimeString, addMinutesToTime, computeDurationMinutes } from '../utils/time';
@@ -27,8 +27,6 @@ import styles from './EventModal.module.css';
 const MAX_TEXT_LENGTH = 200;
 const MAX_NOTES_LENGTH = 500;
 const MAX_DURATION_MINUTES = 300;
-/** firestore.rules caps a food name at 100 characters. */
-const MAX_FOOD_NAME_LENGTH = 100;
 
 type EventModalProps = {
   familyId: string;
