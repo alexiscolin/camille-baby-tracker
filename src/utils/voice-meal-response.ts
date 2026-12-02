@@ -5,9 +5,9 @@ import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
 
-const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
-const ACCEPTANCES: readonly Acceptance[] = ['all', 'most', 'half', 'taste', 'refused'];
+export const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+export const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
+export const ACCEPTANCES: readonly Acceptance[] = ['all', 'most', 'half', 'taste', 'refused'];
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);

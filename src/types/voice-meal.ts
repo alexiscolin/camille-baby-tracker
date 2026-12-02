@@ -1,6 +1,9 @@
 import type { Acceptance, FoodUnit, MealItem, MealSlot } from './food';
 import type { Allergen } from '../utils/allergens';
 
+/** Typed meal descriptions are cut to this many characters before they reach the model. */
+export const MAX_VOICE_TEXT_LENGTH = 1000;
+
 export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; allergens: Allergen[] }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null }
