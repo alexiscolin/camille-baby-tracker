@@ -22,7 +22,7 @@
 - UI copy is English, matching the meal form. Questions are one short line using the parent's own words in « » quotes, then tap options.
 - `firebase/ai` and `firebase/app-check` are imported **only** inside the lazily loaded service chunk (`src/services/voice-meal-ai.ts` and its imports). Nothing on the first-paint path imports them.
 - The App Check debug provider exists only when `import.meta.env.DEV` is true. `localhost` is never a reCAPTCHA domain.
-- Env vars: `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` (in `.env`, public), `VITE_APPCHECK_DEBUG_TOKEN` (in `.env.local`, dev only, untracked — `.env.*` is already gitignored).
+- Env vars: `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` (in `.env`, public), `VITE_APPCHECK_DEBUG_TOKEN` (in `.env.development.local`, loaded by Vite in dev only, untracked — `.env.*` is already gitignored).
 - Limits (from the spec): recording auto-stops at **60 000 ms**; typed text capped at **1 000** characters; **`MAX_MEAL_ITEMS` = 12** counts rows **and** open questions; new-food names trimmed to **100** characters (`MAX_FOOD_NAME_LENGTH`); amount question options **½ · 1 · 2 · 3 tsp**.
 - The model never computes a date and is never told today's date: it reports the day as said; `resolveSpokenDay` computes it on the device.
 - Never pre-select an answer. Never fill the reaction block. Never change day/slot/time in edit mode.
