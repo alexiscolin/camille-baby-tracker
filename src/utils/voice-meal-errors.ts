@@ -47,12 +47,13 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
   'mic-unsupported': 'No microphone here. Type instead.',
   interrupted: 'Recording stopped. Try again.',
   offline: 'No connection. Try again.',
-  // Online, but the request got no answer: a weak or captive connection, or the SDK's 30 s timeout.
+  // Online, but the request got no answer: a weak or captive connection, the SDK's 30 s timeout, or
+  // App Check failing for a moment (backing off for seconds, reCAPTCHA).
   connection: 'No connection or too slow. Try again.',
   // 429 is also the per-minute rate limit, not only the monthly cap: Retry stays.
   limit: 'Too many requests or AI limit reached. Try again in a minute.',
-  // An App Check failure (refused, throttled for a day after a 403, reCAPTCHA) or a 401 sign-in
-  // rejection: Retry cannot fix either. No reload button: a reload would lose the form.
+  // App Check refused (a 403 or 404 blocks it for a day) or a 401 sign-in rejection: Retry cannot
+  // fix either. No reload button: a reload would lose the form.
   auth: "Dictation couldn't verify this app. Add foods by hand, or reopen the app.",
   unavailable: 'Dictation is unavailable right now.',
   'bad-response': "Couldn't analyse. Try again, or add foods by hand.",
@@ -79,6 +80,12 @@ const httpStatus = (err: object): number | undefined => {
 const SDK_TIMEOUT_MESSAGE = 'Timeout has expired.';
 /** How @firebase/ai 2.13 starts the message of every request that failed, with or without a response. */
 const REQUEST_FAILED = 'Error fetching from';
+/**
+ * The token exchange answered 403 or 404, as @firebase/app-check 0.11 words it: « 403 error. Attempts
+ * allowed again after… » (initial-throttle, throttled), « HTTP status: 403. » (fetch-status-error).
+ * Only those block for a day (setBackoff); any other status backs off for seconds.
+ */
+const APP_CHECK_REFUSED = /\b40[34] error\. Attempts allowed|HTTP status: 40[34]\./;
 
 /**
  * Built from what @firebase/ai 2.13 throws (makeRequest, dist/esm/index.esm.js): an HTTP error
@@ -104,10 +111,9 @@ export function classifyVoiceError(err: unknown, online: boolean): VoiceErrorKin
   if (err instanceof BadResponseError) return 'bad-response';
   if (err instanceof OutdatedAppError) return 'outdated';
 
-  // App Check's token exchange could not reach the network: a connection problem, not this app.
-  if (message.includes('(appCheck/fetch-network-error)')) return 'connection';
-  // Any other App Check failure: refused, throttled (a day after a 403), reCAPTCHA. Retry cannot help.
-  if (message.includes('(appCheck/')) return 'auth';
+  // App Check refused this app: Retry cannot help for a day. Any other App Check failure (no network,
+  // a backoff after a 5xx or 429, reCAPTCHA) passes in seconds: Retry can.
+  if (message.includes('(appCheck/')) return APP_CHECK_REFUSED.test(message) ? 'auth' : 'connection';
 
   const status = httpStatus(err);
   if (status === 401) return 'auth';

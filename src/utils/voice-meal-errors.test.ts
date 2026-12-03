@@ -16,7 +16,13 @@ const httpError = (status: number, statusText = '') =>
   aiError('fetch-error', `Error fetching from ${URL}: [${status} ${statusText}] message`, { status, statusText });
 /** Anything that failed before a response, App Check included, rewrapped with code 'error' and no status (lines 1754-1760). */
 const beforeResponse = (cause: string) => aiError('error', `Error fetching from ${URL}: ${cause}`);
-const appCheck = (code: string) => beforeResponse(`AppCheck: something about it (appCheck/${code}).`);
+/** App Check's own message (ERRORS in @firebase/app-check 0.11), as makeRequest wraps it. */
+const appCheck = (code: string, text: string) => beforeResponse(`AppCheck: ${text} (appCheck/${code}).`);
+/** The token exchange answered `status`: the first failure, then every call until the backoff ends. */
+const appCheckBackoff = (status: number, after: string) => [
+  appCheck('initial-throttle', `${status} error. Attempts allowed again after ${after}`),
+  appCheck('throttled', `Requests throttled due to previous ${status} error. Attempts allowed again after ${after}`),
+];
 /** The SDK's own 30 s request timeout, rethrown as is (lines 1696 and 1757). */
 const sdkTimeout = () => new DOMException('Timeout has expired.', 'AbortError');
 
@@ -56,17 +62,23 @@ describe('classifyVoiceError', () => {
   it('should map 401 to auth', () => {
     expect(classifyVoiceError(httpError(401, 'Unauthorized'), true)).toBe('auth');
   });
-  it.each(['throttled', 'initial-throttle', 'recaptcha-error', 'fetch-status-error'])(
-    'should map an App Check failure (appCheck/%s) to auth', (code) => {
-      expect(classifyVoiceError(appCheck(code), true)).toBe('auth');
-    });
-  it('should map the real throttled App Check error to auth', () => {
-    const err = beforeResponse('AppCheck: Requests throttled due to previous 403 error. '
-      + 'Attempts allowed again after 23h:59m:59s (appCheck/throttled).');
-    expect(classifyVoiceError(err, true)).toBe('auth');
+  // App Check blocks for a day only after a 403 or 404 (setBackoff); any other status backs off for seconds.
+  it.each([403, 404])('should map App Check refused with a %i, blocked for a day, to auth', (status) => {
+    for (const err of appCheckBackoff(status, '01d:00m:00s')) expect(classifyVoiceError(err, true)).toBe('auth');
+    // Debug builds exchange the token directly, without the throttle wrapper.
+    const debug = appCheck('fetch-status-error', `Fetch server returned an HTTP error status. HTTP status: ${status}.`);
+    expect(classifyVoiceError(debug, true)).toBe('auth');
+  });
+  it.each([429, 500, 503])('should map App Check backing off after a %i to a connection problem, with Retry', (status) => {
+    for (const err of appCheckBackoff(status, '00m:02s')) expect(classifyVoiceError(err, true)).toBe('connection');
+  });
+  it('should map a reCAPTCHA failure to a connection problem, with Retry', () => {
+    expect(classifyVoiceError(appCheck('recaptcha-error', 'ReCAPTCHA error.'), true)).toBe('connection');
   });
   it('should map App Check failing to reach the network to a connection problem', () => {
-    expect(classifyVoiceError(appCheck('fetch-network-error'), true)).toBe('connection');
+    const err = appCheck('fetch-network-error',
+      'Fetch failed to connect to a network. Check Internet connection. Original error: Load failed.');
+    expect(classifyVoiceError(err, true)).toBe('connection');
   });
   it.each(['Load failed', 'Failed to fetch', 'NetworkError when attempting to fetch resource.'])(
     'should map a request that got no response (%s) to a connection problem', (cause) => {
