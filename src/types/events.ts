@@ -6,7 +6,7 @@ export type EventType = 'feeding' | 'pee' | 'poop' | 'medication' | 'bath' | 'me
 export type FeedingType = 'breast' | 'bottle';
 
 /** Which milk the baby still drinks, for the nutrient targets. */
-export type MilkSource = 'breast' | 'formula' | 'mixed' | 'none';
+export type MilkSource = 'breast' | 'formula' | 'mixed' | 'cow' | 'none';
 
 /** @deprecated Legacy type from when each event tracked a single side */
 export type LegacyFeedingType = 'left' | 'right';

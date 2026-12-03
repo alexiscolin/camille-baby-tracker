@@ -21,6 +21,12 @@ describe('ironOutlook', () => {
     expect(at({ source: 'formula', mlPerDay: 450 }).needFromFood).toBeGreaterThan(0);
   });
 
+  it('should still suggest iron-rich food for a toddler on cow\'s milk', () => {
+    const o = at({ ageMonths: 14, source: 'cow', mlPerDay: 450 });
+    expect(o.suggestions.length).toBeGreaterThan(0);
+    expect(o.fromMilk).toBeLessThan(0.5);
+  });
+
   it('should ask the meals for the lot once milk has stopped', () => {
     expect(at({ source: 'none', mlPerDay: 0 }).needFromFood).toBeCloseTo(4.5, 2);
   });

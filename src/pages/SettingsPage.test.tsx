@@ -71,6 +71,25 @@ describe('SettingsPage', () => {
     expect(mockUpdateBaby).toHaveBeenCalledWith('fam-1', 'baby-1', { milkSource: 'formula' });
   });
 
+  it('should save cow\'s milk as the milk source', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage {...baseProps} baby={makeBaby()} />);
+    await user.click(screen.getByRole('button', { name: 'Cow' }));
+    expect(mockUpdateBaby).toHaveBeenCalledWith('fam-1', 'baby-1', { milkSource: 'cow' });
+  });
+
+  it('should hint that cow\'s milk is a 12 months on drink for a younger baby', () => {
+    render(<SettingsPage {...baseProps}
+      baby={makeBaby({ milkSource: 'cow', birthDate: Timestamp.fromDate(subMonths(new Date(), 10)) })} />);
+    expect(screen.getByText(/cow's milk is usually introduced as a drink from 12 months/i)).toBeInTheDocument();
+  });
+
+  it('should not hint about cow\'s milk once she is past 12 months', () => {
+    render(<SettingsPage {...baseProps}
+      baby={makeBaby({ milkSource: 'cow', birthDate: Timestamp.fromDate(subMonths(new Date(), 14)) })} />);
+    expect(screen.queryByText(/cow's milk is usually introduced/i)).not.toBeInTheDocument();
+  });
+
   it('should save the daily milk volume', () => {
     render(<SettingsPage {...baseProps} baby={makeBaby()} />);
     fireEvent.change(screen.getByLabelText(/milk per day/i), { target: { value: '500' } });

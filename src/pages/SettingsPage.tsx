@@ -13,11 +13,12 @@ import { SegmentedControl } from '../components/SegmentedControl';
 import type { Baby, BabySex, EventType, MilkSource } from '../types/events';
 import styles from './SettingsPage.module.css';
 
-const MILK_SOURCES = ['breast', 'formula', 'mixed', 'none'] as const;
+const MILK_SOURCES = ['breast', 'formula', 'mixed', 'cow', 'none'] as const;
 const MILK_SOURCE_LABELS: Record<MilkSource, string> = {
   breast: 'Breast',
   formula: 'Formula',
   mixed: 'Mixed',
+  cow: 'Cow',
   none: 'None',
 };
 /** Mirrors the ceiling in firestore.rules: a typo guard, not a recommendation. */
@@ -303,6 +304,11 @@ export function SettingsPage({ familyId, babyId, baby }: SettingsPageProps) {
                 void saveWeaning(() => updateBaby(familyId, babyId, { milkSource }))}
               labels={MILK_SOURCE_LABELS}
             />
+            {baby?.milkSource === 'cow' && ageMonths < 12 && (
+              <p className={styles.hint}>
+                Cow&apos;s milk is usually introduced as a drink from 12 months.
+              </p>
+            )}
           </div>
           <div className={styles.field}>
             <label className={styles.label} htmlFor="milk-ml">Milk per day (ml)</label>

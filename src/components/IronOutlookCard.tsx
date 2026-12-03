@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { MILK_NAME } from '../utils/nutrient-weather';
 import type { IronOutlook } from '../utils/iron-outlook';
 import type { MilkSource } from '../types/events';
 import type { SeedFood } from '../types/food';
@@ -16,12 +17,8 @@ interface IronOutlookCardProps {
 /** One decimal is the precision the figures deserve; two would imply a scale we do not have. */
 const mg = (value: number) => `${value.toFixed(1)} mg`;
 
-const MILK_NOUN: Record<MilkSource, string> = {
-  breast: 'Breast milk',
-  mixed: 'Breast milk',
-  formula: 'Formula',
-  none: 'Milk',
-};
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * Iron gets a plain-language answer of its own, because the grid cannot give
@@ -59,7 +56,7 @@ export function IronOutlookCard({
             )}
           </p>
           <p className={styles.detail}>
-            {MILK_NOUN[source]} brings {mg(fromMilk)} of the {mg(need)} she needs
+            {capitalise(MILK_NAME[source])} brings {mg(fromMilk)} of the {mg(need)} she needs
             {source === 'none' ? '' : ` at ${mlPerDay} ml a day`}.
             {!startsAtSixMonths && shortBy > 0 && ` Today her meals are ${mg(shortBy)} short.`}
             {!startsAtSixMonths && shortBy === 0 && ' Her meals are there.'}

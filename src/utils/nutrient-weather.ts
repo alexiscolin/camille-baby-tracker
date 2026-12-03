@@ -21,7 +21,21 @@ export const MILK_FOOD_ID: Record<MilkSource, string | null> = {
   breast: 'human-milk',
   mixed: 'human-milk',
   formula: 'formula-prepared',
+  cow: 'milk-whole',
   none: null,
+};
+
+/**
+ * How each milk reads in a sentence. `cow` is credited with the whole-milk row
+ * (per 100 g, so 100 mL is treated as 100 g: a 3 % under-credit that errs
+ * toward suggesting iron), never formula's added iron.
+ */
+export const MILK_NAME: Record<MilkSource, string> = {
+  breast: 'breast milk',
+  mixed: 'breast milk',
+  formula: 'formula',
+  cow: "cow's milk",
+  none: 'milk',
 };
 
 export type NutrientKind = 'target' | 'limit' | 'context';
