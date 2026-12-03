@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { toVoiceDraft } from './voice-meal-draft';
 import { parseVoiceMealResponse } from './voice-meal-response';
+import { buildCatalog } from './voice-meal-catalog';
+import { FOOD_SEED } from '../data/food-seed';
 
 // A pure function: building a draft must never start Firebase (no project config needed).
 vi.mock('../services/firebase', () => {
@@ -282,6 +284,26 @@ describe('toVoiceDraft', () => {
     });
     it('should still ask when the words are the name of an alternative, not of the chosen food', () => {
       const d = toVoiceDraft(res({ items: [silkenTofu({ heard: 'firm tofu' })] }), ctx());
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+    it.each([
+      // « もやし » is mung bean sprouts, and also inside 大豆もやし (soybean sprouts, soy).
+      ['もやし', 'moyashi-boiled', 'soybean-sprouts-boiled'],
+      // « もも » is peach, and also inside 鶏もも肉 (chicken thigh).
+      ['もも', 'peach', 'chicken-thigh-boiled'],
+    ])('should still ask for « %s » on the real seed: the words are part of an alternative\'s name', (heard, chosen, alternative) => {
+      const catalog = buildCatalog([], FOOD_SEED);
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: chosen, alternatives: [alternative] })] }), ctx({ catalog }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId).sort()).toEqual([chosen, alternative].sort());
+    });
+    it('should still ask when the words are inside an alternative\'s English name', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'apple', name: 'Apple', usageCount: 0, allergens: [] },
+        { id: 'pineapple', name: 'Pineapple', usageCount: 0, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ heard: 'apple', foodId: 'apple', alternatives: ['pineapple'] })] }), ctx({ catalog }));
       expect(d.questions[0].pick?.kind).toBe('variant');
     });
   });

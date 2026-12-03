@@ -54,21 +54,29 @@ const LEADING_ARTICLE = /^(?:de l['’]\s*|(?:du|de la|des|une|un)\s+)/;
 /** Spaces, punctuation and symbols around the words: quotes, a final full stop. */
 const SURROUNDING_PUNCTUATION = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
 
-/** Words reduced for an exact-name comparison: lower case, no accents, single spaces, no article. */
+/** Words reduced for a name comparison: lower case, no accents, single spaces, no article. */
 function comparable(words: string): string {
   return words
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ')
     .replace(SURROUNDING_PUNCTUATION, '')
     .replace(LEADING_ARTICLE, '');
 }
 
-/** The words said are exactly this food's name or Japanese name (« silken tofu »): no variant to ask. */
-function namesFood(heard: string, food: CatalogEntry): boolean {
+const comparableNames = (food: CatalogEntry) =>
+  [food.name, food.nameJa].filter((name): name is string => name !== undefined).map(comparable);
+
+/**
+ * The words said are exactly the chosen food's name or Japanese name (« silken tofu ») and no
+ * alternative's name contains them: no variant to ask. Words inside a more specific variant's
+ * name (« もやし » in 大豆もやし) are generic, so the model's hesitation is still asked.
+ */
+function namesOnlyChosen(heard: string, chosen: CatalogEntry, alternatives: CatalogEntry[]): boolean {
   const said = comparable(heard);
-  return said !== '' && [food.name, food.nameJa].some((name) => name !== undefined && comparable(name) === said);
+  if (said === '' || !comparableNames(chosen).includes(said)) return false;
+  return !alternatives.some((alternative) => comparableNames(alternative).some((name) => name.includes(said)));
 }
 
 /** Ambiguity worth a question: an allergen on either side, a never-used food, or a more-used alternative. */
@@ -121,8 +129,8 @@ function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEnt
     return { kind: 'question', settles: null, question };
   }
   const alternatives = knownAlternatives(item, catalog);
-  // Only an exact name skips the question: a generic word (« tofu ») is still asked.
-  if (!namesFood(item.heard, chosen) && needsVariantQuestion(chosen, alternatives)) {
+  // Only an exact name that no alternative shares skips the question: « tofu » is still asked.
+  if (!namesOnlyChosen(item.heard, chosen, alternatives) && needsVariantQuestion(chosen, alternatives)) {
     const question = baseQuestion(item, amount);
     question.pick = { kind: 'variant', choices: toChoices([chosen, ...alternatives].sort(byUsageThenName)) };
     return { kind: 'question', settles: null, question };
