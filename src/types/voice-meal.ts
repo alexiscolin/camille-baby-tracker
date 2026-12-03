@@ -22,4 +22,4 @@ export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: 
 export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date }
 export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number } | { type: 'remove' };
 export type VoiceInput = { kind: 'audio'; blob: Blob; mimeType: string } | { kind: 'text'; text: string };
-export type VoiceErrorKind = 'mic-denied' | 'mic-unsupported' | 'interrupted' | 'offline' | 'limit' | 'auth' | 'unavailable' | 'bad-response' | 'outdated';
+export type VoiceErrorKind = 'mic-denied' | 'mic-unsupported' | 'interrupted' | 'offline' | 'connection' | 'limit' | 'auth' | 'unavailable' | 'bad-response' | 'outdated';

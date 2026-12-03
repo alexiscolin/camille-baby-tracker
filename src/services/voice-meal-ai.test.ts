@@ -234,6 +234,26 @@ describe('analyseMeal', () => {
   });
 });
 
+describe('classifyVoiceError on the errors @firebase/ai throws', () => {
+  // Built with the SDK's own AIError and the messages makeRequest gives them (@firebase/ai 2.13.0,
+  // dist/esm/index.esm.js 1746 and 1754-1760), so an SDK change that moves them shows up here.
+  const url = 'https://firebasevertexai.googleapis.com/v1beta/projects/p/models/m:generateContent';
+
+  it.each([
+    ['an App Check token refused and throttled', 'error',
+      `Error fetching from ${url}: AppCheck: Requests throttled due to previous 403 error. Attempts allowed again after 23h:59m:59s (appCheck/throttled).`,
+      undefined, 'auth'],
+    ['a request that got no response', 'error', `Error fetching from ${url}: Load failed`, undefined, 'connection'],
+    ['a 401', 'fetch-error', `Error fetching from ${url}: [401 Unauthorized] denied`, { status: 401, statusText: 'Unauthorized' }, 'auth'],
+    ['a 429', 'fetch-error', `Error fetching from ${url}: [429 Too Many Requests] quota`, { status: 429, statusText: 'Too Many Requests' }, 'limit'],
+  ] as const)('should classify %s', async (_name, code, message, data, expected) => {
+    const { AIError } = await import('firebase/ai');
+    const { classifyVoiceError } = await import('../utils/voice-meal-errors');
+
+    expect(classifyVoiceError(new AIError(code, message, data), true)).toBe(expected);
+  });
+});
+
 describe('VOICE_MEAL_SCHEMA', () => {
   it('should require every field, mark the nullable ones and bound items, enums and day ranges', async () => {
     const { VOICE_MEAL_SCHEMA } = await load();

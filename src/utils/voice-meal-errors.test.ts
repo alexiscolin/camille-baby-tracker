@@ -2,8 +2,23 @@ import { describe, it, expect } from 'vitest';
 import { normalizeAudioMime, classifyVoiceError, BadResponseError, OutdatedAppError, VOICE_ERROR_MESSAGES } from './voice-meal-errors';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
-const aiError = (code: string, status?: number) =>
-  Object.assign(new Error('ai'), { code, customErrorData: status === undefined ? undefined : { status } });
+
+/*
+ * The shapes @firebase/ai 2.13.0 really throws from makeRequest (dist/esm/index.esm.js): an AIError
+ * is a FirebaseError named 'FirebaseError', with a bare code and the message "AI: … (AI/<code>)".
+ * voice-meal-ai.test.ts checks the same cases on the SDK's own AIError class.
+ */
+const URL = 'https://firebasevertexai.googleapis.com/v1beta/projects/p/models/gemini-3.5-flash-lite:generateContent';
+const aiError = (code: string, message: string, customErrorData?: object) =>
+  Object.assign(new Error(`AI: ${message} (AI/${code})`), { name: 'FirebaseError', code, customErrorData });
+/** A response that is not ok: code 'fetch-error' with its status (line 1746). */
+const httpError = (status: number, statusText = '') =>
+  aiError('fetch-error', `Error fetching from ${URL}: [${status} ${statusText}] message`, { status, statusText });
+/** Anything that failed before a response, App Check included, rewrapped with code 'error' and no status (lines 1754-1760). */
+const beforeResponse = (cause: string) => aiError('error', `Error fetching from ${URL}: ${cause}`);
+const appCheck = (code: string) => beforeResponse(`AppCheck: something about it (appCheck/${code}).`);
+/** The SDK's own 30 s request timeout, rethrown as is (lines 1696 and 1757). */
+const sdkTimeout = () => new DOMException('Timeout has expired.', 'AbortError');
 
 describe('normalizeAudioMime', () => {
   it('should strip parameters', () => {
@@ -26,7 +41,8 @@ describe('normalizeAudioMime', () => {
 describe('classifyVoiceError', () => {
   it('should return offline first when not online', () => {
     expect(classifyVoiceError(named('NotAllowedError'), false)).toBe('offline');
-    expect(classifyVoiceError(aiError('fetch-error', 429), false)).toBe('offline');
+    expect(classifyVoiceError(httpError(429), false)).toBe('offline');
+    expect(classifyVoiceError(beforeResponse('Load failed'), false)).toBe('offline');
   });
   it.each(['NotAllowedError', 'SecurityError'])('should map %s to mic-denied', (n) => {
     expect(classifyVoiceError(named(n), true)).toBe('mic-denied');
@@ -38,17 +54,39 @@ describe('classifyVoiceError', () => {
     expect(classifyVoiceError({ name: 'NotAllowedError' }, true)).toBe('mic-denied');
   });
   it('should map 401 to auth', () => {
-    expect(classifyVoiceError(aiError('fetch-error', 401), true)).toBe('auth');
+    expect(classifyVoiceError(httpError(401, 'Unauthorized'), true)).toBe('auth');
+  });
+  it.each(['throttled', 'initial-throttle', 'recaptcha-error', 'fetch-status-error'])(
+    'should map an App Check failure (appCheck/%s) to auth', (code) => {
+      expect(classifyVoiceError(appCheck(code), true)).toBe('auth');
+    });
+  it('should map the real throttled App Check error to auth', () => {
+    const err = beforeResponse('AppCheck: Requests throttled due to previous 403 error. '
+      + 'Attempts allowed again after 23h:59m:59s (appCheck/throttled).');
+    expect(classifyVoiceError(err, true)).toBe('auth');
+  });
+  it('should map App Check failing to reach the network to a connection problem', () => {
+    expect(classifyVoiceError(appCheck('fetch-network-error'), true)).toBe('connection');
+  });
+  it.each(['Load failed', 'Failed to fetch', 'NetworkError when attempting to fetch resource.'])(
+    'should map a request that got no response (%s) to a connection problem', (cause) => {
+      expect(classifyVoiceError(beforeResponse(cause), true)).toBe('connection');
+    });
+  it('should map the SDK request timeout to a connection problem', () => {
+    expect(classifyVoiceError(sdkTimeout(), true)).toBe('connection');
+  });
+  it('should keep another AbortError, such as a microphone that failed to start, unavailable', () => {
+    expect(classifyVoiceError(new DOMException('Starting audio failed', 'AbortError'), true)).toBe('unavailable');
   });
   it.each([402, 429])('should map %i to limit', (s) => {
-    expect(classifyVoiceError(aiError('fetch-error', s), true)).toBe('limit');
+    expect(classifyVoiceError(httpError(s), true)).toBe('limit');
   });
   it('should map 403 to unavailable', () => {
-    expect(classifyVoiceError(aiError('fetch-error', 403), true)).toBe('unavailable');
-    expect(classifyVoiceError(aiError('api-not-enabled', 403), true)).toBe('unavailable');
+    expect(classifyVoiceError(httpError(403, 'Forbidden'), true)).toBe('unavailable');
+    expect(classifyVoiceError(aiError('api-not-enabled', 'The Firebase AI SDK requires…', { status: 403 }), true)).toBe('unavailable');
   });
   it.each(['parse-failed', 'response-error', 'AI/parse-failed', 'AI/response-error'])('should map code %s to bad-response', (c) => {
-    expect(classifyVoiceError(aiError(c), true)).toBe('bad-response');
+    expect(classifyVoiceError(aiError(c, 'Text not available.'), true)).toBe('bad-response');
   });
   it('should map BadResponseError to bad-response, by instance and by name', () => {
     expect(classifyVoiceError(new BadResponseError(), true)).toBe('bad-response');
@@ -62,15 +100,14 @@ describe('classifyVoiceError', () => {
   it('should still read a service that failed to load while offline as offline', () => {
     expect(classifyVoiceError(new OutdatedAppError(new TypeError('Failed to fetch')), false)).toBe('offline');
   });
-  it('should map fetch-error without status to offline, prefixed or not', () => {
-    expect(classifyVoiceError(aiError('fetch-error'), true)).toBe('offline');
-    expect(classifyVoiceError(aiError('AI/fetch-error'), true)).toBe('offline');
-  });
   it('should map a fetch-error with another status to unavailable', () => {
-    expect(classifyVoiceError(aiError('fetch-error', 500), true)).toBe('unavailable');
+    expect(classifyVoiceError(httpError(500, 'Internal Server Error'), true)).toBe('unavailable');
   });
   it('should map unknown values to unavailable', () => {
     expect(classifyVoiceError(new Error('boom'), true)).toBe('unavailable');
+    // The app's own 45 s deadline stays as it was.
+    expect(classifyVoiceError(new Error('Voice analysis timed out'), true)).toBe('unavailable');
+    expect(classifyVoiceError(aiError('error', 'something else went wrong'), true)).toBe('unavailable');
     expect(classifyVoiceError('nope', true)).toBe('unavailable');
     expect(classifyVoiceError(null, true)).toBe('unavailable');
   });
@@ -83,6 +120,7 @@ describe('VOICE_ERROR_MESSAGES', () => {
       'mic-unsupported': 'No microphone here. Type instead.',
       interrupted: 'Recording stopped. Try again.',
       offline: 'No connection. Try again.',
+      connection: 'No connection or too slow. Try again.',
       limit: 'Too many requests or AI limit reached. Try again in a minute.',
       auth: "Dictation couldn't verify this app. Add foods by hand, or reopen the app.",
       unavailable: 'Dictation is unavailable right now.',
