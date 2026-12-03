@@ -17,7 +17,7 @@ import { PoopFields } from './EventModal/PoopFields';
 import { MedicationFields } from './EventModal/MedicationFields';
 import { MilestoneFields } from './EventModal/MilestoneFields';
 import { MealFields } from './EventModal/MealFields';
-import { buildReactionPayload, markFirstTry, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
+import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, Reaction } from '../types/food';
@@ -353,7 +353,8 @@ export function EventModal(props: EventModalProps) {
 
   /**
    * Step 3: count this meal against each given food, stamping `firstTriedAt`
-   * the first time. The stored counters are read from `prepared.catalog`, the
+   * the first time. A food whose every item in this meal was refused is served
+   * but not eaten: it gets `usageCount` only. The stored counters are read from `prepared.catalog`, the
    * snapshot taken before any of this ran.
    */
   async function countExposures(
@@ -361,6 +362,7 @@ export function EventModal(props: EventModalProps) {
     ids: string[],
   ) {
     await runAll(ids.map((id) => () => {
+      if (isRefusedOnly(prepared.items, id)) return updateFood(familyId, id, { usageCount: increment(1) });
       const food = prepared.catalog.get(id)!;
       return updateFood(familyId, id, {
         usageCount: increment(1),
