@@ -156,7 +156,10 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   const ready: MealItem[] = [];
   const asked: VoiceQuestion[] = [];
   for (const item of res.items) {
-    if (item.foodId !== null && catalog.has(item.foodId) && settled.has(item.foodId)) {
+    // Decided first: a food question whose guess is already in the meal still offers the other
+    // variants, filtered in the final pass. A row or amount question for a settled food is a duplicate.
+    const result = settleItem(item, catalog);
+    if (result.settles !== null && settled.has(result.settles)) {
       hints.add('duplicate');
       continue;
     }
@@ -164,7 +167,6 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
       hints.add('overflow');
       continue;
     }
-    const result = settleItem(item, catalog);
     if (result.settles !== null) settled.add(result.settles);
     if (result.kind === 'row') ready.push(result.row);
     else asked.push(result.question);

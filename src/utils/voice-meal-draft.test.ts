@@ -434,10 +434,57 @@ describe('toVoiceDraft', () => {
       expect(d.ready).toEqual([]);
       expect(d.hints).toContain('duplicate');
     });
-    it('should skip a variant question whose chosen food is already in the form', () => {
-      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'] })] }), ctx({ existingFoodIds: ['egg-yolk'] }));
+    it('should still ask about the other variants when the chosen one is already in the form', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white', 'egg-whole-boiled'] })],
+      }), ctx({ existingFoodIds: ['egg-yolk'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-white', 'egg-whole-boiled']);
+      expect(d.hints).toEqual([]);
+    });
+    it('should still ask about the other variants when the chosen one was said earlier in the dictation', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: 'un jaune', foodId: 'egg-yolk', quantity: 1, unit: 'piece' }),
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white', 'egg-whole-boiled'] }),
+        ],
+      }), ctx());
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk']);
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-white', 'egg-whole-boiled']);
+      expect(d.hints).toEqual([]);
+    });
+    it('should ask with the one variant left when the chosen tofu is already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'du tofu', foodId: 'tofu-firm', alternatives: ['tofu-silken'] })] }),
+        ctx({ existingFoodIds: ['tofu-firm'] }));
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['tofu-silken']);
+    });
+    it('should skip a variant question as a duplicate when every variant is already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'] })] }),
+        ctx({ existingFoodIds: ['egg-yolk', 'egg-white'] }));
       expect(d.questions).toEqual([]);
-      expect(d.hints).toContain('duplicate');
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip as a duplicate, never add a row, when the chosen food is in the form and nothing needs asking', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['okayu-5x'] })] }),
+        ctx({ existingFoodIds: ['okayu-7x'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip as a duplicate when the words name a food already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'silken tofu', foodId: 'tofu-silken', alternatives: ['tofu-firm'] })] }),
+        ctx({ existingFoodIds: ['tofu-silken'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should not count a duplicate against the capacity', () => {
+      const d = toVoiceDraft(res({ items: [item(), item({ foodId: 'banana' })] }),
+        ctx({ existingFoodIds: ['carrot'], capacity: 1 }));
+      expect(d.ready.map((r) => r.foodId)).toEqual(['banana']);
+      expect(d.hints).toEqual(['duplicate']);
     });
     it('should skip an amount question for a food already said', () => {
       const d = toVoiceDraft(res({ items: [item(), item({ quantity: null })] }), ctx());
