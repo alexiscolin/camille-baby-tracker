@@ -248,9 +248,9 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
     question.pick = { kind: 'unknown', choices: withNewFood(item, entries, siblings, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
   }
-  // This family's first time with an allergen food: a wrong row there records a false first
+  // This family's first time eating an allergen food (a refused one was served, not eaten): a wrong row there records a false first
   // exposure, so it is always confirmed, with a way out if the words meant another food.
-  const firstIntroduction = chosen.allergens.length > 0 && chosen.usageCount === 0;
+  const firstIntroduction = chosen.allergens.length > 0 && !chosen.introduced;
   // Only an exact name that no alternative shares skips the question: « tofu » is still asked.
   if (firstIntroduction
     || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {

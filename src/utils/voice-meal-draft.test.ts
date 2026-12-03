@@ -14,16 +14,16 @@ vi.mock('../services/firebase', () => {
 import type { CatalogEntry, DraftContext, FoodChoice, VoiceMealResponse, VoiceMealResponseItem } from '../types/voice-meal';
 
 const CATALOG: CatalogEntry[] = [
-  { id: 'carrot', name: 'Carrot', usageCount: 3, allergens: [] },
-  { id: 'pumpkin', name: 'Pumpkin', usageCount: 0, allergens: [] },
-  { id: 'tofu-silken', name: 'Silken tofu', usageCount: 12, allergens: ['soy'] },
-  { id: 'tofu-firm', name: 'Firm tofu', usageCount: 2, allergens: ['soy'] },
-  { id: 'okayu-7x', name: 'Okayu 7x', usageCount: 9, allergens: [] },
-  { id: 'okayu-5x', name: 'Okayu 5x', usageCount: 1, allergens: [] },
-  { id: 'egg-yolk', name: 'Egg yolk', usageCount: 5, allergens: ['egg'] },
-  { id: 'egg-whole-boiled', name: 'Whole egg', usageCount: 0, allergens: ['egg'] },
-  { id: 'egg-white', name: 'Egg white', usageCount: 1, allergens: ['egg'] },
-  { id: 'banana', name: 'Banana (ripe)', usageCount: 4, allergens: [] },
+  { id: 'carrot', name: 'Carrot', usageCount: 3, introduced: true, allergens: [] },
+  { id: 'pumpkin', name: 'Pumpkin', usageCount: 0, introduced: false, allergens: [] },
+  { id: 'tofu-silken', name: 'Silken tofu', usageCount: 12, introduced: true, allergens: ['soy'] },
+  { id: 'tofu-firm', name: 'Firm tofu', usageCount: 2, introduced: true, allergens: ['soy'] },
+  { id: 'okayu-7x', name: 'Okayu 7x', usageCount: 9, introduced: true, allergens: [] },
+  { id: 'okayu-5x', name: 'Okayu 5x', usageCount: 1, introduced: true, allergens: [] },
+  { id: 'egg-yolk', name: 'Egg yolk', usageCount: 5, introduced: true, allergens: ['egg'] },
+  { id: 'egg-whole-boiled', name: 'Whole egg', usageCount: 0, introduced: false, allergens: ['egg'] },
+  { id: 'egg-white', name: 'Egg white', usageCount: 1, introduced: true, allergens: ['egg'] },
+  { id: 'banana', name: 'Banana (ripe)', usageCount: 4, introduced: true, allergens: [] },
 ];
 
 const NOW = new Date(2026, 11, 3, 9, 0); // Thursday 2026-12-03
@@ -141,7 +141,7 @@ describe('toVoiceDraft', () => {
       expect(d.ready.map((r) => r.foodId)).toEqual(['okayu-7x']);
     });
     it('should ask when any alternative carries an allergen', () => {
-      const catalog = [...CATALOG, { id: 'okayu-wheat', name: 'Wheat okayu', usageCount: 0, allergens: ['wheat' as const] }];
+      const catalog = [...CATALOG, { id: 'okayu-wheat', name: 'Wheat okayu', usageCount: 0, introduced: false, allergens: ['wheat' as const] }];
       const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['okayu-wheat'] })] }), ctx({ catalog }));
       expect(d.questions[0].pick?.kind).toBe('variant');
     });
@@ -151,8 +151,8 @@ describe('toVoiceDraft', () => {
     });
     it('should ask when the chosen food carries an allergen, even against a less used allergen-free alternative', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'okayu-wheat', name: 'Wheat okayu', usageCount: 9, allergens: ['wheat'] },
-        { id: 'okayu-plain', name: 'Plain okayu', usageCount: 1, allergens: [] },
+        { id: 'okayu-wheat', name: 'Wheat okayu', usageCount: 9, introduced: true, allergens: ['wheat'] },
+        { id: 'okayu-plain', name: 'Plain okayu', usageCount: 1, introduced: true, allergens: [] },
       ];
       const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-wheat', alternatives: ['okayu-plain'] })] }), ctx({ catalog }));
       expect(d.ready).toEqual([]);
@@ -161,8 +161,8 @@ describe('toVoiceDraft', () => {
     });
     it('should ask when the chosen food was never used, even if its alternative was not either', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'pumpkin', name: 'Pumpkin', usageCount: 0, allergens: [] },
-        { id: 'kabocha', name: 'Kabocha', usageCount: 0, allergens: [] },
+        { id: 'pumpkin', name: 'Pumpkin', usageCount: 0, introduced: false, allergens: [] },
+        { id: 'kabocha', name: 'Kabocha', usageCount: 0, introduced: false, allergens: [] },
       ];
       const d = toVoiceDraft(res({ items: [item({ foodId: 'pumpkin', alternatives: ['kabocha'] })] }), ctx({ catalog }));
       expect(d.ready).toEqual([]);
@@ -170,8 +170,8 @@ describe('toVoiceDraft', () => {
     });
     it('should fill the chosen food when an allergen-free alternative is used exactly as often', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'okayu-7x', name: 'Okayu 7x', usageCount: 4, allergens: [] },
-        { id: 'okayu-6x', name: 'Okayu 6x', usageCount: 4, allergens: [] },
+        { id: 'okayu-7x', name: 'Okayu 7x', usageCount: 4, introduced: true, allergens: [] },
+        { id: 'okayu-6x', name: 'Okayu 6x', usageCount: 4, introduced: true, allergens: [] },
       ];
       const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['okayu-6x'] })] }), ctx({ catalog }));
       expect(d.questions).toEqual([]);
@@ -218,7 +218,7 @@ describe('toVoiceDraft', () => {
     });
     it('should sort choices by usage then name', () => {
       // Whole egg and egg white both used once: the name decides, whatever the order they came in.
-      const catalog = CATALOG.map((e) => (e.id === 'egg-whole-boiled' ? { ...e, usageCount: 1 } : e));
+      const catalog = CATALOG.map((e) => (e.id === 'egg-whole-boiled' ? { ...e, usageCount: 1, introduced: true } : e));
       const d = toVoiceDraft(res({ items: [item({ heard: "de l'œuf", foodId: 'egg-whole-boiled', alternatives: ['egg-white', 'egg-yolk'] })] }), ctx({ catalog }));
       expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-white', 'egg-whole-boiled']);
     });
@@ -240,7 +240,7 @@ describe('toVoiceDraft', () => {
   describe('first introduction of an allergen food', () => {
     // The real seed: every food is at usage 0 until the family's catalog says otherwise.
     const seed = (...inUse: string[]) =>
-      buildCatalog([], FOOD_SEED).map((e) => (inUse.includes(e.id) ? { ...e, usageCount: 3 } : e));
+      buildCatalog([], FOOD_SEED).map((e) => (inUse.includes(e.id) ? { ...e, usageCount: 3, introduced: true } : e));
     const turkey = (over: Partial<VoiceMealResponseItem> = {}) =>
       item({ heard: 'de la dinde', foodId: 'chicken-breast-boiled', alternatives: [], ...over });
 
@@ -271,6 +271,17 @@ describe('toVoiceDraft', () => {
       expect(choices.map((c) => c.label)).toEqual(['Cow milk', 'Something else: add “Milk”']);
       const add = choices.find((c) => c.isNew);
       expect(inferCustomFood(add?.name ?? '').allergens).toEqual(['milk']);
+    });
+    it('should still confirm an allergen food that was served and refused but never eaten', () => {
+      const refusedBefore: CatalogEntry[] = [
+        { id: 'egg-yolk', name: 'Egg yolk', usageCount: 1, introduced: false, allergens: ['egg'] },
+      ];
+      const d = toVoiceDraft(res({
+        items: [item({ heard: "jaune d'œuf", foodId: 'egg-yolk', acceptance: 'all' })],
+      }), ctx({ catalog: refusedBefore }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      expect(d.questions[0].pick?.kind).toBe('variant');
     });
     it('should fill the row as before once the family uses that food', () => {
       const d = toVoiceDraft(res({ items: [turkey()] }), ctx({ catalog: seed('chicken-breast-boiled') }));
@@ -324,7 +335,7 @@ describe('toVoiceDraft', () => {
    */
   describe('sibling choices', () => {
     const seed = (usage: Record<string, number> = {}) =>
-      buildCatalog([], FOOD_SEED).map((e) => (usage[e.id] ? { ...e, usageCount: usage[e.id] } : e));
+      buildCatalog([], FOOD_SEED).map((e) => (usage[e.id] ? { ...e, usageCount: usage[e.id], introduced: true } : e));
     const ids = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0]?.pick?.choices.filter((c) => !c.isNew).map((c) => c.foodId);
 
     it('should offer the baby senbei the family uses, then the shoyu senbei the model chose', () => {
@@ -385,11 +396,11 @@ describe('toVoiceDraft', () => {
 
     it('should offer the most used of the alternatives and siblings, within the alternatives cap', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'bolo', name: 'Biscuit bolo', usageCount: 0, allergens: ['egg'] },
-        { id: 'biscuit-a', name: 'Biscuit A', usageCount: 1, allergens: [] },
-        { id: 'biscuit-b', name: 'Biscuit B', usageCount: 5, allergens: [] },
-        { id: 'biscuit-c', name: 'Biscuit C', usageCount: 3, allergens: [] },
-        { id: 'carrot', name: 'Carrot', usageCount: 9, allergens: [] },
+        { id: 'bolo', name: 'Biscuit bolo', usageCount: 0, introduced: false, allergens: ['egg'] },
+        { id: 'biscuit-a', name: 'Biscuit A', usageCount: 1, introduced: true, allergens: [] },
+        { id: 'biscuit-b', name: 'Biscuit B', usageCount: 5, introduced: true, allergens: [] },
+        { id: 'biscuit-c', name: 'Biscuit C', usageCount: 3, introduced: true, allergens: [] },
+        { id: 'carrot', name: 'Carrot', usageCount: 9, introduced: true, allergens: [] },
       ];
       const unknown = toVoiceDraft(res({ items: [item({ heard: 'biscuit', foodId: null, alternatives: ['carrot'] })] }), ctx({ catalog }));
       // Most used first, three in all.
@@ -416,10 +427,10 @@ describe('toVoiceDraft', () => {
 
     it('should keep the model alternatives before the siblings the family uses as much', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'biscuit-a', name: 'Biscuit A', usageCount: 2, allergens: [] },
-        { id: 'biscuit-b', name: 'Biscuit B', usageCount: 2, allergens: [] },
-        { id: 'pear', name: 'Pear', usageCount: 2, allergens: [] },
-        { id: 'apple', name: 'Apple', usageCount: 2, allergens: [] },
+        { id: 'biscuit-a', name: 'Biscuit A', usageCount: 2, introduced: true, allergens: [] },
+        { id: 'biscuit-b', name: 'Biscuit B', usageCount: 2, introduced: true, allergens: [] },
+        { id: 'pear', name: 'Pear', usageCount: 2, introduced: true, allergens: [] },
+        { id: 'apple', name: 'Apple', usageCount: 2, introduced: true, allergens: [] },
       ];
       const d = toVoiceDraft(res({ items: [item({ heard: 'biscuit', foodId: null, alternatives: ['pear', 'apple'] })] }), ctx({ catalog }));
       expect(ids(d)).toEqual(['pear', 'apple', 'biscuit-a']);
@@ -430,10 +441,10 @@ describe('toVoiceDraft', () => {
       ['パン', 'shokupan', 'roll-bread'],
     ])('should look up a Japanese word of two characters, « %s »', (heard, first, second) => {
       const catalog: CatalogEntry[] = [
-        { id: 'tofu-kinu', name: 'Silken tofu', nameJa: '絹ごし豆腐', usageCount: 1, allergens: ['soy'] },
-        { id: 'tofu-momen', name: 'Firm tofu', nameJa: '木綿豆腐', usageCount: 2, allergens: ['soy'] },
-        { id: 'shokupan', name: 'Shokupan', nameJa: '食パン', usageCount: 2, allergens: ['wheat'] },
-        { id: 'roll-bread', name: 'Roll bread', nameJa: 'ロールパン', usageCount: 1, allergens: ['wheat'] },
+        { id: 'tofu-kinu', name: 'Silken tofu', nameJa: '絹ごし豆腐', usageCount: 1, introduced: true, allergens: ['soy'] },
+        { id: 'tofu-momen', name: 'Firm tofu', nameJa: '木綿豆腐', usageCount: 2, introduced: true, allergens: ['soy'] },
+        { id: 'shokupan', name: 'Shokupan', nameJa: '食パン', usageCount: 2, introduced: true, allergens: ['wheat'] },
+        { id: 'roll-bread', name: 'Roll bread', nameJa: 'ロールパン', usageCount: 1, introduced: true, allergens: ['wheat'] },
       ];
       const d = toVoiceDraft(res({ items: [item({ heard, foodId: null, alternatives: [] })] }), ctx({ catalog }));
       expect(ids(d)).toEqual([first, second]);
@@ -474,8 +485,8 @@ describe('toVoiceDraft', () => {
 
     it('should not look up a single Japanese character', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'egg-yolk', name: 'Egg yolk', nameJa: '卵黄', usageCount: 1, allergens: ['egg'] },
-        { id: 'egg-white', name: 'Egg white', nameJa: '卵白', usageCount: 1, allergens: ['egg'] },
+        { id: 'egg-yolk', name: 'Egg yolk', nameJa: '卵黄', usageCount: 1, introduced: true, allergens: ['egg'] },
+        { id: 'egg-white', name: 'Egg white', nameJa: '卵白', usageCount: 1, introduced: true, allergens: ['egg'] },
       ];
       const d = toVoiceDraft(res({ items: [item({ heard: '卵', foodId: null, alternatives: [] })] }), ctx({ catalog }));
       expect(ids(d)).toEqual([]);
@@ -491,7 +502,7 @@ describe('toVoiceDraft', () => {
     });
 
     it('should offer no sibling once the words match more foods than a question shows', () => {
-      const catalog: CatalogEntry[] = ['a', 'b', 'c', 'd', 'e'].map((x) => ({ id: `rice-${x}`, name: `Rice ${x}`, usageCount: 0, allergens: [] }));
+      const catalog: CatalogEntry[] = ['a', 'b', 'c', 'd', 'e'].map((x) => ({ id: `rice-${x}`, name: `Rice ${x}`, usageCount: 0, introduced: false, allergens: [] }));
       const d = toVoiceDraft(res({ items: [item({ heard: 'rice', foodId: null, alternatives: [] })] }), ctx({ catalog }));
       expect(ids(d)).toEqual([]);
     });
@@ -500,7 +511,7 @@ describe('toVoiceDraft', () => {
   describe('alternative ids the catalog does not have', () => {
     // The real seed, with the chosen foods already in use: only the model's hesitation decides.
     const inUse = (...ids: string[]) =>
-      buildCatalog([], FOOD_SEED).map((e) => (ids.includes(e.id) ? { ...e, usageCount: 3 } : e));
+      buildCatalog([], FOOD_SEED).map((e) => (ids.includes(e.id) ? { ...e, usageCount: 3, introduced: true } : e));
     const choiceIds = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0]?.pick?.choices.map((c) => c.foodId);
 
     it('should read a shortened id as the one catalog id that starts with it (« soba » → soba-boiled)', () => {
@@ -609,10 +620,10 @@ describe('toVoiceDraft', () => {
       });
     it('should match a name said without its accents, after « des » or « de l\' »', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'pates-ble', name: 'Pâtes de blé', usageCount: 1, allergens: ['wheat'] },
-        { id: 'pates-riz', name: 'Pâtes de riz', usageCount: 2, allergens: [] },
-        { id: 'avoine-entiere', name: 'Avoine entière', usageCount: 1, allergens: [] },
-        { id: 'avoine-fine', name: 'Avoine fine', usageCount: 3, allergens: [] },
+        { id: 'pates-ble', name: 'Pâtes de blé', usageCount: 1, introduced: true, allergens: ['wheat'] },
+        { id: 'pates-riz', name: 'Pâtes de riz', usageCount: 2, introduced: true, allergens: [] },
+        { id: 'avoine-entiere', name: 'Avoine entière', usageCount: 1, introduced: true, allergens: [] },
+        { id: 'avoine-fine', name: 'Avoine fine', usageCount: 3, introduced: true, allergens: [] },
       ];
       const d = toVoiceDraft(res({
         items: [
@@ -640,7 +651,7 @@ describe('toVoiceDraft', () => {
       ['もも', 'peach', 'chicken-thigh-boiled'],
     ])('should still ask for « %s » on the real seed: the words are part of an alternative\'s name', (heard, chosen, alternative) => {
       // The chosen food in use, so only the containment rule can ask.
-      const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === chosen ? { ...e, usageCount: 3 } : e));
+      const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === chosen ? { ...e, usageCount: 3, introduced: true } : e));
       const d = toVoiceDraft(res({ items: [item({ heard, foodId: chosen, alternatives: [alternative] })] }), ctx({ catalog }));
       expect(d.ready).toEqual([]);
       expect(d.questions[0].pick?.kind).toBe('variant');
@@ -667,8 +678,8 @@ describe('toVoiceDraft', () => {
     });
     it('should still ask when the words are inside an alternative\'s English name', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'apple', name: 'Apple', usageCount: 0, allergens: [] },
-        { id: 'pineapple', name: 'Pineapple', usageCount: 0, allergens: [] },
+        { id: 'apple', name: 'Apple', usageCount: 0, introduced: false, allergens: [] },
+        { id: 'pineapple', name: 'Pineapple', usageCount: 0, introduced: false, allergens: [] },
       ];
       const d = toVoiceDraft(res({ items: [item({ heard: 'apple', foodId: 'apple', alternatives: ['pineapple'] })] }), ctx({ catalog }));
       expect(d.questions[0].pick?.kind).toBe('variant');
@@ -819,10 +830,10 @@ describe('toVoiceDraft', () => {
     describe('in the food natural unit', () => {
       // The real seed rows, so the ceilings are tested at the weights the app uses.
       const fromSeed = (id: string, usageCount: number): CatalogEntry => ({
-        ...buildCatalog([], FOOD_SEED).find((e) => e.id === id)!, usageCount,
+        ...buildCatalog([], FOOD_SEED).find((e) => e.id === id)!, usageCount, introduced: usageCount > 0,
       });
       const counted = (id: string, gramsPerPiece: number): CatalogEntry => ({
-        id, name: id, usageCount: 1, allergens: [], unit: 'piece', gramsPerPiece,
+        id, name: id, usageCount: 1, introduced: true, allergens: [], unit: 'piece', gramsPerPiece,
       });
       const units = ctx({
         catalog: [
@@ -911,7 +922,7 @@ describe('toVoiceDraft', () => {
       });
     });
     describe('a kept amount and the food picked', () => {
-      const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === 'yasai-haihain' ? { ...e, usageCount: 6 } : e));
+      const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === 'yasai-haihain' ? { ...e, usageCount: 6, introduced: true } : e));
       const pick = (d: ReturnType<typeof toVoiceDraft>, find: (c: FoodChoice) => boolean | undefined) =>
         answerQuestion(d.questions[0], { type: 'food', choice: d.questions[0].pick!.choices.find(find)! });
 
@@ -1074,7 +1085,7 @@ describe('toVoiceDraft', () => {
     });
     it('should keep 12 and hint overflow when the model lists 14 foods for an empty meal', () => {
       const catalog: CatalogEntry[] = Array.from({ length: 14 }, (_, i) => (
-        { id: `food-${i}`, name: `Food ${i}`, usageCount: 1, allergens: [] }));
+        { id: `food-${i}`, name: `Food ${i}`, usageCount: 1, introduced: true, allergens: [] }));
       const items = catalog.map((e) => item({ heard: e.name, foodId: e.id }));
       const d = toVoiceDraft(res({ items }), ctx({ catalog, capacity: 12 }));
       expect(d.ready.map((r) => r.foodId)).toEqual(catalog.slice(0, 12).map((e) => e.id));
@@ -1271,7 +1282,7 @@ describe('comparable', () => {
 
   it('should still ask « もやし » against every seed variant whose name contains the word', () => {
     // Mung bean sprouts in use, so only the containment rule can ask.
-    const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === 'moyashi-boiled' ? { ...e, usageCount: 3 } : e));
+    const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === 'moyashi-boiled' ? { ...e, usageCount: 3, introduced: true } : e));
     const containing = catalog
       .filter((e) => e.id !== 'moyashi-boiled' && [e.name, e.nameJa].some((name) => name !== undefined && comparable(name).includes('もやし')))
       .map((e) => e.id);

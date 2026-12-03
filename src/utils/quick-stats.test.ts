@@ -357,6 +357,16 @@ describe('getNewFoodsCount', () => {
     expect(getNewFoodsCount(events, 7, NOW)).toBe(1);
   });
 
+  it('should not count a refused first try', () => {
+    const events: BabyEvent[] = [
+      makeMealEvent(daysAgo(1), [
+        { foodId: 'carrot', firstTry: true, acceptance: 'refused' },
+        { foodId: 'rice', firstTry: true, acceptance: 'taste' },
+      ]),
+    ];
+    expect(getNewFoodsCount(events, 7, NOW)).toBe(1);
+  });
+
   it('should count a food once even if flagged twice', () => {
     const events: BabyEvent[] = [
       makeMealEvent(daysAgo(1), [{ foodId: 'carrot', firstTry: true }]),

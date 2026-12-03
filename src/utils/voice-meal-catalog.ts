@@ -20,6 +20,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       ...(seedRow?.nameJa ? { nameJa: seedRow.nameJa } : {}),
       ...(seedRow ? { seed: true } : {}),
       usageCount: f.usageCount,
+      introduced: Boolean(f.firstTriedAt),
       allergens: f.allergens,
       ...unitFields(f),
     };
@@ -32,6 +33,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       name: s.name,
       nameJa: s.nameJa,
       usageCount: 0,
+      introduced: false,
       allergens: s.allergens,
       ...unitFields(s),
       seed: true,

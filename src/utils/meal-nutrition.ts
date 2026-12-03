@@ -35,10 +35,15 @@ export function eatenGrams(item: MealItem, food?: Pick<Food, 'gramsPerTsp' | 'gr
   return toGrams(item, food) * (item.acceptance ? ACCEPTANCE_FACTOR[item.acceptance] : 1);
 }
 
+/** An item the baby ate at least a taste of: anything but refused. */
+export function isEaten(item: MealItem): boolean {
+  return item.acceptance !== 'refused';
+}
+
 /** True when the meal serves the food and every item of it was refused: served, but never eaten. */
 export function isRefusedOnly(items: MealItem[], foodId: string): boolean {
   const own = items.filter((i) => i.foodId === foodId);
-  return own.length > 0 && own.every((i) => i.acceptance === 'refused');
+  return own.length > 0 && own.every((i) => !isEaten(i));
 }
 
 /**

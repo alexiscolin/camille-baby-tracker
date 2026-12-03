@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { eatenGrams } from './meal-nutrition';
+import { eatenGrams, isEaten } from './meal-nutrition';
 import { NON_SOLID_IDS } from './weaning-rules';
 import { NUTRIENT_KEYS, FOOD_GROUPS } from '../types/food';
 import type { BabyEvent } from '../types/events';
@@ -63,7 +63,7 @@ export function buildVarietyCurve(
     const eaten = eatenByDay.get(key);
     if (!eaten) continue;
     for (const item of event.items) {
-      if (!NON_SOLID_IDS.has(item.foodId) && item.acceptance !== 'refused') eaten.add(item.foodId);
+      if (!NON_SOLID_IDS.has(item.foodId) && isEaten(item)) eaten.add(item.foodId);
     }
   }
 
