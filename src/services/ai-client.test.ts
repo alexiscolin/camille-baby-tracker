@@ -43,14 +43,22 @@ async function loadClient() {
 const recaptchaScripts = () =>
   [...document.head.querySelectorAll('script')].filter((s) => s.src === RECAPTCHA_URL);
 
-/** What enterprise.js defines once it has run; `ready` fires only when the widget code is in. */
-function defineRecaptcha({ ready }: { ready: boolean }) {
-  self.grecaptcha = { enterprise: { ready: (callback: () => void) => { if (ready) callback(); } } };
+/**
+ * What reCAPTCHA Enterprise defines. The enterprise.js loader first defines a `ready` stub that
+ * only queues callbacks, then fetches the main library, which adds `render` and `execute` and
+ * fires them. `loaded: false` is the stub alone: the main library failed or has not come yet.
+ */
+function defineRecaptcha({ loaded }: { loaded: boolean }) {
+  self.grecaptcha = {
+    enterprise: loaded
+      ? { ready: (callback: () => void) => callback(), render: () => 0, execute: () => Promise.resolve('token') }
+      : { ready: () => {} },
+  };
 }
 
 /** The script tag the client added finishes loading. */
-function scriptLoads({ ready = true } = {}) {
-  defineRecaptcha({ ready });
+function scriptLoads({ loaded = true } = {}) {
+  defineRecaptcha({ loaded });
   const [script] = recaptchaScripts();
   script.dispatchEvent(new Event('load'));
 }
@@ -77,7 +85,7 @@ describe('getVoiceAI', () => {
 
   /** reCAPTCHA already loaded: getVoiceAI resolves without a script tag. */
   async function readyClient() {
-    defineRecaptcha({ ready: true });
+    defineRecaptcha({ loaded: true });
     return loadClient();
   }
 
@@ -182,7 +190,7 @@ describe('getVoiceAI', () => {
     const first = getVoiceAI();
     const outcome = first.then(() => 'resolved', (err: unknown) => err);
     await vi.advanceTimersByTimeAsync(0);
-    scriptLoads({ ready: false });
+    scriptLoads({ loaded: false });
     await vi.advanceTimersByTimeAsync(9_999);
     expect(mocks.initializeAppCheck).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -190,10 +198,44 @@ describe('getVoiceAI', () => {
     expect(await outcome).toBeInstanceOf(Error);
     expect(mocks.initializeAppCheck).not.toHaveBeenCalled();
 
-    // The script did load in the end: the next call only waits for it to be ready.
-    defineRecaptcha({ ready: true });
+    // The main library did load in the end: the next call only waits for it to be ready.
+    defineRecaptcha({ loaded: true });
     await expect(getVoiceAI()).resolves.toBe(mocks.ai);
+    expect(recaptchaScripts()).toHaveLength(0);
     expect(mocks.initializeAppCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('should add a fresh loader on the next call when only the loader stub was left, not wait on it again', async () => {
+    vi.useFakeTimers();
+    const getVoiceAI = await loadClient();
+
+    const first = getVoiceAI().then(() => 'resolved', (err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(0);
+    scriptLoads({ loaded: false }); // the main library never comes
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await first).toBeInstanceOf(Error);
+    expect(recaptchaScripts()).toHaveLength(0);
+
+    // Retry: the stub is still on the page, but render and execute are not.
+    const second = getVoiceAI();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recaptchaScripts()).toHaveLength(1);
+    scriptLoads();
+    await expect(second).resolves.toBe(mocks.ai);
+    expect(mocks.initializeAppCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('should load the script when the page holds only the loader stub', async () => {
+    defineRecaptcha({ loaded: false });
+    const getVoiceAI = await loadClient();
+
+    const pending = getVoiceAI();
+    await settle();
+
+    expect(recaptchaScripts()).toHaveLength(1);
+    expect(mocks.initializeAppCheck).not.toHaveBeenCalled();
+    scriptLoads();
+    await expect(pending).resolves.toBe(mocks.ai);
   });
 
   it('should give up after 10 s when the script never answers', async () => {

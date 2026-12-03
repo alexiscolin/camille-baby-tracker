@@ -9,6 +9,9 @@ interface ImportMetaEnv {
 interface Window {
   /** Read by firebase/app-check when App Check starts. Set only in development builds. */
   FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string;
-  /** Defined by the reCAPTCHA Enterprise script, which the voice service loads itself. */
-  grecaptcha?: { enterprise?: { ready(callback: () => void): void } };
+  /**
+   * Defined by the reCAPTCHA Enterprise script, which the voice service loads itself: its loader
+   * defines a `ready` stub first, and the main library adds `render` and `execute`.
+   */
+  grecaptcha?: { enterprise?: { ready(callback: () => void): void; render?: unknown; execute?: unknown } };
 }
