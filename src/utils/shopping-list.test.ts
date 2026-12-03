@@ -142,3 +142,28 @@ describe('servingGrams', () => {
     expect(serving('egg-yolk', 3)).toBeCloseTo(0.5 * 18.6, 6);
   });
 });
+
+describe('servingGrams eggs and egg-containing products', () => {
+  const seed = (id: string) => {
+    const s = FOOD_SEED.find((f) => f.id === id);
+    if (!s) throw new Error(id);
+    return s;
+  };
+
+  it('should serve egg yolk by the teaspoon at stage 1, when egg is not yet portioned', () => {
+    expect(servingGrams(seed('egg-yolk'), 1)).toBe(seed('egg-yolk').gramsPerTsp);
+  });
+
+  it('should serve a quail egg as a share of a chicken egg, not of a quail egg', () => {
+    expect(servingGrams(seed('quail-egg-boiled'), 3)).toBeCloseTo(0.5 * (seed('egg-whole-boiled').gramsPerPiece ?? 0), 6);
+  });
+
+  it('should serve kamaboko as fish, not egg', () => {
+    expect(servingGrams(seed('kamaboko'), 3)).toBe(15);
+  });
+
+  it('should not count kamaboko as an egg on the shopping list', () => {
+    const list = build(progress(), [fromSeed('okayu-5x', 40), fromSeed('kamaboko', 5)]);
+    expect(list?.protein.find((l) => l.foodId === 'kamaboko')?.eggs).toBeUndefined();
+  });
+});

@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns';
+import { FOOD_SEED } from '../data/food-seed';
 import type { Food, FoodGroup, SeedFood, WeaningStage } from '../types/food';
 import { FOOD_GROUPS } from '../types/food';
 import type { BuyHint } from '../data/coop-okinawa';
@@ -61,7 +62,12 @@ const DAYS = 7;
 const VEG_FRUIT_STAPLES = 4;
 const PROTEIN_KINDS = 3;
 const LEGUME_IDS = new Set(['chickpeas-boiled', 'lentils-boiled', 'azuki-boiled', 'kidney-beans-boiled']);
-const MEAT_IDS = new Set(LADDERS.meat.flatMap((r) => r.ids));
+const EGG_IDS = new Set(['egg-whole-boiled', 'egg-yolk', 'egg-white-boiled', 'quail-egg-boiled']);
+/** Parts of a chicken egg: their own `gramsPerPiece` is a share of one egg, so it is the right unit. */
+const EGG_PART_IDS = new Set(['egg-yolk', 'egg-white-boiled']);
+/** `PORTIONS.egg` counts chicken eggs, so whole and quail eggs are weighed against one. */
+const CHICKEN_EGG_GRAMS = FOOD_SEED.find((s) => s.id === 'egg-whole-boiled')?.gramsPerPiece ?? 50;
+const MEAT_IDS =new Set(LADDERS.meat.flatMap((r) => r.ids));
 
 const roundUp10 = (g: number) => Math.ceil(g / 10) * 10;
 
@@ -74,7 +80,8 @@ function slotOf(group: FoodGroup): Slot | null {
 
 function proteinKind(food: Pick<Food, 'id' | 'group' | 'allergens'>): ProteinKind {
   if (food.group === 'dairy') return 'dairy';
-  if (food.allergens.includes('egg')) return 'egg';
+  // By id, not allergen: kamaboko and hanpen carry egg but are fish cakes.
+  if (EGG_IDS.has(food.id)) return 'egg';
   if (MEAT_IDS.has(food.id) || food.allergens.some((a) => a === 'chicken' || a === 'beef' || a === 'pork')) return 'meat';
   if (food.allergens.includes('soy') || LEGUME_IDS.has(food.id)) return 'tofu';
   return 'fish';
@@ -102,7 +109,11 @@ export function servingGrams(
     case 'dairy': return portions.dairy;
     default: {
       const kind = proteinKind(food);
-      return kind === 'egg' ? portions.egg * (food.gramsPerPiece ?? 50) : portions[kind];
+      if (kind !== 'egg') return portions[kind];
+      // Stage 1 has no egg portion in the guide: a teaspoon of yolk is the start.
+      if (portions.egg === 0) return food.gramsPerTsp;
+      const eggGrams = EGG_PART_IDS.has(food.id) ? (food.gramsPerPiece ?? CHICKEN_EGG_GRAMS) : CHICKEN_EGG_GRAMS;
+      return portions.egg * eggGrams;
     }
   }
 }
