@@ -24,11 +24,12 @@ The N10 review found this on 2026-12-04 (gap N25). The user approved the fix tha
    - its own status is flagged;
    - it carries an allergen that any flagged food in the catalog also carries. This is the same shared-allergen rule that next-foods holds back on.
    - The maintenance loop's chosen food follows the same rule.
+   - A slot whose familiar foods are all filtered out by flags is not an empty slot. The decision "the slot has staples" is taken before the flag filter. Its new foods are listed at first-taste grams (`FIRST_TASTE_GRAMS`) and nothing else is allocated, instead of the whole week's amount going to a never-tried food.
 4. **`watch` counts as flagged here.**
    - `watch` means there was a reaction, followed by fewer than 3 clean meals. The parent may be re-exposing on purpose, but the app should not push it.
-   - Next-foods' hold-back of new foods is unchanged: it holds back on `suspected` and the manual flags only.
+   - Next-foods' hold-back of new foods uses the same flag set: `buildHoldBackMap` holds back on `isFlagged`, so a `watch` food also holds back foods sharing its allergen. The hero, the options, the shopping list's new foods and the iron pool all follow it.
 
 ## Non-goals
 
 - No change to logging. Advice never blocks.
-- No change to next-foods ranking or to the allergen statuses themselves.
+- No change to next-foods ranking order or to the allergen statuses themselves.

@@ -4,7 +4,7 @@ import { FOOD_GROUPS } from '../types/food';
 import type { MilkSource } from '../types/events';
 import type { Allergen } from './allergens';
 import { ALLERGENS, allergenLabel, isAllergen, isMandatoryAllergen } from './allergens';
-import { effectiveStatus, isFlagged, isManualStatus } from './food-status';
+import { effectiveStatus, isFlagged } from './food-status';
 import type { WeaningProgress } from './weaning-progress';
 import { isIntroduced } from './weaning-progress';
 import {
@@ -163,15 +163,10 @@ export function isPacedAllergen(allergen: string): boolean {
   return PACED.has(allergen);
 }
 
-/** Foods whose status should hold back anything sharing their allergen. */
-function isBlockingStatus(status: FoodStatus): boolean {
-  return status === 'suspected' || isManualStatus(status);
-}
-
 export function buildHoldBackMap(foods: Food[]): Map<Allergen, string> {
   const map = new Map<Allergen, string>();
   for (const f of foods) {
-    if (!isBlockingStatus(f.status)) continue;
+    if (!isFlagged(f.status)) continue;
     for (const allergen of f.allergens) {
       if (isAllergen(allergen) && !map.has(allergen)) map.set(allergen, f.name);
     }

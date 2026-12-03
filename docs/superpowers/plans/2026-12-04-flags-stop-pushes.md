@@ -23,7 +23,7 @@
 - **Staples.** In `buildShoppingList`, the introduced foods used for staples and for maintenance lines exclude:
   - a food whose own `status` is flagged;
   - a food sharing an allergen with any food whose status is flagged.
-- **Unchanged:** `rankNextFoods`, `buildHoldBackMap` and `isBlockingStatus`. They keep hold-back on `suspected` and the manual flags only.
+- **Changed in fix round 1:** `buildHoldBackMap` uses `isFlagged` (so `watch` holds back shared allergens too) and `isBlockingStatus` is removed. `rankNextFoods` ordering is unchanged.
 - **Code:** TS strict, no `any`, named exports, TDD, English only.
 
 ## Review Focus

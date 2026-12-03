@@ -65,8 +65,8 @@ export function ironPool(
     if (isIntroduced(f) && seed) pool.set(f.id, seed);
   }
 
-  // The same rules `rankNextFoods` applies to a new food: a food's own status,
-  // and an allergen it shares with a flagged one (egg yolk after a suspected egg).
+  // The same flag set `rankNextFoods` holds back on: a food's own status, and an
+  // allergen it shares with a flagged one (egg yolk after a suspected egg).
   const statusById = new Map(foods.map((f) => [f.id, effectiveStatus(f)]));
   const heldAllergens = buildHoldBackMap([...foods]);
   return [...pool.values()].filter((s) =>

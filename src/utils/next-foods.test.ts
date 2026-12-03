@@ -181,6 +181,12 @@ describe('rankNextFoods — allergen policy', () => {
     expect(result[0]).toMatchObject({ readiness: 'held', heldBy: { allergen: 'kiwi', foodName: 'Mango' } });
   });
 
+  it('should hold back whole egg after a watched egg yolk', () => {
+    const foods = [fromSeed('okayu-5x', 40), fromSeed('egg-yolk', 10, { status: 'watch' })];
+    const result = rankNextFoods({ seed: FOOD_SEED, foods, progress: progress(), now: NOW });
+    expect(find(result, 'egg-whole-boiled').readiness).toBe('held');
+  });
+
   it('should ignore an allergen key retired from the labelling list', () => {
     const result = rankNextFoods({ seed: [seed({ id: 'daikon' })],
       foods: [food({ id: 'm', name: 'M', status: 'suspected', allergens: ['matsutake' as never] })],
