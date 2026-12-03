@@ -12,8 +12,11 @@ export interface CatalogEntry { id: string; name: string; nameJa?: string; usage
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null }
 export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[] }
-/** `unit`: the food's natural unit, which its amount is asked in once it is picked. */
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit }
+/**
+ * `unit`: the food's natural unit, which its amount is asked in once it is picked. `unit`,
+ * `gramsPerPiece` and `seed`: what an amount kept on the question is checked against once picked.
+ */
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true }
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;

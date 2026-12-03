@@ -1,6 +1,6 @@
 import type { FoodUnit, MealItem } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
-import { fitsFood, type AmountFood } from './voice-meal-amount';
+import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
 
 /**
  * Amounts offered when one must be asked: in the unit said when only its number was off (over the
@@ -43,12 +43,15 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   }
 
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };
-  if (!q.amountOpen && q.quantity !== undefined && q.unit) {
-    return { done: toRow(a.choice, q, q.quantity, q.unit) };
-  }
+  // A kept amount was checked against the model's guess: 30 baby senbei are not 30 shoyu senbei.
+  const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
+  if (kept) return { done: toRow(a.choice, q, kept.quantity, kept.unit) };
   const next: VoiceQuestion = { ...q, food: a.choice, amountOpen: true };
   delete next.pick;
-  // Nothing said: the amount is asked in the picked food's natural unit (a senbei in pieces).
-  if (!next.unit && a.choice.unit) next.unit = a.choice.unit;
+  delete next.quantity;
+  // In the unit said when it fits the picked food, else in its natural unit (a senbei in pieces).
+  const unit = askedUnit(q.unit, a.choice);
+  if (unit) next.unit = unit;
+  else delete next.unit;
   return { next };
 }

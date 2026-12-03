@@ -18,7 +18,12 @@ const byUsageThenName = (a: CatalogEntry, b: CatalogEntry) =>
 
 function toChoices(entries: CatalogEntry[]): FoodChoice[] {
   const labels = shortLabels(entries.map((e) => e.name));
-  return entries.map((e, i) => ({ foodId: e.id, name: e.name, label: labels[i], ...(e.unit ? { unit: e.unit } : {}) }));
+  return entries.map((e, i) => ({
+    foodId: e.id, name: e.name, label: labels[i],
+    ...(e.unit ? { unit: e.unit } : {}),
+    ...(e.gramsPerPiece ? { gramsPerPiece: e.gramsPerPiece } : {}),
+    ...(e.seed ? { seed: e.seed } : {}),
+  }));
 }
 
 /**

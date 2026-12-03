@@ -11,7 +11,7 @@ import { FOOD_SEED } from '../data/food-seed';
 vi.mock('../services/firebase', () => {
   throw new Error('voice-meal-draft must not import services/firebase');
 });
-import type { CatalogEntry, DraftContext, VoiceMealResponse, VoiceMealResponseItem } from '../types/voice-meal';
+import type { CatalogEntry, DraftContext, FoodChoice, VoiceMealResponse, VoiceMealResponseItem } from '../types/voice-meal';
 
 const CATALOG: CatalogEntry[] = [
   { id: 'carrot', name: 'Carrot', usageCount: 3, allergens: [] },
@@ -251,7 +251,7 @@ describe('toVoiceDraft', () => {
       const q = d.questions[0];
       expect(q.pick?.kind).toBe('variant');
       expect(q.pick?.choices).toEqual([
-        { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast' },
+        { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast', seed: true },
         // The new food the unknown-food question offers, worded as a way out: Save creates « dinde ».
         { isNew: true, foodId: 'dinde', name: 'dinde', label: 'Something else: add “dinde”' },
       ]);
@@ -794,6 +794,44 @@ describe('toVoiceDraft', () => {
         expect(amountUnit(next)).toBe('piece');
       });
     });
+    describe('a kept amount and the food picked', () => {
+      const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === 'yasai-haihain' ? { ...e, usageCount: 6 } : e));
+      const pick = (d: ReturnType<typeof toVoiceDraft>, find: (c: FoodChoice) => boolean | undefined) =>
+        answerQuestion(d.questions[0], { type: 'food', choice: d.questions[0].pick!.choices.find(find)! });
+
+      it('should not turn « trente senbei » into 30 shoyu senbei, 900 g, when Shoyu is picked', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'trente senbei', foodId: 'yasai-haihain', alternatives: ['senbei-shoyu'], quantity: 30, unit: 'piece' })],
+        }), ctx({ catalog }));
+        expect(d.questions[0]).toMatchObject({ amountOpen: false, quantity: 30, unit: 'piece' });
+
+        const shoyu = pick(d, (c) => c.foodId === 'senbei-shoyu');
+        expect(shoyu.done).toBeUndefined();
+        expect(shoyu.next).toMatchObject({ food: { foodId: 'senbei-shoyu' }, amountOpen: true });
+        expect(shoyu.next?.quantity).toBeUndefined();
+        // A shoyu senbei has no piece weight: the amount is asked in its natural unit.
+        expect(amountUnit(shoyu.next!)).toBe('tsp');
+
+        expect(pick(d, (c) => c.foodId === 'yasai-haihain').done).toMatchObject({ foodId: 'yasai-haihain', quantity: 30, unit: 'piece' });
+      });
+
+      it('should not keep 35 pieces, fine for a baby senbei, on the new food picked instead', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'senbei', foodId: 'yasai', newFoodName: 'Senbei', alternatives: [], quantity: 35, unit: 'piece' })],
+        }), ctx({ catalog }));
+        expect(d.questions[0]).toMatchObject({ amountOpen: false, quantity: 35, unit: 'piece' });
+
+        const added = pick(d, (c) => c.isNew);
+        expect(added.done).toBeUndefined();
+        expect(added.next).toMatchObject({ food: { foodId: 'senbei', isNew: true }, amountOpen: true });
+        expect(added.next?.quantity).toBeUndefined();
+        // Only the number was off for a new food, whose piece ceiling is 10: asked in the pieces said.
+        expect(amountUnit(added.next!)).toBe('piece');
+
+        expect(pick(d, (c) => c.foodId === 'yasai-haihain').done).toMatchObject({ quantity: 35, unit: 'piece' });
+      });
+    });
+
     it('should keep acceptance on a question until it becomes a row', () => {
       const d = toVoiceDraft(res({ items: [item({ quantity: null, acceptance: 'half' })] }), ctx());
       expect(d.questions[0].acceptance).toBe('half');

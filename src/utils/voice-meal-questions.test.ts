@@ -65,6 +65,41 @@ describe('answerQuestion', () => {
     expect(answerQuestion(q, { type: 'food', choice: senbei }).next?.unit).toBe('tsp');
   });
 
+  describe('a kept amount, checked again against the food picked', () => {
+    const strawberry: FoodChoice = { foodId: 'strawberry', name: 'Strawberry', label: 'Strawberry', unit: 'piece', gramsPerPiece: 16.7, seed: true };
+    const shoyu: FoodChoice = { foodId: 'senbei-shoyu', name: 'Shoyu senbei', label: 'Shoyu senbei', seed: true };
+    const milk: FoodChoice = { foodId: 'milk-whole', name: 'Milk', label: 'Milk', unit: 'ml', seed: true };
+    const kept = (quantity: number, unit: 'piece' | 'ml', choices: FoodChoice[]) =>
+      foodQuestion({ quantity, unit, pick: { kind: 'variant', choices } });
+
+    it('should make the row when the amount fits the food picked', () => {
+      expect(answerQuestion(kept(3, 'piece', [strawberry]), { type: 'food', choice: strawberry }).done)
+        .toMatchObject({ foodId: 'strawberry', quantity: 3, unit: 'piece' });
+    });
+
+    it('should ask again, in the unit said, when only the number is over the food ceiling', () => {
+      const r = answerQuestion(kept(30, 'piece', [strawberry]), { type: 'food', choice: strawberry });
+      expect(r.done).toBeUndefined();
+      expect(r.next).toMatchObject({ food: strawberry, amountOpen: true, unit: 'piece' });
+      expect(r.next).not.toHaveProperty('quantity');
+    });
+
+    it('should ask again in the natural unit when the unit does not fit the food picked', () => {
+      const shoyuPieces = answerQuestion(kept(3, 'piece', [shoyu]), { type: 'food', choice: shoyu });
+      expect(shoyuPieces.next).toMatchObject({ food: shoyu, amountOpen: true });
+      expect(shoyuPieces.next).not.toHaveProperty('unit');
+      expect(shoyuPieces.next).not.toHaveProperty('quantity');
+      expect(answerQuestion(kept(2, 'piece', [milk]), { type: 'food', choice: milk }).next).toMatchObject({ amountOpen: true, unit: 'ml' });
+      expect(answerQuestion(kept(100, 'ml', [strawberry]), { type: 'food', choice: strawberry }).next)
+        .toMatchObject({ amountOpen: true, unit: 'piece' });
+    });
+
+    it('should ask an open amount in the natural unit when the unit said does not fit the food picked', () => {
+      const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: 'piece', pick: { kind: 'variant', choices: [shoyu] } });
+      expect(answerQuestion(q, { type: 'food', choice: shoyu }).next).not.toHaveProperty('unit');
+    });
+  });
+
   it('should mark a new food row with its slug id and name', () => {
     const kiwi: FoodChoice = { foodId: 'kiwi-gold', name: 'Gold kiwi', label: 'Gold kiwi', isNew: true };
     const q = foodQuestion({ pick: { kind: 'unknown', choices: [kiwi] } });
