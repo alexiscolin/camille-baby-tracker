@@ -425,6 +425,35 @@ describe('toVoiceDraft', () => {
       expect(ids(d)).toEqual(['pear', 'apple', 'biscuit-a']);
     });
 
+    it.each([
+      ['豆腐', 'tofu-momen', 'tofu-kinu'],
+      ['パン', 'shokupan', 'roll-bread'],
+    ])('should look up a Japanese word of two characters, « %s »', (heard, first, second) => {
+      const catalog: CatalogEntry[] = [
+        { id: 'tofu-kinu', name: 'Silken tofu', nameJa: '絹ごし豆腐', usageCount: 1, allergens: ['soy'] },
+        { id: 'tofu-momen', name: 'Firm tofu', nameJa: '木綿豆腐', usageCount: 2, allergens: ['soy'] },
+        { id: 'shokupan', name: 'Shokupan', nameJa: '食パン', usageCount: 2, allergens: ['wheat'] },
+        { id: 'roll-bread', name: 'Roll bread', nameJa: 'ロールパン', usageCount: 1, allergens: ['wheat'] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: null, alternatives: [] })] }), ctx({ catalog }));
+      expect(ids(d)).toEqual([first, second]);
+    });
+
+    it('should not look up a single Japanese character', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'egg-yolk', name: 'Egg yolk', nameJa: '卵黄', usageCount: 1, allergens: ['egg'] },
+        { id: 'egg-white', name: 'Egg white', nameJa: '卵白', usageCount: 1, allergens: ['egg'] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ heard: '卵', foodId: null, alternatives: [] })] }), ctx({ catalog }));
+      expect(ids(d)).toEqual([]);
+    });
+
+    it.each(['deux senbei', 'des senbeis', '3 senbei'])('should look up « %s » without its count or plural', (heard) => {
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: 'senbei-shoyu', alternatives: [] })] }),
+        ctx({ catalog: seed({ 'yasai-haihain': 6 }) }));
+      expect(ids(d)).toEqual(['yasai-haihain', 'senbei-shoyu']);
+    });
+
     it('should offer no sibling once the words match more foods than a question shows', () => {
       const catalog: CatalogEntry[] = ['a', 'b', 'c', 'd', 'e'].map((x) => ({ id: `rice-${x}`, name: `Rice ${x}`, usageCount: 0, allergens: [] }));
       const d = toVoiceDraft(res({ items: [item({ heard: 'rice', foodId: null, alternatives: [] })] }), ctx({ catalog }));
@@ -579,7 +608,8 @@ describe('toVoiceDraft', () => {
       const d = toVoiceDraft(res({ items: [item({ heard, foodId: chosen, alternatives: [alternative] })] }), ctx({ catalog }));
       expect(d.ready).toEqual([]);
       expect(d.questions[0].pick?.kind).toBe('variant');
-      expect(d.questions[0].pick?.choices.map((c) => c.foodId).sort()).toEqual([chosen, alternative].sort());
+      // The model's foods, plus the siblings two kana find: « もも » is also in 牛もも肉 and すもも.
+      expect(d.questions[0].pick?.choices.filter((c) => !c.sibling).map((c) => c.foodId).sort()).toEqual([chosen, alternative].sort());
     });
     it('should still ask « du raisin » when the family never used raisin: a French word can be an English name', () => {
       // « raisin » is French for grapes, and the seed's English name of dried raisin.

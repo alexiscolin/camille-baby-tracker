@@ -90,18 +90,34 @@ const comparableNames = (food: CatalogEntry) =>
   [food.name, food.nameJa].filter((name): name is string => name !== undefined).map(comparable);
 
 /** Fewest characters the words heard need to look up other foods by name: « ail » is in "quail egg". */
-const MIN_SIBLING_WORDS = 4;
+const MIN_SIBLING_CHARS = 4;
+/** Two kana or kanji already name a food (豆腐, パン). */
+const MIN_SIBLING_CHARS_CJK = 2;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** A count said before the food: « deux senbei », « 3 fraises ». */
+const LEADING_COUNT = /^(?:\d+(?:[.,]\d+)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+/;
 /** Words that name more foods than one question shows (« tofu », « rice ») are too generic to offer any. */
 const MAX_SIBLING_MATCHES = MAX_ALTERNATIVES + 1;
 
 /** Most used first; a tie keeps the order given (Array.prototype.sort is stable). */
 const byUsage = (a: CatalogEntry, b: CatalogEntry) => b.usageCount - a.usageCount;
 
+/** Counted once composed: パ is two code points once decomposed for the comparison. */
+const longEnough = (words: string) =>
+  [...words.normalize('NFC')].length >= (CJK.test(words) ? MIN_SIBLING_CHARS_CJK : MIN_SIBLING_CHARS);
+
+/** The words heard as they are looked up: without a count, and also without a final s or x (« des senbeis »). */
+function siblingWords(heard: string): string[] {
+  const said = comparable(heard).replace(LEADING_COUNT, '');
+  return [...new Set([said, said.replace(/[sx]$/, '')])].filter(longEnough);
+}
+
 /** The other catalog foods whose name or Japanese name holds the words heard, most used first. */
 function siblingsOf(heard: string, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
-  const said = comparable(heard);
-  if ([...said].length < MIN_SIBLING_WORDS) return [];
-  const matches = [...catalog.values()].filter((food) => comparableNames(food).some((name) => name.includes(said)));
+  const words = siblingWords(heard);
+  if (words.length === 0) return [];
+  const matches = [...catalog.values()]
+    .filter((food) => comparableNames(food).some((name) => words.some((said) => name.includes(said))));
   return matches.length > MAX_SIBLING_MATCHES ? [] : matches.sort(byUsageThenName);
 }
 
