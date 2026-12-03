@@ -446,11 +446,20 @@ describe('toVoiceDraft', () => {
       ['いか', 'squid-boiled', ['watermelon']],
       ['ごま', 'sesame-ground', ['perilla-oil']],
       ['もも', 'peach', ['plum-sumomo', 'chicken-thigh-boiled', 'beef-thigh-lean-boiled']],
-    ])('should look up hiragana « %s » only at the start of a Japanese name', (heard, named, noise) => {
+    ])('should look up two hiragana « %s » only at the start of a Japanese name', (heard, named, noise) => {
       const usage = Object.fromEntries(noise.map((id) => [id, 8]));
       const d = toVoiceDraft(res({ items: [item({ heard, foodId: null, alternatives: [named] })] }), ctx({ catalog: seed(usage) }));
       expect(ids(d)).toContain(named);
       for (const id of noise) expect(ids(d), id).not.toContain(id);
+    });
+
+    // Three kana or more are specific enough to match anywhere: ゆでうどん, しょうゆせんべい.
+    it.each([
+      ['うどん', ['udon-boiled', 'udon-dried']],
+      ['せんべい', ['senbei-shoyu']],
+    ])('should look up hiragana « %s » anywhere in a Japanese name', (heard, expected) => {
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: null, alternatives: [] })] }), ctx({ catalog: seed() }));
+      expect(ids(d)?.slice().sort()).toEqual(expected);
     });
 
     it('should still offer a hiragana prefix match: « ごま » finds ごま油', () => {

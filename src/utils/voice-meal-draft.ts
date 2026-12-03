@@ -94,7 +94,8 @@ const MIN_SIBLING_CHARS = 4;
 /** Two kana or kanji already name a food (豆腐, パン). */
 const MIN_SIBLING_CHARS_CJK = 2;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-const HIRAGANA_ONLY = /^\p{Script=Hiragana}+$/u;
+/** Two hiragana and nothing else: short enough to hide inside unrelated Japanese names. */
+const TWO_HIRAGANA = /^\p{Script=Hiragana}{2}$/u;
 /** A count said before the food: « deux senbei », « 3 fraises », up to the handfuls of « quarante senbei ». */
 const LEADING_COUNT =
   /^(?:\d+(?:[.,]\d+)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix-sept|dix-huit|dix-neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante)\s+/;
@@ -115,12 +116,13 @@ function siblingWords(heard: string): string[] {
 }
 
 /**
- * Whether the food is named by the words. Hiragana alone are matched only at the start of the
- * Japanese name: two kana hide inside unrelated names (« なし » in 鶏むね肉（皮なし）, « いか » in
- * すいか, « ごま » in えごま油). Kanji, katakana and Latin words are matched anywhere in either name.
+ * Whether the food is named by the words. Two hiragana are matched only at the start of the
+ * Japanese name: they hide inside unrelated names (« なし » in 鶏むね肉（皮なし）, « いか » in すいか,
+ * « ごま » in えごま油). Longer hiragana words (« うどん » in ゆでうどん), kanji, katakana and Latin
+ * words are matched anywhere in either name.
  */
 function names(food: CatalogEntry, said: string): boolean {
-  if (HIRAGANA_ONLY.test(said.normalize('NFC'))) {
+  if (TWO_HIRAGANA.test(said.normalize('NFC'))) {
     return food.nameJa !== undefined && comparable(food.nameJa).startsWith(said);
   }
   return comparableNames(food).some((name) => name.includes(said));

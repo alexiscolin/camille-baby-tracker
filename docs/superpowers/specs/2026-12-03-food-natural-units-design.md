@@ -65,7 +65,7 @@ Seen in production on 2026-12-03:
   - A leading count is stripped: digits, « un » to « vingt », « trente », « quarante ».
   - The singular is also tried.
   - Words with kana or kanji need 2 characters, counted after NFC. Other words need 4.
-  - Words written only in hiragana match only at the start of a food's Japanese name: « なし » does not find 鶏むね肉（皮なし）, and « ごま » does not find えごま油.
-  - Kanji, katakana and Latin words match anywhere in either name.
+  - A word of exactly 2 hiragana matches only at the start of a food's Japanese name: « なし » does not find 鶏むね肉（皮なし）, and « ごま » does not find えごま油.
+  - Hiragana words of 3 characters or more, kanji, katakana and Latin words match anywhere in either name: « うどん » finds ゆでうどん, and « せんべい » finds しょうゆせんべい.
 - **Drinks are out of the group and variety charts.** Water, teas, ORS, formula and breast milk (`NON_SOLID_IDS`) are no longer counted as grams eaten or as new foods. With water logged at 50 ml by default, each glass otherwise added 50 g to Other. Cow milk still counts in dairy.
 - **No piece weight for lack of a source:** tamago-bolo, raisin, wiener-sausage, roll-bread and senbei-shoyu. The family may weigh their own packs later and add the value to the seed.
