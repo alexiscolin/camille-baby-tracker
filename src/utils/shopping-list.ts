@@ -128,8 +128,10 @@ export function buildShoppingList(input: {
   foods: Food[];
   seed: readonly SeedFood[];
   now: Date;
+  /** The milk setting is formula, mixed or cow: dairy needs no keep-up line. */
+  dailyMilk?: boolean;
 }): ShoppingList | null {
-  const { progress, foods, seed, now } = input;
+  const { progress, foods, seed, now, dailyMilk = false } = input;
   const { stage, mealsPerDay } = progress;
   if (stage === null) return null;
 
@@ -164,7 +166,7 @@ export function buildShoppingList(input: {
   // simulation: a rung opened by Monday's food is next week's list.
   const planned: SeedFood[] = [];
   let lastAllergenDay = -Infinity;
-  for (const c of rankNextFoods({ seed, foods, progress, now })) {
+  for (const c of rankNextFoods({ seed, foods, progress, now, dailyMilk })) {
     if (planned.length >= NEW_PER_WEEK[stage]) break;
     if (c.readiness !== 'now') continue;
     const slot = slotOf(c.seed.group);
@@ -226,7 +228,7 @@ export function buildShoppingList(input: {
   // 3. Maintenance: an introduced allergen not eaten lately and not already on the list.
   const listed = [...sections.grain, ...sections.vegFruit, ...sections.protein];
   const covered = new Set(listed.flatMap((l) => seedById.get(l.foodId)?.allergens ?? foods.find((f) => f.id === l.foodId)?.allergens ?? []));
-  for (const status of getAllergenStatus(foods, now)) {
+  for (const status of getAllergenStatus(foods, now, dailyMilk)) {
     if (!status.needsMaintenance || covered.has(status.allergen)) continue;
     const f = introduced.find((x) => x.allergens.includes(status.allergen));
     const slot = f ? slotOf(f.group) : null;

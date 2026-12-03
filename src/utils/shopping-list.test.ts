@@ -20,8 +20,8 @@ const progress = (over: Partial<WeaningProgress> = {}): WeaningProgress => ({
   ageMonths: 8, ageStage: 2, startedAt: subDays(NOW, 40), daysSinceStart: 47,
   phase: 'proteins', stage: 2, mealsPerDay: 2, eczema: false, ...over,
 });
-const build = (p: WeaningProgress, foods: Food[], now = NOW) =>
-  buildShoppingList({ progress: p, foods, seed: FOOD_SEED, now });
+const build = (p: WeaningProgress, foods: Food[], now = NOW, dailyMilk?: boolean) =>
+  buildShoppingList({ progress: p, foods, seed: FOOD_SEED, now, dailyMilk });
 
 describe('buildShoppingList', () => {
   it('should return nothing before 5 months', () => {
@@ -73,6 +73,18 @@ describe('buildShoppingList', () => {
       fromSeed('egg-yolk', 12, { lastTriedAt: Timestamp.fromDate(subDays(NOW, 10)), usageCount: 1 })];
     const list = build(progress({ stage: 1, ageStage: 1, ageMonths: 6, mealsPerDay: 1, daysSinceStart: 28 }), foods);
     expect(list?.protein.find((l) => l.foodId === 'egg-yolk')).toMatchObject({ reason: 'maintenance', eggs: 1 });
+  });
+
+  it('should not add a milk keep-up line when milk is drunk daily', () => {
+    const foods = [fromSeed('okayu-10x', 28), fromSeed('carrot', 20),
+      fromSeed('plain-yoghurt', 14, { lastTriedAt: Timestamp.fromDate(subDays(NOW, 10)), usageCount: 1 })];
+    const p = progress({ stage: 1, ageStage: 1, ageMonths: 6, mealsPerDay: 1, daysSinceStart: 28 });
+    const lines = (dailyMilk: boolean) => {
+      const list = build(p, foods, NOW, dailyMilk);
+      return [...(list?.grain ?? []), ...(list?.vegFruit ?? []), ...(list?.protein ?? [])];
+    };
+    expect(lines(false).some((l) => l.foodId === 'plain-yoghurt' && l.reason === 'maintenance')).toBe(true);
+    expect(lines(true).some((l) => l.foodId === 'plain-yoghurt' && l.reason === 'maintenance')).toBe(false);
   });
 
   it('should not add a keep-up line for an allergen already on the list', () => {

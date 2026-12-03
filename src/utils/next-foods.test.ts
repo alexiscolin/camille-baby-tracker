@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import { subDays } from 'date-fns';
-import { rankNextFoods, getAllergenStatus, getPace } from './next-foods';
+import { rankNextFoods, getAllergenStatus, getPace, dailyMilkExposure } from './next-foods';
 import type { NextFoodCandidate } from './next-foods';
 import type { WeaningProgress } from './weaning-progress';
 import { FOOD_SEED } from '../data/food-seed';
@@ -148,6 +148,12 @@ describe('rankNextFoods — allergen policy', () => {
     const yolk = find(rankNextFoods({ seed: FOOD_SEED, foods, progress: p, now: NOW }), 'egg-yolk');
     expect(yolk.readiness).toBe('doctor');
     expect(yolk.reasons[0]).toMatch(/eczema/i);
+  });
+
+  it('should not pace yoghurt as a new allergen when daily milk already counts', () => {
+    const foods = [fromSeed('okayu-5x', 40), fromSeed('silken-tofu', 30), fromSeed('egg-yolk', 1)];
+    const yoghurt = find(rankNextFoods({ seed: FOOD_SEED, foods, progress: progress(), now: NOW, dailyMilk: true }), 'plain-yoghurt');
+    expect(yoghurt.reasons.join(' ')).not.toMatch(/between new allergens/i);
   });
 
   it('should space new allergens and say from when', () => {
@@ -302,6 +308,40 @@ describe('getAllergenStatus', () => {
 
   it('should not flag maintenance for an allergen never introduced', () => {
     expect(getAllergenStatus([], NOW).find((a) => a.allergen === 'egg')?.needsMaintenance).toBe(false);
+  });
+});
+
+describe('dailyMilkExposure', () => {
+  it('should count formula, mixed and cow milk only', () => {
+    expect(dailyMilkExposure('formula')).toBe(true);
+    expect(dailyMilkExposure('mixed')).toBe(true);
+    expect(dailyMilkExposure('cow')).toBe(true);
+    expect(dailyMilkExposure('breast')).toBe(false);
+    expect(dailyMilkExposure('none')).toBe(false);
+  });
+});
+
+describe('getAllergenStatus — daily milk', () => {
+  const milk = (foods: Food[], dailyMilk: boolean) =>
+    getAllergenStatus(foods, NOW, dailyMilk).find((a) => a.allergen === 'milk');
+  const yoghurt = (over: Partial<Food> = {}) => fromSeed('plain-yoghurt', 30, { lastTriedAt: ts(subDays(NOW, 8)), ...over });
+
+  it('should not call milk lapsed when it is drunk daily', () => {
+    const on = milk([yoghurt()], true);
+    expect(on?.needsMaintenance).toBe(false);
+    expect(on?.viaMilk).toBe(true);
+    expect(on?.lastTriedAt?.getTime()).toBe(NOW.getTime());
+    expect(milk([yoghurt()], false)?.needsMaintenance).toBe(true);
+  });
+
+  it('should introduce milk with no dairy food logged', () => {
+    const on = milk([], true);
+    expect(on?.introduced).toBe(true);
+    expect(on?.firstTriedAt).toBeUndefined();
+  });
+
+  it('should keep a flag on the allergen', () => {
+    expect(milk([yoghurt({ status: 'suspected' })], true)?.status).toBe('suspected');
   });
 });
 

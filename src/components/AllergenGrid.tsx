@@ -68,6 +68,8 @@ interface AllergenSheetProps {
   /** How many catalog foods carry this allergen — 0 means nothing to update. */
   foodCount: number;
   onClose: () => void;
+  /** What the daily milk is called in the sheet, e.g. "formula"; read only when `status.viaMilk`. */
+  milkName?: string;
   /** `null` clears a manual status back to whatever the log supports. */
   onSetStatus: (allergen: Allergen, status: FoodStatus | null) => void;
 }
@@ -75,7 +77,7 @@ interface AllergenSheetProps {
 /**
  * Reuses EventModal's overlay: ✕, outside click and Escape all close it.
  */
-export function AllergenSheet({ status, foodCount, onClose, onSetStatus }: AllergenSheetProps) {
+export function AllergenSheet({ status, foodCount, onClose, milkName, onSetStatus }: AllergenSheetProps) {
   // Clearing wipes status + reactionEventIds across every food carrying this
   // allergen — including ones flagged by an unrelated, real reaction. That
   // blast radius gets the same two-tap confirmation as deleting an event.
@@ -96,7 +98,7 @@ export function AllergenSheet({ status, foodCount, onClose, onSetStatus }: Aller
   const rows: [string, string][] = [
     ['Status', statusLabel(status)],
     ['First tried', status.firstTriedAt ? format(status.firstTriedAt, 'd MMM yyyy') : '—'],
-    ['Last eaten', status.lastTriedAt ? format(status.lastTriedAt, 'd MMM yyyy') : '—'],
+    ['Last eaten', status.viaMilk ? `Daily (${milkName})` : status.lastTriedAt ? format(status.lastTriedAt, 'd MMM yyyy') : '—'],
     ['Exposures logged', String(status.exposureCount)],
   ];
 
@@ -133,6 +135,10 @@ export function AllergenSheet({ status, foodCount, onClose, onSetStatus }: Aller
             </div>
           ))}
         </dl>
+
+        {status.viaMilk && (
+          <p className={styles.sheetNote}>Her daily {milkName} counts as milk exposure.</p>
+        )}
 
         {status.needsMaintenance && (
           <p className={styles.warning}>
