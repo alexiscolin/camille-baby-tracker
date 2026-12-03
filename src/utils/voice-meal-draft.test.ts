@@ -357,6 +357,27 @@ describe('toVoiceDraft', () => {
       expect(d.ready.map((r) => r.foodId)).toEqual(['yasai-haihain']);
     });
 
+    it('should still skip « du senbei » when the shoyu senbei is already in the meal', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'du senbei', foodId: 'senbei-shoyu', alternatives: [] })] }),
+        ctx({ catalog: seed({ 'yasai-haihain': 6 }), existingFoodIds: ['senbei-shoyu'] }));
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toContain('duplicate');
+    });
+
+    it('should drop a question left with only siblings once a later food settles the ones the model named', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          // Asked: the bolo is an allergen. The shoyu senbei joins as a sibling.
+          item({ heard: 'senbei', foodId: 'yasai-haihain', alternatives: ['tamago-bolo'] }),
+          item({ heard: 'bolo', foodId: 'tamago-bolo', alternatives: [] }),
+          item({ heard: 'haihain', foodId: 'yasai-haihain', alternatives: [] }),
+        ],
+      }), ctx({ catalog: seed({ 'yasai-haihain': 6, 'tamago-bolo': 3 }) }));
+      expect(d.ready.map((r) => r.foodId)).toEqual(['tamago-bolo', 'yasai-haihain']);
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toContain('duplicate');
+    });
+
     it('should look nothing up for words under 4 characters: « ail » is not quail egg', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: "de l'ail", foodId: null, alternatives: [] })] }), ctx({ catalog: seed() }));
       expect(ids(d)).toEqual([]);

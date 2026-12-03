@@ -16,13 +16,15 @@ const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 const byUsageThenName = (a: CatalogEntry, b: CatalogEntry) =>
   b.usageCount - a.usageCount || a.name.localeCompare(b.name);
 
-function toChoices(entries: CatalogEntry[]): FoodChoice[] {
+/** `siblings`: the entries offered only because their name holds the words heard. */
+function toChoices(entries: CatalogEntry[], siblings: readonly CatalogEntry[] = []): FoodChoice[] {
   const labels = shortLabels(entries.map((e) => e.name));
   return entries.map((e, i) => ({
     foodId: e.id, name: e.name, label: labels[i],
     ...(e.unit ? { unit: e.unit } : {}),
     ...(e.gramsPerPiece ? { gramsPerPiece: e.gramsPerPiece } : {}),
     ...(e.seed ? { seed: e.seed } : {}),
+    ...(siblings.includes(e) ? { sibling: true } : {}),
   }));
 }
 
@@ -158,13 +160,18 @@ const escapeLabel = (name: string) => `Something else: add “${name}”`;
  * (« de la dinde » → « dinde »), and created on Save.
  */
 function withNewFood(
-  item: VoiceMealResponseItem, entries: CatalogEntry[], catalog: Map<string, CatalogEntry>, label: (name: string) => string,
+  item: VoiceMealResponseItem, entries: CatalogEntry[], siblings: CatalogEntry[], catalog: Map<string, CatalogEntry>,
+  label: (name: string) => string,
 ): FoodChoice[] {
   const name = (item.newFoodName?.trim() || item.heard.trim().replace(LEADING_ARTICLE, ''))
     .slice(0, MAX_FOOD_NAME_LENGTH).trim();
   const sameId = name ? slugify(name) : '';
   const existing = catalog.get(sameId);
-  const choices = toChoices(existing && !entries.includes(existing) ? [...entries, existing] : entries);
+  // The food the new name would collide with stands for the new food, never for a sibling.
+  const choices = toChoices(
+    existing && !entries.includes(existing) ? [...entries, existing] : entries,
+    siblings.filter((food) => food !== existing),
+  );
   if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: label(name) });
   return choices;
 }
@@ -205,8 +212,9 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   if (!chosen) {
     const question = baseQuestion(item, amount);
     const offered = offeredWith(item.heard, named, alternatives, catalog);
+    const siblings = offered.filter((food) => !alternatives.includes(food));
     const entries = (named ? [named, ...offered] : offered).sort(byUsage);
-    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, catalog, addLabel) };
+    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, siblings, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
   }
   // This family's first time with an allergen food: a wrong row there records a false first
@@ -216,8 +224,10 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   if (firstIntroduction
     || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {
     const question = baseQuestion(item, amount);
-    const entries = [chosen, ...offeredWith(item.heard, chosen, alternatives, catalog)].sort(byUsageThenName);
-    const choices = firstIntroduction ? withNewFood(item, entries, catalog, escapeLabel) : toChoices(entries);
+    const offered = offeredWith(item.heard, chosen, alternatives, catalog);
+    const siblings = offered.filter((food) => !alternatives.includes(food));
+    const entries = [chosen, ...offered].sort(byUsageThenName);
+    const choices = firstIntroduction ? withNewFood(item, entries, siblings, catalog, escapeLabel) : toChoices(entries, siblings);
     question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
   }
@@ -235,11 +245,13 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
  * A food question offers only foods not yet settled anywhere in the meal, including by an item
  * said later. One choice left is still asked (plus Remove); none left means the food is already
  * there: null. A variant question is about catalog foods: an « Add » left alone does not keep it.
+ * A sibling left alone does not keep any question: it was only added to one asked anyway.
  */
 function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQuestion | null {
   if (!question.pick || question.pick.choices.length === 0) return question;
+  const { kind } = question.pick;
   const choices = question.pick.choices.filter((c) => !settled.has(c.foodId));
-  const asked = question.pick.kind === 'variant' ? choices.filter((c) => !c.isNew) : choices;
+  const asked = choices.filter((c) => !c.sibling && !(kind === 'variant' && c.isNew));
   if (asked.length === 0) return null;
   return { ...question, pick: { ...question.pick, choices } };
 }
