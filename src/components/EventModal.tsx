@@ -19,6 +19,7 @@ import { MedicationFields } from './EventModal/MedicationFields';
 import { MilestoneFields } from './EventModal/MilestoneFields';
 import { MealFields } from './EventModal/MealFields';
 import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
+import { slotForTime } from '../utils/meal-slot';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, Reaction } from '../types/food';
@@ -137,8 +138,10 @@ export function EventModal(props: EventModalProps) {
     source?.type === 'poop' ? ((source as PoopEvent).color as StoolColorId | undefined) : undefined,
   );
   const [mealSlot, setMealSlot] = useState<MealSlot>(
-    source?.type === 'meal' ? (source as MealEvent).mealSlot : 'lunch',
+    source?.type === 'meal' ? (source as MealEvent).mealSlot : slotForTime(getTimeString(targetDate)),
   );
+  /** Until the parent picks a slot (or a meal brings its own), the slot follows the time. */
+  const slotPicked = useRef(source?.type === 'meal');
   const [mealItems, setMealItems] = useState<MealItem[]>(() => {
     if (source?.type !== 'meal') return mode === 'add' ? props.initialItems ?? [] : [];
     const items = (source as MealEvent).items;
@@ -245,10 +248,25 @@ export function EventModal(props: EventModalProps) {
     setMealItems((items) => [...items, ...draft.ready]);
     setVoiceQuestions((questions) => [...questions, ...draft.questions]);
     if (!allowSlotTime) return;
-    if (draft.mealSlot) setMealSlot(draft.mealSlot);
+    if (draft.mealSlot) {
+      slotPicked.current = true;
+      setMealSlot(draft.mealSlot);
+    } else if (draft.time && !slotPicked.current) {
+      setMealSlot(slotForTime(draft.time));
+    }
     if (draft.time) setTime(draft.time);
     if (draft.day) setDay(draft.day);
     if (draft.day || draft.hints.includes('day-unclear')) setShowDayField(true);
+  }
+
+  function handleTimeChange(value: string) {
+    setTime(value);
+    if (allowSlotTime && !slotPicked.current && value) setMealSlot(slotForTime(value));
+  }
+
+  function handleMealSlotChange(slot: MealSlot) {
+    slotPicked.current = true;
+    setMealSlot(slot);
   }
 
   function handleAnswerQuestion(id: string, answer: VoiceAnswer) {
@@ -751,7 +769,7 @@ export function EventModal(props: EventModalProps) {
                   id="event-time"
                   type="time"
                   value={time}
-                  onChange={(e) => setTime(e.target.value)}
+                  onChange={(e) => handleTimeChange(e.target.value)}
                 />
               </div>
 
@@ -786,7 +804,7 @@ export function EventModal(props: EventModalProps) {
               {selectedType === 'meal' && (
                 <MealFields
                   mealSlot={mealSlot}
-                  onMealSlotChange={setMealSlot}
+                  onMealSlotChange={handleMealSlotChange}
                   items={itemsWithFirstTry}
                   onItemsChange={setMealItems}
                   foods={foods}
