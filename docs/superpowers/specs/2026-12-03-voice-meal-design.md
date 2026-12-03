@@ -28,7 +28,7 @@ Decisions taken with the user:
   2026-12-03; `specs/architecture.md` still says Spark and is out of date), so
   Gemini runs on its paid tier (Google does not use paid-tier prompts to
   improve its products).
-- Spending is capped (see Setup). Expected cost ≈ $5/year.
+- Spending is capped (see Setup). Expected cost ≈ $4–5/year.
 - **Anything unclear becomes a short multiple-choice question** in place in
   the list (the user's idea); Save stays blocked until every question is
   answered. Questions must be concise and precise.
@@ -321,8 +321,9 @@ checklists.
   plus `firebasevertexai.googleapis.com`. Verified end to end (sign-in,
   Firestore, AI) after the change, since a wrong allowlist breaks sign-in.
 - **Per-user rate limit** lowered from the default 100 RPM to 10 RPM.
-- **Spend cap** on AI Logic, prepaid balance without auto-reload, project
-  budget alert (see Setup).
+- **Spend caps** of $2/month on the AI Logic service (Firebase) and on the
+  project (AI Studio), project budget alert; a prepaid balance without
+  auto-reload is optional (see Setup).
 
 **Secrets**
 
@@ -359,13 +360,13 @@ checklists.
 
 Google sign-in is open: any Google account can create a Firebase Auth user in
 this app (family data stays protected by the `allowedEmails` rules). Such a
-user could call the AI endpoint. Exposure: money only, bounded by the
-prepaid balance (the hard stop) and the $2/month cap; no data access. The
-10 RPM limit only slows one account down, since every new account gets its
-own. To close it, the plan verifies
-whether Firebase Auth can refuse new sign-ups (existing family accounts keep
-working; inviting a new member would need it re-enabled briefly) and, if so,
-proposes it to the user.
+user could call the AI endpoint. Exposure: money only, bounded by the two
+$2/month spend caps (brakes that can lag, not hard stops) and, if set up, the
+optional prepaid balance (the only hard stop); no data access. The 10 RPM
+limit only slows one account down, since every new account gets its own.
+To close it, the plan verifies whether Firebase Auth can refuse new sign-ups
+(existing family accounts keep working; inviting a new member would need it
+re-enabled briefly) and, if so, proposes it to the user.
 
 **Recommendations deliberately not adopted**
 
@@ -385,15 +386,25 @@ proposes it to the user.
    Settings → Usage and billing → Details & settings → Service-level spend
    caps): at 100 %, AI Logic is paused for the rest of the month. Preview
    feature and not a hard cap — enforcement can lag by minutes and overages
-   are billed — so the prepaid balance without auto-reload is the hard stop.
-   The app must handle the paused-service errors.
+   are billed — so it is a brake, not a hard stop (see step 5). The app must
+   handle the paused-service errors.
 3. **Alert-only budget on the project**, $5/month. Alerts do not pause
    anything; on Blaze, Firestore and Hosting beyond their no-cost quotas bill
    instead of stopping, so this is the warning for a runaway bug.
 4. Firebase console → AI Services → AI Logic → Get started → **Gemini
    Developer API** (enables the APIs and enforces App Check).
-5. Gemini paid tier: **prepay $5**, **auto-reload off**. Credits expire after
-   12 months.
+5. Gemini paid tier: already active (Tier 1 in AI Studio), billed through a
+   **Postpay** billing account that also pays for the live app and is probably
+   shared with another project.
+   - Set a **project spend cap of $2/month in AI Studio** (Spend page), on top
+     of the AI Logic service cap of step 2. Treat it as a brake as well until
+     its enforcement is checked.
+   - *Optional:* **Prepay with auto-reload off**. It is the only hard stop,
+     but a prepaid balance is shared by every project on the billing account,
+     and Google warns that cancelling a Prepay setup midway can briefly
+     disrupt projects already on that account (here, the live app). Credits
+     expire after 12 months. Decide with the user; the caps and the budget
+     alert are the default.
 6. **reCAPTCHA Enterprise** site key for `baby-tracker-36092.web.app` and
    `baby-tracker-36092.firebaseapp.com` (plus any custom domain), registered
    for the web app in App Check; replay protection set to Enforced.
@@ -480,10 +491,12 @@ TDD per `CLAUDE.md`.
 
 ≈ $0.0035–0.0045 per meal on Flash-Lite: ≈ 8.5–11k tokens in (measured from
 the instructions and the catalog lines; audio adds 32 tokens per second), a
-few hundred out (not yet measured). ≈ $3.8–4.9/year at three meals a day, so
-the $5 prepay lasts about 12 months at that pace, with no headroom for snacks
-or retries: expect a top-up before the credits expire. Worst case is bounded
-by the $2/month AI Logic cap and the prepaid balance.
+few hundred out (not yet measured). ≈ $3.8–4.9/year at three meals a day
+(≈ $0.40/month; ≈ $0.70/month with snacks and retries), billed on the Postpay
+account, well under the $2/month caps. Worst case is bounded by the two
+$2/month caps (AI Logic service and AI Studio project), which can lag, and by
+the prepaid balance if the optional Prepay is set up (a $5 prepay would last
+about 12 months at three meals a day, with no headroom).
 
 ## Model
 

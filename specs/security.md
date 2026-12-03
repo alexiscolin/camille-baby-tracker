@@ -57,10 +57,12 @@ Required configuration checklist: these must be configured before dictation ship
 - [ ] **API key restrictions** on the web key: HTTP-referrer restriction to the app's domains and an API allowlist (Firebase services in use plus `firebasevertexai.googleapis.com`).
 - [ ] **Per-user rate limit** lowered from 100 RPM to 10 RPM.
 - [ ] **AI monitoring** on, plus the Cloud Logging exclusion filter `resource.type="firebasevertexai.googleapis.com/Model"` on the `_Default` sink, so prompt and response content is never stored. Without the filter, AI monitoring keeps the prompt and output of every sampled request in Cloud Logging (100 % sampling and 30-day retention by default): every transcript, typed description and family catalog.
-- [ ] **Spend cap** on AI Logic (Preview feature, not a hard cap: enforcement can lag and overages are billed).
-- [ ] **Gemini prepaid balance, auto-reload off**: the hard stop.
+- [ ] **Spend cap on AI Logic**, $2/month (Firebase console; Preview feature, not a hard cap: enforcement can lag and overages are billed).
+- [ ] **Project spend cap in AI Studio**, $2/month (Spend page), on top of the AI Logic cap. Treat it as a brake too until its enforcement is checked.
 - [ ] **Project budget alert** (alert only, pauses nothing).
 - [ ] **Closing sign-up**: check whether Firebase Auth can refuse new sign-ups (existing family accounts keep working; inviting a new member would need it re-enabled briefly) and, if so, propose it to the user.
+
+Optional, decided with the user: **Gemini Prepay with auto-reload off**, the only hard stop. The project is already on the paid tier (Tier 1) through a Postpay billing account that also pays for the live app and is probably shared with another project: a prepaid balance is shared by every project on the billing account, and Google warns that cancelling a Prepay setup midway can briefly disrupt projects already on that account (here, the live app).
 
 ### Keys and tokens
 - The reCAPTCHA site key is public (like the Firebase config). It lives in `.env` at the project root locally (gitignored, next to the Firebase config) and in the GitHub secret `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` for CI builds. A build without it tree-shakes App Check away and dictation fails with "unavailable".
@@ -75,7 +77,7 @@ Required configuration checklist: these must be configured before dictation ship
 - The model output is untrusted. It has no tools and no data access, its output is validated field by field, uncertain foods become questions, and nothing is saved without the parent pressing Save. Worst case of an injected or wrong answer: wrong rows in a form the parent reviews.
 
 ### Residual risk
-Any Google account can sign in, so any signed-in user could call the AI endpoint. Family data stays protected by Firestore rules; the exposure is money only. Once the checklist above is configured, the bound is the Gemini prepaid balance without auto-reload (the hard stop), with the AI Logic spend cap as an early, lagging brake. The 10 RPM per-user limit only slows one account down: every new Google account gets its own 10 RPM, so it puts no ceiling on the total. Closing sign-up (checklist) would remove the exposure.
+Any Google account can sign in, so any signed-in user could call the AI endpoint. Family data stays protected by Firestore rules; the exposure is money only. Once the checklist above is configured, spend is bounded by the two $2/month caps (AI Logic service and AI Studio project). They are brakes, not hard stops: the AI Logic cap can lag and bills overages, and the AI Studio cap is treated the same way until checked. The only hard stop is the optional Prepay balance with auto-reload off. The 10 RPM per-user limit only slows one account down: every new Google account gets its own 10 RPM, so it puts no ceiling on the total. Closing sign-up (checklist) would remove the exposure.
 
 ## Best Practices
 
