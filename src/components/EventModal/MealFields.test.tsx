@@ -11,8 +11,10 @@ type VoiceArgs = Parameters<typeof useVoiceMeal>[0];
 const mockUseVoiceMeal = vi.fn<(args: VoiceArgs) => VoiceState>(() => ({
   phase: 'idle',
   error: null,
+  canResend: false,
   elapsedMs: 0,
   lastDraft: null,
+  prepare: vi.fn(),
   startRecording: vi.fn(),
   stopRecording: vi.fn(),
   cancel: vi.fn(),

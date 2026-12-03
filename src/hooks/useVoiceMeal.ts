@@ -4,18 +4,26 @@ import type { Food } from '../types/food';
 import type { DraftContext, VoiceDraft, VoiceErrorKind, VoiceInput } from '../types/voice-meal';
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
-import { classifyVoiceError } from '../utils/voice-meal-errors';
+import { classifyVoiceError, OutdatedAppError } from '../utils/voice-meal-errors';
 import { useOnlineStatus } from './useOnlineStatus';
 import { useVoiceRecorder } from './useVoiceRecorder';
 
-type VoicePhase = 'idle' | 'recording' | 'analysing' | 'done' | 'error';
-type OwnState = { phase: 'idle' | 'analysing' | 'done' } | { phase: 'error'; error: VoiceErrorKind };
+type VoicePhase = 'idle' | 'starting' | 'recording' | 'analysing' | 'done' | 'error';
+/** `canResend`: the failed input is still kept, so Retry can send it again. */
+type OwnState =
+  | { phase: 'idle' | 'analysing' | 'done' }
+  | { phase: 'error'; error: VoiceErrorKind; canResend: boolean };
 
 interface Args {
   foods: Food[];
   context: Omit<DraftContext, 'catalog' | 'now'>;
   onDraft: (draft: VoiceDraft) => void;
 }
+
+/** The lazily loaded service. A rejected import is a stale build after a deploy: Retry cannot fix it. */
+const loadService = () => import('../services/voice-meal-ai').catch((err: unknown) => {
+  throw new OutdatedAppError(err);
+});
 
 /** Record or type a meal, analyse it, and hand a draft up. One request at a time; late answers are dropped. */
 export function useVoiceMeal({ foods, context, onDraft }: Args) {
@@ -38,7 +46,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     setLastDraft(null);
     setOwn({ phase: 'analysing' });
     try {
-      const { analyseMeal } = await import('../services/voice-meal-ai');
+      const { analyseMeal } = await loadService();
       const catalog = buildCatalog(latest.current.foods, FOOD_SEED);
       const res = await analyseMeal(input, formatCatalogLines(catalog));
       if (mine !== token.current) return;
@@ -52,7 +60,9 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     } catch (err) {
       if (mine !== token.current) return;
       busy.current = false;
-      setOwn({ phase: 'error', error: classifyVoiceError(err, latest.current.online) });
+      // The browser may know the connection is gone before the `offline` event reaches React.
+      const stillOnline = latest.current.online && navigator.onLine;
+      setOwn({ phase: 'error', error: classifyVoiceError(err, stillOnline), canResend: true });
     }
   }, []);
 
@@ -68,9 +78,15 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
 
   const goOffline = useCallback(() => {
     cancelRecorder(); // the offline error replaces any earlier microphone error
-    setOwn({ phase: 'error', error: 'offline' });
+    setOwn({ phase: 'error', error: 'offline', canResend: lastInput.current !== null });
   }, [cancelRecorder]);
   const isBusy = () => busy.current || latest.current.recording;
+
+  /** Loads the AI chunk, reCAPTCHA and App Check ahead of the request; failures surface on the real call. */
+  const prepare = useCallback(() => {
+    if (!latest.current.online) return;
+    loadService().then((m) => m.prepareVoiceMeal()).catch(() => {});
+  }, []);
 
   const startRecording = useCallback(() => {
     if (isBusy()) return;
@@ -78,10 +94,9 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     lastInput.current = null; // a new recording replaces the old input
     setLastDraft(null);
     setOwn({ phase: 'idle' });
-    // Load the AI chunk and App Check token while the parent speaks; failures surface on the real call.
-    import('../services/voice-meal-ai').then((m) => m.prepareVoiceMeal()).catch(() => {});
+    prepare(); // while the parent speaks
     startRecorder();
-  }, [goOffline, startRecorder]);
+  }, [goOffline, prepare, startRecorder]);
 
   const analyseText = useCallback((text: string) => {
     if (isBusy()) return;
@@ -107,16 +122,20 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
 
   let phase: VoicePhase = own.phase;
   let error: VoiceErrorKind | null = own.phase === 'error' ? own.error : null;
+  let canResend = own.phase === 'error' && own.canResend;
   if (recording) {
-    phase = 'recording';
+    // 'starting' while the permission prompt is open or the microphone warms up: nothing is captured yet.
+    phase = recorder.status === 'starting' ? 'starting' : 'recording';
     error = null;
+    canResend = false;
   } else if (recorder.error && (own.phase === 'idle' || own.phase === 'error')) {
+    // A recorder error comes after startRecording cleared the input: nothing to re-send.
     phase = 'error';
     error = recorder.error;
   }
 
   return {
-    phase, error, elapsedMs: recorder.elapsedMs, lastDraft,
-    startRecording, stopRecording: recorder.stop, cancel, analyseText, retry,
+    phase, error, canResend, elapsedMs: recorder.elapsedMs, lastDraft,
+    prepare, startRecording, stopRecording: recorder.stop, cancel, analyseText, retry,
   };
 }

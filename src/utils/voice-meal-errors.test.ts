@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeAudioMime, classifyVoiceError, BadResponseError, VOICE_ERROR_MESSAGES } from './voice-meal-errors';
+import { normalizeAudioMime, classifyVoiceError, BadResponseError, OutdatedAppError, VOICE_ERROR_MESSAGES } from './voice-meal-errors';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
 const aiError = (code: string, status?: number) =>
@@ -54,6 +54,14 @@ describe('classifyVoiceError', () => {
     expect(classifyVoiceError(new BadResponseError(), true)).toBe('bad-response');
     expect(classifyVoiceError(named('BadResponseError'), true)).toBe('bad-response');
   });
+  it('should map a voice service that failed to load to outdated, by instance and by name', () => {
+    expect(classifyVoiceError(new OutdatedAppError(new TypeError('Failed to fetch dynamically imported module')), true))
+      .toBe('outdated');
+    expect(classifyVoiceError(named('OutdatedAppError'), true)).toBe('outdated');
+  });
+  it('should still read a service that failed to load while offline as offline', () => {
+    expect(classifyVoiceError(new OutdatedAppError(new TypeError('Failed to fetch')), false)).toBe('offline');
+  });
   it('should map fetch-error without status to offline, prefixed or not', () => {
     expect(classifyVoiceError(aiError('fetch-error'), true)).toBe('offline');
     expect(classifyVoiceError(aiError('AI/fetch-error'), true)).toBe('offline');
@@ -75,10 +83,11 @@ describe('VOICE_ERROR_MESSAGES', () => {
       'mic-unsupported': 'No microphone here. Type instead.',
       interrupted: 'Recording stopped. Try again.',
       offline: 'No connection. Try again.',
-      limit: 'AI limit reached for this month. Add foods by hand.',
-      auth: 'Sign-in expired. Reload the app.',
+      limit: 'Too many requests or AI limit reached. Try again in a minute.',
+      auth: "Dictation couldn't verify this app. Add foods by hand, or reopen the app.",
       unavailable: 'Dictation is unavailable right now.',
       'bad-response': "Couldn't analyse. Try again, or add foods by hand.",
+      outdated: 'The app was updated. Close and reopen it to dictate.',
     });
   });
 });

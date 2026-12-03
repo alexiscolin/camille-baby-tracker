@@ -30,15 +30,30 @@ export class BadResponseError extends Error {
   }
 }
 
+/**
+ * Thrown when the voice service chunk cannot be loaded. After a deploy the service worker drops
+ * the old chunks mid-session and Hosting answers the old name with index.html, so the import
+ * fails every time until the app is reopened.
+ */
+export class OutdatedAppError extends Error {
+  constructor(cause?: unknown) {
+    super('The voice service could not be loaded', { cause });
+    this.name = 'OutdatedAppError';
+  }
+}
+
 export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
   'mic-denied': 'Microphone blocked. Allow it in Settings, or type instead.',
   'mic-unsupported': 'No microphone here. Type instead.',
   interrupted: 'Recording stopped. Try again.',
   offline: 'No connection. Try again.',
-  limit: 'AI limit reached for this month. Add foods by hand.',
-  auth: 'Sign-in expired. Reload the app.',
+  // 429 is also the per-minute rate limit, not only the monthly cap: Retry stays.
+  limit: 'Too many requests or AI limit reached. Try again in a minute.',
+  // 401 covers App Check as well as sign-in. No reload button: a reload would lose the form.
+  auth: "Dictation couldn't verify this app. Add foods by hand, or reopen the app.",
   unavailable: 'Dictation is unavailable right now.',
   'bad-response': "Couldn't analyse. Try again, or add foods by hand.",
+  outdated: 'The app was updated. Close and reopen it to dictate.',
 };
 
 const MIC_DENIED = ['NotAllowedError', 'SecurityError'];
@@ -64,8 +79,10 @@ export function classifyVoiceError(err: unknown, online: boolean): VoiceErrorKin
     if (MIC_DENIED.includes(name)) return 'mic-denied';
     if (MIC_UNSUPPORTED.includes(name)) return 'mic-unsupported';
     if (name === 'BadResponseError') return 'bad-response';
+    if (name === 'OutdatedAppError') return 'outdated';
   }
   if (err instanceof BadResponseError) return 'bad-response';
+  if (err instanceof OutdatedAppError) return 'outdated';
 
   const status = httpStatus(err);
   if (status === 401) return 'auth';

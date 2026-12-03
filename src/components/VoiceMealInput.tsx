@@ -21,13 +21,22 @@ const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed'>, string> = {
 };
 
 /** Retry cannot fix these; their message already says what to do instead. */
-const NO_RETRY: readonly VoiceErrorKind[] = ['mic-unsupported', 'limit', 'auth'];
-/** After these there is no recording to re-send: Retry records again. */
-const RECORD_AGAIN: readonly VoiceErrorKind[] = ['interrupted', 'mic-denied'];
+const NO_RETRY: readonly VoiceErrorKind[] = ['mic-unsupported', 'auth', 'outdated'];
 
 const OFFLINE_REASON = 'Needs a connection';
 
+/** A second tap on Dictate or Retry lands on the panel that just opened: Cancel ignores it. */
+const CANCEL_GUARD_MS = 400;
+
 type FocusTarget = 'dictate' | 'stop' | 'panel' | 'textarea' | 'typeInstead';
+type Phase = ReturnType<typeof useVoiceMeal>['phase'];
+
+const isBusy = (phase: Phase) => phase === 'starting' || phase === 'recording' || phase === 'analysing';
+
+function questionsToAnswer(count: number): string {
+  if (count === 0) return '';
+  return count === 1 ? '1 question to answer' : `${count} questions to answer`;
+}
 
 function formatElapsed(ms: number): string {
   const seconds = Math.floor(ms / 1000);
@@ -79,8 +88,9 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   const panelRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<FocusTarget | null>(null);
   const previousPhase = useRef(phase);
+  const phaseChangedAt = useRef(-Infinity);
 
-  const busy = phase === 'recording' || phase === 'analysing';
+  const busy = isBusy(phase);
   const unavailable = disabled || !online;
 
   // Latest callback in a ref, so a new identity each render never reports a spurious false/true.
@@ -95,10 +105,12 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   // The button that had focus often disappears (Stop, Cancel) or turns disabled (Dictate):
   // move focus to where the next step is instead of letting it fall back to the page.
   useEffect(() => {
-    const wasBusy = previousPhase.current === 'recording' || previousPhase.current === 'analysing';
+    if (previousPhase.current !== phase) phaseChangedAt.current = Date.now();
+    const wasBusy = isBusy(previousPhase.current);
     previousPhase.current = phase;
     const wanted = focusNext.current;
-    focusNext.current = null;
+    // Stop only appears once the microphone runs: the request waits through 'starting'.
+    focusNext.current = wanted === 'stop' && phase === 'starting' ? 'stop' : null;
     const active = document.activeElement;
     // Without an action of ours, only step in when the recording or analysis ended on its own.
     const lost = wasBusy && (!active || active === document.body);
@@ -133,13 +145,15 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   }
 
   function cancel() {
+    if (Date.now() - phaseChangedAt.current < CANCEL_GUARD_MS) return;
     focusNext.current = 'dictate';
     voice.cancel();
   }
 
   function retry() {
     if (lastAction.current === 'text') return text.trim() ? analyse() : openText();
-    if (error && RECORD_AGAIN.includes(error)) return record();
+    // Nothing kept to re-send (the microphone failed before anything was recorded): record again.
+    if (!voice.canResend) return record();
     focusNext.current = 'panel';
     voice.retry();
   }
@@ -147,6 +161,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   function openText() {
     focusNext.current = 'textarea';
     setTyping(true);
+    voice.prepare(); // load the AI chunk, reCAPTCHA and App Check while the parent types
   }
 
   function closeText() {
@@ -158,34 +173,44 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     .map((hint) => ({ hint, text: hintText(hint, lastDraft?.day) }))
     .filter((h): h is { hint: VoiceHint; text: string } => h.text !== null);
   const heard = lastDraft?.transcript ? `Heard: « ${lastDraft.transcript} »` : '';
+  const cancelBtn = <button type="button" className={styles.ghostBtn} onClick={cancel}>Cancel</button>;
 
+  // Busy panels open where Dictate or Retry was tapped (right side): Cancel goes on the left,
+  // Stop or the status text on the right, so a second tap never discards anything.
   let panel: ReactNode = null;
   let announcement = '';
   if (phase === 'recording') {
     announcement = 'Recording';
     panel = (
       <div className={styles.recording}>
+        {cancelBtn}
         <span className={styles.recDot} aria-hidden="true" />
         <span className={styles.recTime}>{`Recording ${formatElapsed(voice.elapsedMs)}`}</span>
         <button ref={stopRef} type="button" className={styles.solidBtn} onClick={voice.stopRecording}>
           <Square size={12} fill="currentColor" aria-hidden="true" />
           Stop
         </button>
-        <button type="button" className={styles.ghostBtn} onClick={cancel}>Cancel</button>
       </div>
     );
-  } else if (phase === 'analysing') {
-    announcement = 'Analysing…';
+  } else if (phase === 'starting' || phase === 'analysing') {
+    // 'starting': the permission prompt is open or the microphone warms up; nothing is captured yet.
+    const status = phase === 'starting' ? 'Starting mic…' : 'Analysing…';
+    announcement = status;
     panel = (
-      <div className={styles.analysing}>
-        <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />
-        <span className={styles.analysingText}>Analysing…</span>
-        <button type="button" className={styles.ghostBtn} onClick={cancel}>Cancel</button>
+      <div className={styles.waiting}>
+        {cancelBtn}
+        <span className={styles.status}>
+          <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />
+          <span>{status}</span>
+        </span>
       </div>
     );
   } else {
     if (phase === 'error' && error) announcement = VOICE_ERROR_MESSAGES[error];
-    if (phase === 'done') announcement = [heard, ...hints.map((h) => h.text)].filter(Boolean).join(' ');
+    if (phase === 'done') {
+      const questions = questionsToAnswer(lastDraft?.questions.length ?? 0);
+      announcement = [heard, ...hints.map((h) => h.text), questions].filter(Boolean).join(' ');
+    }
 
     if (typing) {
       panel = (
@@ -258,7 +283,13 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           <span className={styles.offline}>{OFFLINE_REASON}</span>
         ) : (
           !busy && !typing && (
-            <button ref={typeInsteadRef} type="button" className={styles.linkBtn} onClick={openText}>
+            <button
+              ref={typeInsteadRef}
+              type="button"
+              className={styles.linkBtn}
+              disabled={disabled}
+              onClick={openText}
+            >
               Type instead
             </button>
           )

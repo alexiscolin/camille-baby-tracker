@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { VoiceDraft, VoiceErrorKind } from '../types/voice-meal';
@@ -24,8 +24,10 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
   return {
     phase: 'idle',
     error: null,
+    canResend: false,
     elapsedMs: 0,
     lastDraft: null,
+    prepare: vi.fn(),
     startRecording: vi.fn(),
     stopRecording: vi.fn(),
     cancel: vi.fn(),
@@ -46,19 +48,19 @@ type InputProps = { disabled?: boolean; onDraft?: (d: VoiceDraft) => void; onBus
 function renderInput(state: VoiceState, props: InputProps = {}) {
   mockUseVoiceMeal.mockReturnValue(state);
   const onDraft = props.onDraft ?? vi.fn();
-  const input = () => (
+  const input = (current: InputProps) => (
     <VoiceMealInput
       foods={[]}
-      disabled={props.disabled ?? false}
+      disabled={current.disabled ?? false}
       context={context}
       onDraft={onDraft}
-      onBusyChange={props.onBusyChange}
+      onBusyChange={current.onBusyChange}
     />
   );
-  const view = render(input());
-  const rerenderWith = (next: VoiceState) => {
+  const view = render(input(props));
+  const rerenderWith = (next: VoiceState, nextProps: InputProps = props) => {
     mockUseVoiceMeal.mockReturnValue(next);
-    view.rerender(input());
+    view.rerender(input(nextProps));
   };
   return { ...view, rerenderWith };
 }
@@ -93,11 +95,17 @@ describe('VoiceMealInput', () => {
     offline.unmount();
 
     mockUseOnlineStatus.mockReturnValue(true);
-    renderInput(voiceState(), { disabled: true });
+    const loading = renderInput(voiceState(), { disabled: true });
     expect(dictate()).toBeDisabled();
     // A catalog still loading would turn every food into a question, typed or spoken.
+    expect(screen.getByRole('button', { name: 'Type instead' })).toBeDisabled();
+    loading.unmount();
+
+    // The box was already open when the catalog started loading again.
+    const { rerenderWith } = renderInput(voiceState());
     await user.click(screen.getByRole('button', { name: 'Type instead' }));
     await user.type(screen.getByLabelText('Describe the meal'), 'okayu');
+    rerenderWith(voiceState(), { disabled: true });
     expect(screen.getByRole('button', { name: 'Analyse' })).toBeDisabled();
   });
 
@@ -162,7 +170,7 @@ describe('VoiceMealInput', () => {
   });
 
   it('should show the error message for each error kind and keep Retry', () => {
-    const noRetry: VoiceErrorKind[] = ['mic-unsupported', 'limit', 'auth'];
+    const noRetry: VoiceErrorKind[] = ['mic-unsupported', 'auth', 'outdated'];
     for (const kind of Object.keys(VOICE_ERROR_MESSAGES) as VoiceErrorKind[]) {
       const { unmount } = renderInput(voiceState({ phase: 'error', error: kind }));
       const message = VOICE_ERROR_MESSAGES[kind];
@@ -188,10 +196,11 @@ describe('VoiceMealInput', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
   });
 
-  it('should record again on Retry after an interrupted or refused recording', async () => {
+  it('should record again on Retry when no recording is kept', async () => {
+    // A microphone error (busy, refused, taken away) comes before anything was recorded.
     const user = userEvent.setup();
-    for (const error of ['interrupted', 'mic-denied'] as const) {
-      const state = voiceState({ phase: 'error', error });
+    for (const error of ['unavailable', 'interrupted', 'mic-denied'] as const) {
+      const state = voiceState({ phase: 'error', error, canResend: false });
       const { unmount } = renderInput(state);
       await user.click(screen.getByRole('button', { name: 'Retry' }));
       expect(state.startRecording, error).toHaveBeenCalledTimes(1);
@@ -202,11 +211,14 @@ describe('VoiceMealInput', () => {
 
   it('should re-send the recording on Retry after a failed analysis', async () => {
     const user = userEvent.setup();
-    const state = voiceState({ phase: 'error', error: 'unavailable' });
-    renderInput(state);
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(state.retry).toHaveBeenCalledTimes(1);
-    expect(state.startRecording).not.toHaveBeenCalled();
+    for (const error of ['unavailable', 'limit'] as const) {
+      const state = voiceState({ phase: 'error', error, canResend: true });
+      const { unmount } = renderInput(state);
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(state.retry, error).toHaveBeenCalledTimes(1);
+      expect(state.startRecording, error).not.toHaveBeenCalled();
+      unmount();
+    }
   });
 
   it('should analyse typed text from Type instead', async () => {
@@ -215,6 +227,8 @@ describe('VoiceMealInput', () => {
     renderInput(state);
 
     await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    // The AI chunk, reCAPTCHA and App Check load while the parent types.
+    expect(state.prepare).toHaveBeenCalledTimes(1);
     const box = screen.getByLabelText('Describe the meal');
     expect(box).toHaveAttribute('maxLength', '1000');
     expect(box).toHaveFocus();
@@ -325,6 +339,7 @@ describe('VoiceMealInput', () => {
     const { rerenderWith, unmount } = renderInput(voiceState(), { onBusyChange });
     expect(onBusyChange).not.toHaveBeenCalled();
 
+    rerenderWith(voiceState({ phase: 'starting' }));
     rerenderWith(voiceState({ phase: 'recording' }));
     rerenderWith(voiceState({ phase: 'analysing' }));
     expect(onBusyChange.mock.calls).toEqual([[true]]);
@@ -353,6 +368,98 @@ describe('VoiceMealInput', () => {
 
     rerenderWith(voiceState({ phase: 'done', lastDraft: draft({ transcript: 'okayu' }) }));
     expect(container).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('should move focus to Stop only once the microphone runs', async () => {
+    const user = userEvent.setup();
+    const { rerenderWith, container } = renderInput(voiceState());
+    await user.click(dictate());
+
+    rerenderWith(voiceState({ phase: 'starting' }));
+    expect(container).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toHaveFocus();
+
+    rerenderWith(voiceState({ phase: 'recording' }));
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveFocus();
+  });
+
+  it('should show Starting mic… with no dot or timer while the microphone opens', () => {
+    const { container } = renderInput(voiceState({ phase: 'starting', elapsedMs: 0 }));
+
+    expect(visibleText('Starting mic…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Starting mic…');
+    // Nothing is captured yet: no "Recording", no timer, no red dot.
+    expect(screen.queryByText(/Recording/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0:00/)).not.toBeInTheDocument();
+    expect(container.querySelector('.recDot')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(dictate()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Type instead' })).not.toBeInTheDocument();
+  });
+
+  it('should keep Cancel away from the spot where Dictate or Retry was tapped', () => {
+    // Dictate and Retry sit on the right; the busy panel opens in their place, so a second tap
+    // must land on Stop or on the status text, never on Cancel.
+    const cases = [
+      { phase: 'starting', right: 'Starting mic…' },
+      { phase: 'recording', right: 'Stop' },
+      { phase: 'analysing', right: 'Analysing…' },
+    ] as const;
+    for (const { phase, right } of cases) {
+      const { unmount } = renderInput(voiceState({ phase }));
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      const row = cancel.parentElement!;
+      expect(row.firstElementChild, phase).toBe(cancel);
+      expect(row.lastElementChild, phase).toHaveTextContent(right);
+      unmount();
+    }
+  });
+
+  it('should ignore Cancel for 400 ms after the phase changes', () => {
+    vi.useFakeTimers();
+    try {
+      const { rerenderWith } = renderInput(voiceState());
+      const recording = voiceState({ phase: 'recording' });
+      rerenderWith(recording);
+      const cancel = () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      cancel(); // the second tap of a double tap on Dictate
+      vi.advanceTimersByTime(399);
+      cancel();
+      expect(recording.cancel).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      cancel();
+      expect(recording.cancel).toHaveBeenCalledTimes(1);
+
+      // Every phase change starts the guard again: Stop, then a tap where Stop was.
+      const analysing = voiceState({ phase: 'analysing' });
+      rerenderWith(analysing);
+      cancel();
+      expect(analysing.cancel).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(400);
+      cancel();
+      expect(analysing.cancel).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should announce how many questions a draft added', () => {
+    const question = (id: string) => ({
+      id, heard: 'carotte', amountOpen: true, food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot' },
+    });
+    const { rerenderWith } = renderInput(voiceState({
+      phase: 'done', lastDraft: draft({ transcript: 'carotte', questions: [question('q1')] }),
+    }));
+    expect(screen.getByRole('status')).toHaveTextContent('Heard: « carotte » 1 question to answer');
+
+    rerenderWith(voiceState({
+      phase: 'done', lastDraft: draft({ transcript: 'carotte', questions: [question('q1'), question('q2')] }),
+    }));
+    expect(screen.getByRole('status')).toHaveTextContent('2 questions to answer');
+
+    rerenderWith(voiceState({ phase: 'done', lastDraft: draft({ transcript: 'carotte' }) }));
+    expect(screen.getByRole('status')).not.toHaveTextContent(/to answer/);
   });
 
   it('should return focus to Dictate after Cancel', async () => {

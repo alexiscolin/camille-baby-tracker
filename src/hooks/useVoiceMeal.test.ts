@@ -5,7 +5,7 @@ import type { DraftContext, VoiceDraft, VoiceMealResponse } from '../types/voice
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
 import { BadResponseError } from '../utils/voice-meal-errors';
-import { FakeRecorder, installFakeMedia, uninstallFakeMedia, type FakeMedia } from '../../tests/voice-test-doubles';
+import { FakeRecorder, FakeTrack, installFakeMedia, uninstallFakeMedia, type FakeMedia } from '../../tests/voice-test-doubles';
 import { useVoiceMeal } from './useVoiceMeal';
 
 const service = vi.hoisted(() => ({ analyseMeal: vi.fn(), prepareVoiceMeal: vi.fn() }));
@@ -476,6 +476,138 @@ describe('useVoiceMeal', () => {
 
     expect(service.analyseMeal).toHaveBeenCalledTimes(2);
     expect(hook.onDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('should be starting while the microphone opens, and recording only once the recorder runs', async () => {
+    let grant: (stream: unknown) => void = () => {};
+    media.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const hook = setup();
+
+    await act(async () => { hook.result.current.startRecording(); });
+    expect(hook.result.current.phase).toBe('starting');
+
+    const track = new FakeTrack();
+    await act(async () => { grant({ getTracks: () => [track] }); });
+    expect(hook.result.current.phase).toBe('recording');
+  });
+
+  it('should warm the service up on prepare, but not offline', async () => {
+    const hook = setup();
+
+    await act(async () => { hook.result.current.prepare(); });
+    expect(service.prepareVoiceMeal).toHaveBeenCalledTimes(1);
+
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    await act(async () => { hook.result.current.prepare(); });
+    expect(service.prepareVoiceMeal).toHaveBeenCalledTimes(1);
+  });
+
+  it('should say whether Retry can re-send something', async () => {
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await text(hook);
+    expect(hook.result.current.error).toBe('bad-response');
+    expect(hook.result.current.canResend).toBe(true);
+
+    // Mic busy (another app, a call): nothing was recorded, so there is nothing to re-send.
+    media.getUserMedia.mockRejectedValueOnce(new DOMException('Could not start audio source', 'NotReadableError'));
+    await act(async () => { hook.result.current.startRecording(); });
+    expect(hook.result.current.error).toBe('unavailable');
+    expect(hook.result.current.canResend).toBe(false);
+  });
+
+  it('should show a failed typed analysis after a microphone error, not the stale microphone error', async () => {
+    media.getUserMedia.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+    expect(hook.result.current.error).toBe('mic-denied');
+
+    await text(hook);
+
+    expect(hook.result.current.phase).toBe('error');
+    expect(hook.result.current.error).toBe('bad-response');
+  });
+
+  it('should read a connection lost during the analysis as offline', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await text(hook);
+
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    await act(async () => { pending.reject(Object.assign(new Error('Error fetching'), { code: 'error' })); });
+
+    expect(hook.result.current.error).toBe('offline');
+  });
+
+  it('should read a failed request as offline when the browser is already offline, before the offline event', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await text(hook);
+
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => { pending.reject(Object.assign(new Error('Error fetching'), { code: 'error' })); });
+
+    expect(hook.result.current.error).toBe('offline');
+  });
+
+  it('should build the draft with the time of the answer, not of the request', async () => {
+    vi.setSystemTime(new Date(2026, 11, 3, 10, 0));
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await text(hook);
+
+    vi.setSystemTime(new Date(2026, 11, 3, 11, 30));
+    await act(async () => { pending.resolve({ ...response('okayu'), mealSlot: null, time: '11:00' }); });
+
+    const draft = hook.onDraft.mock.calls[0][0] as VoiceDraft;
+    expect(draft.time).toBe('11:00');
+    expect(draft.hints).not.toContain('time-rejected');
+  });
+
+  it('should reject a said time later than the answer time', async () => {
+    vi.setSystemTime(new Date(2026, 11, 3, 10, 0));
+    service.analyseMeal.mockResolvedValueOnce({ ...response('okayu'), mealSlot: null, time: '11:00' });
+    const hook = setup();
+
+    await text(hook);
+
+    expect((hook.onDraft.mock.calls[0][0] as VoiceDraft).hints).toContain('time-rejected');
+  });
+
+  it('should go back to idle, not to an old error, when a new recording is stopped while starting', async () => {
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await text(hook);
+    expect(hook.result.current.error).toBe('bad-response');
+    media.getUserMedia.mockImplementationOnce(() => new Promise(() => {}));
+
+    await act(async () => { hook.result.current.startRecording(); });
+    await act(async () => { hook.result.current.stopRecording(); });
+
+    expect(hook.result.current.phase).toBe('idle');
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it('should neither record nor send anything when unmounted while the microphone opens', async () => {
+    let grant: (stream: unknown) => void = () => {};
+    media.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+
+    hook.unmount();
+    const late = new FakeTrack();
+    await act(async () => { grant({ getTracks: () => [late] }); });
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+
+    expect(late.stopped).toBe(true);
+    expect(FakeRecorder.instances).toHaveLength(0);
+    expect(service.analyseMeal).not.toHaveBeenCalled();
   });
 
   it('should surface a recorder that cannot be created or started as an error', async () => {

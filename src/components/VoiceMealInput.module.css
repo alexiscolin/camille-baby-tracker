@@ -50,7 +50,8 @@
 
 .dictateBtn:disabled,
 .solidBtn:disabled,
-.softBtn:disabled {
+.softBtn:disabled,
+.linkBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -115,11 +116,14 @@
 
 /* ─── Recording ─── */
 
+/* The busy panels open where Dictate or Retry was tapped, on the right: Cancel
+   sits on the left, Stop or the status text on the right. Keep the DOM order;
+   reordering with CSS would put Cancel back under the finger. */
 .recording {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  padding: var(--space-xs);
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -149,19 +153,22 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ─── Analysing ─── */
+/* ─── Starting and analysing ─── */
 
-.analysing {
+.waiting {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-sm);
-  padding-left: var(--space-md);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
 
-.analysingText {
-  flex: 1;
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-right: var(--space-md);
 }
 
 .spinner {

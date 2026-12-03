@@ -30,8 +30,10 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
   return {
     phase: 'idle',
     error: null,
+    canResend: false,
     elapsedMs: 0,
     lastDraft: null,
+    prepare: vi.fn(),
     startRecording: vi.fn(),
     stopRecording: vi.fn(),
     cancel: vi.fn(),
