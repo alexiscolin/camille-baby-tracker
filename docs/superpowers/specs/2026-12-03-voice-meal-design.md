@@ -109,6 +109,9 @@ recording is well under 1 MB.
     similar but different food (turkey for chicken, a biscuit for tamago bolo,
     Emmental for parmesan) gets no id, a new name and the closest list foods
     as alternatives;
+  - give every food a short English name for what was said, even one with an
+    id (« du lait » → Milk, « de la dinde » → Turkey): the name only, never a
+    list of ingredients;
   - the speech is mostly French, with food names often said in Japanese
     (« okayu », « shirasu », « nattō », « kabocha ») or translated into
     French (« bouillie de riz » is okayu, « potiron » is kabocha); match on
@@ -163,7 +166,7 @@ mentionsReaction boolean
 items[]:
   heard         string            the words for this food, as spoken
   foodId        string | null     an id from the list, or null
-  newFoodName   string | null     when foodId is null: a name for it
+  newFoodName   string | null     a short English name for what was said
   alternatives  string[]          other plausible ids
   quantity      number | null
   unit          tsp|g|ml|piece | null
@@ -188,9 +191,14 @@ questions sit in the list at the place of their food and must be answered.
 - **Unknown food** — `foodId` null or not in the list sent → question
   *« kabocha maison » isn't in your list*: the list foods the model named in
   `alternatives` (if any), then *Add “Kabocha maison”* (the button names the
-  food it creates), then *Remove*. A new food is
-  named from `newFoodName` (or `heard`), trimmed to `MAX_FOOD_NAME_LENGTH`,
-  id from `slugify`, created on Save by the existing free-typed-food path.
+  food it creates), then *Remove*. A `foodId` that is not exact but starts
+  exactly one catalog id (« soba » → `soba-boiled`) offers that food first,
+  as a choice, never as the chosen food. A new food is
+  named from `newFoodName` (or `heard` without its leading « du / de la /
+  de l' / des / un / une »), trimmed to `MAX_FOOD_NAME_LENGTH`, id from
+  `slugify`, created on Save by the existing free-typed-food path, which
+  reads its allergens from the name: the English name is what keeps « du
+  lait » milk.
 - **Which variant** — `alternatives` filtered to known ids (an unknown id is
   first read as the one catalog id starting with `id-`, « soba » →
   `soba-boiled`; several matches are not guessed), the chosen id
@@ -212,10 +220,10 @@ questions sit in the list at the place of their food and must be answered.
   variant's name (« もやし » in 大豆もやし), is still asked.
 - **First introduction** — an allergen food this family has never logged
   (`usageCount` 0) is never a silent row: it is always this variant question,
-  with *Add “heard”* (the unknown-food choice, created the same way on Save)
-  before *Remove*; a missing amount is asked once the food is picked. Cost:
-  one tap per first introduction, where a wrong row records a false first
-  exposure.
+  with the unknown-food choice worded as a way out, *Something else: add
+  “Milk”* (created the same way on Save), before *Remove*; a missing amount
+  is asked once the food is picked. Cost: one tap per first introduction,
+  where a wrong row records a false first exposure.
 - **How much** — `unit` must be one of the four units; `quantity` finite,
   > 0 and below a per-unit ceiling. Missing, vague or rejected → question
   *« un peu de carotte » — how much?*: ½ · 1 · 2 · 3 tsp; when only the
@@ -327,9 +335,11 @@ States:
   records again. Distinct messages for: mic refused, offline, no answer
   while online (*No connection or too slow.*: a dropped request or the SDK's
   30 s timeout), rate limit or cap reached (Retry kept: 429 is also the
-  per-minute limit), App Check or sign-in failure (an `appCheck/` error from
-  the SDK, or a 401), and an app updated mid-session (the AI chunk can no
-  longer load). Without `AbortSignal.any` (iOS before 17.4, which the AI SDK
+  per-minute limit), App Check refusal or sign-in failure (an `appCheck/`
+  error naming a 403 or 404, which App Check blocks for a day, or a 401),
+  and an app updated mid-session (the AI chunk can no longer load). Any
+  other App Check failure (a backoff of seconds after a 5xx or 429,
+  reCAPTCHA) is the no-answer message, with Retry. Without `AbortSignal.any` (iOS before 17.4, which the AI SDK
   needs on every request): *Dictation needs iOS 17.4 or later. Add foods by
   hand.*, checked before anything starts, so App Check never loads. No Retry
   for no microphone, the App Check or 401 failure, the outdated app and iOS
