@@ -380,6 +380,20 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     // Alternatives stay allowed, and wanted, for a food the list does not have.
     expect(text).not.toMatch(/Alternatives are only for/);
   });
+
+  it('should ask for a short English name for every food, even one with a foodId', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    // The « Add » way out of a first-introduction question is named from it: in English, the
+    // name still reads as milk, shrimp or egg, where « du lait » would carry no allergen.
+    expect(text).toMatch(/newFoodName: a short English name for what was said, for every food, even when foodId is set/);
+    for (const example of ['« du lait » → "Milk"', '« de la dinde » → "Turkey"', '« des crevettes » → "Shrimp"']) {
+      expect(text).toContain(example);
+    }
+    expect(text).not.toMatch(/newFoodName: when foodId is null/);
+    // A name, not a guessed recipe.
+    expect(text).toMatch(/never a list of ingredients/);
+  });
 });
 
 describe('prepareVoiceMeal', () => {

@@ -49,7 +49,7 @@ Each food
 - heard: the words used for this food, as spoken.
 - foodId: an id copied exactly from the food list, only when the words name that same food; otherwise null. Never invent an id.
 - A similar but different food does not fit: turkey is not chicken; a biscuit is not tamago bolo; Emmental or Comté is not parmesan or processed cheese; fromage blanc or petit-suisse is not yoghurt; a buckwheat galette or a crêpe is none of the listed foods; scrambled egg is not hard-boiled egg; growing-up milk is not formula. In those cases foodId is null, newFoodName is set, and the closest list foods go in alternatives.
-- newFoodName: when foodId is null, a short English name for the food; otherwise null.
+- newFoodName: a short English name for what was said, for every food, even when foodId is set: « du lait » → "Milk", « de la dinde » → "Turkey", « des crevettes » → "Shrimp". The food's name only, never a list of ingredients.
 - alternatives: other ids from the food list that could also be what was meant, never foodId itself; empty when there are none.
 - When the words name the variant, alternatives is empty, even when the list has other variants: « tofu soyeux », « silken tofu », « kinu », « momen », « 絹ごし », « tofu ferme », « jaune d'œuf », « okayu 7 pour 1 ».
 - Words that do not name one variant (« du tofu », « de l'œuf », « bouillie de riz »): choose the variant with the highest "family uses" as foodId and put the other plausible variants in alternatives.
