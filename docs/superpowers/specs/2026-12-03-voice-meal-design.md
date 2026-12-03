@@ -341,8 +341,11 @@ checklists.
   and no dates. The catalog does include the family's own custom food names and
   how often each food was used. Nothing is stored: no audio, no transcript.
 - Paid tier: Google does not use the prompts to improve its products.
-- AI monitoring is enabled for metrics; whether traces keep prompt content is
-  checked at setup, and content logging stays off if it is optional.
+- AI monitoring is on for metrics. By default it keeps the prompt and output
+  of every sampled request in Cloud Logging (100 % sampling, 30 days), so
+  setup adds the exclusion filter
+  `resource.type="firebasevertexai.googleapis.com/Model"` on the `_Default`
+  sink: prompt and response content is never stored.
 
 **Model output and prompt injection**
 
@@ -356,8 +359,10 @@ checklists.
 
 Google sign-in is open: any Google account can create a Firebase Auth user in
 this app (family data stays protected by the `allowedEmails` rules). Such a
-user could call the AI endpoint. Exposure: money only, bounded by 10 RPM per
-user and the $2/month cap; no data access. To close it, the plan verifies
+user could call the AI endpoint. Exposure: money only, bounded by the
+prepaid balance (the hard stop) and the $2/month cap; no data access. The
+10 RPM limit only slows one account down, since every new account gets its
+own. To close it, the plan verifies
 whether Firebase Auth can refuse new sign-ups (existing family accounts keep
 working; inviting a new member would need it re-enabled briefly) and, if so,
 proposes it to the user.
@@ -395,7 +400,9 @@ proposes it to the user.
 7. **Authenticated-users mode** on for AI Logic.
 8. **API key restrictions** (referrers + API allowlist).
 9. **Per-user rate limit** to 10 RPM.
-10. **AI monitoring** on.
+10. **AI monitoring** on, plus the Cloud Logging exclusion filter
+    `resource.type="firebasevertexai.googleapis.com/Model"` on the `_Default`
+    sink, so prompt and response content is never stored.
 11. A **debug token** for local development, registered under App Check →
     Manage debug tokens.
 
@@ -417,6 +424,16 @@ Also checked during the spike, on the installed iPhone app:
 - **Cut the network during the first dictation of a session, then save a meal
   by hand — it must save.** (App Check starts only once reCAPTCHA is ready; a
   failed load must leave Firestore and Auth untouched.)
+- `enterprise.js?render=explicit` loads and `grecaptcha.enterprise.ready`
+  fires in the installed app, within the 10 s timeout.
+- The model accepts `thinkingLevel: MINIMAL` and `maxOutputTokens: 4096`
+  (no `400`), and a normal answer stays well under the ceiling.
+- Safari honours `audioBitsPerSecond: 32000`: note the blob size of a 15 s
+  and a 60 s recording.
+- How long "Starting mic…" lasts after Dictate, and whether words said right
+  after the tap (« hier soir… ») are captured.
+- With a call holding the mic, Dictate shows "unavailable"; after the call,
+  Retry reopens the mic.
 
 **Hard stop after the spike** if (1) or (2) fails, or the first recordings
 look poor: report to the user before building on. If only (1) fails, the
@@ -461,9 +478,12 @@ TDD per `CLAUDE.md`.
 
 ## Cost
 
-≈ $0.003 per meal on Flash-Lite (≈ 6k tokens in, ≈ 700 out), ≈ $3.70/year at
-three meals a day. The $5 prepay minimum dominates: ≈ $5/year. Worst case is
-bounded by the $2/month AI Logic cap and the prepaid balance.
+≈ $0.0035–0.0045 per meal on Flash-Lite: ≈ 8.5–11k tokens in (measured from
+the instructions and the catalog lines; audio adds 32 tokens per second), a
+few hundred out (not yet measured). ≈ $3.8–4.9/year at three meals a day, so
+the $5 prepay lasts about 12 months at that pace, with no headroom for snacks
+or retries: expect a top-up before the credits expire. Worst case is bounded
+by the $2/month AI Logic cap and the prepaid balance.
 
 ## Model
 

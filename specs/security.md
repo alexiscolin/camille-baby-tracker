@@ -43,7 +43,7 @@ Principle: a user can only read/write data belonging to their family.
 Voice meal logging calls Gemini through Firebase AI Logic (Gemini Developer API backend, model `gemini-3.5-flash-lite`), directly from the client.
 
 ### App Check
-- App Check with **reCAPTCHA Enterprise** (auto-refresh) protects the AI endpoint, with **replay protection enforced** (limited-use tokens, `useLimitedUseAppCheckTokens: true`).
+- App Check with **reCAPTCHA Enterprise** (auto-refresh) must protect the AI endpoint, with **replay protection set to Enforced** in the console (see the checklist below). The client already sends limited-use tokens (`useLimitedUseAppCheckTokens: true`), but a reused token is refused only once that console setting is Enforced; under "Monitoring only" it is just counted.
 - `firebase/ai` and `firebase/app-check` live only in the lazily loaded `voice-meal-ai` chunk. App Check is initialised lazily on first dictation (warmed up when recording starts or the text box opens), before `getAI`.
 - **App Check starts only once reCAPTCHA Enterprise is ready.** App Check is initialised on the same Firebase app as Firestore and Auth, and once it exists both wait for its token before their requests. The SDK's own reCAPTCHA loader has no error handler and no timeout: if the script never loads (flaky network, content blocker, the installed iPhone app), the token never settles and Firestore writes, listeners and the Auth token refresh would hang for the rest of the session, manual Save included. So the voice service loads `enterprise.js?render=explicit` itself, with an error handler and a 10 s timeout, and waits for `grecaptcha.enterprise.ready` before calling `initializeAppCheck` (the SDK then skips its own script load). On failure the dictation shows "unavailable", App Check stays uninitialised, and the next attempt starts over. A 45 s app-side deadline covers the whole analysis (reCAPTCHA, token, request) on top of the SDK's 30 s request timeout.
 - **If App Check enforcement is ever turned on for Firestore or Auth, App Check initialisation must move to app startup.** Today those services are not enforced, so the lazy init is safe for access; the point above keeps it safe for availability. Once enforced, every Firestore or Auth request would be rejected until the AI chunk had loaded.
@@ -52,28 +52,30 @@ Voice meal logging calls Gemini through Firebase AI Logic (Gemini Developer API 
 
 Required configuration checklist: these must be configured before dictation ships. They are not enforced by the code and are not all in place yet.
 
+- [ ] **App Check**: the web app registered with the reCAPTCHA Enterprise key (production domains only, never `localhost`); Firebase AI Logic **replay protection set to Enforced** (after a monitoring period); a development **debug token** registered under App Check → Manage debug tokens.
 - [ ] **Authenticated-users mode** on: requests without valid Firebase Auth credentials get `401`.
 - [ ] **API key restrictions** on the web key: HTTP-referrer restriction to the app's domains and an API allowlist (Firebase services in use plus `firebasevertexai.googleapis.com`).
 - [ ] **Per-user rate limit** lowered from 100 RPM to 10 RPM.
-- [ ] **AI monitoring** on.
+- [ ] **AI monitoring** on, plus the Cloud Logging exclusion filter `resource.type="firebasevertexai.googleapis.com/Model"` on the `_Default` sink, so prompt and response content is never stored. Without the filter, AI monitoring keeps the prompt and output of every sampled request in Cloud Logging (100 % sampling and 30-day retention by default): every transcript, typed description and family catalog.
 - [ ] **Spend cap** on AI Logic (Preview feature, not a hard cap: enforcement can lag and overages are billed).
 - [ ] **Gemini prepaid balance, auto-reload off**: the hard stop.
 - [ ] **Project budget alert** (alert only, pauses nothing).
+- [ ] **Closing sign-up**: check whether Firebase Auth can refuse new sign-ups (existing family accounts keep working; inviting a new member would need it re-enabled briefly) and, if so, propose it to the user.
 
 ### Keys and tokens
-- The reCAPTCHA site key is public (like the Firebase config). It lives in `.env` locally and in the GitHub secret `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` for CI builds. A build without it tree-shakes App Check away and dictation fails with "unavailable".
+- The reCAPTCHA site key is public (like the Firebase config). It lives in `.env` at the project root locally (gitignored, next to the Firebase config) and in the GitHub secret `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` for CI builds. A build without it tree-shakes App Check away and dictation fails with "unavailable".
 - The App Check **debug token** lives only in `.env.development.local` (loaded by Vite in dev only), is read only under `import.meta.env.DEV`, and must never be committed or shared. `localhost` is never added to the reCAPTCHA key's domains.
 - No secret exists in the client; the Gemini key is held by Firebase.
 
 ### Data sent to the model
 - Instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name and no dates. The catalog does include the family's own custom food names and how often each food was used.
-- Audio is sent inline and never stored; the transcript is never stored.
+- The app stores neither the audio (sent inline) nor the transcript. On Google's side, the prompt and response content stay out of Cloud Logging only with the AI monitoring exclusion filter in the checklist above.
 
 ### Model output and prompt injection
 - The model output is untrusted. It has no tools and no data access, its output is validated field by field, uncertain foods become questions, and nothing is saved without the parent pressing Save. Worst case of an injected or wrong answer: wrong rows in a form the parent reviews.
 
 ### Residual risk
-Any Google account can sign in, so any signed-in user could call the AI endpoint. Family data stays protected by Firestore rules; the exposure is money only, bounded, once the checklist above is configured, by the 10 RPM per-user rate limit and the prepaid balance.
+Any Google account can sign in, so any signed-in user could call the AI endpoint. Family data stays protected by Firestore rules; the exposure is money only. Once the checklist above is configured, the bound is the Gemini prepaid balance without auto-reload (the hard stop), with the AI Logic spend cap as an early, lagging brake. The 10 RPM per-user limit only slows one account down: every new Google account gets its own 10 RPM, so it puts no ceiling on the total. Closing sign-up (checklist) would remove the exposure.
 
 ## Best Practices
 
