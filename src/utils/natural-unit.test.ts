@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FOOD_SEED } from '../data/food-seed';
-import { DEFAULT_AMOUNT, newMealItem } from './natural-unit';
+import { newMealItem, unitFields } from './natural-unit';
 
 const seed = (id: string) => FOOD_SEED.find((s) => s.id === id)!;
 
@@ -23,10 +23,30 @@ describe('newMealItem', () => {
     expect(newMealItem({ id: 'home-crepe', name: 'Home crepe' }))
       .toEqual({ foodId: 'home-crepe', name: 'Home crepe', quantity: 1, unit: 'tsp' });
   });
+
+  // A banana has a piece weight but is spooned: a new row is a spoonful, not a whole 102 g banana.
+  it('should start a food with a piece weight but no counted unit at 1 tsp', () => {
+    expect(seed('banana').gramsPerPiece).toBeGreaterThan(0);
+    expect(newMealItem(seed('banana'))).toMatchObject({ quantity: 1, unit: 'tsp' });
+  });
+
+  it('should start every seed food in the unit its row gives it', () => {
+    for (const food of FOOD_SEED) {
+      expect(newMealItem(food).unit, food.id).toBe(food.unit ?? 'tsp');
+    }
+  });
 });
 
-describe('DEFAULT_AMOUNT', () => {
-  it('should be one spoon, one piece, or a 50 ml cup', () => {
-    expect(DEFAULT_AMOUNT).toEqual({ tsp: 1, piece: 1, ml: 50 });
+describe('unitFields', () => {
+  it('should carry the natural unit and the piece weight a food has', () => {
+    expect(unitFields(seed('blueberry'))).toEqual({ unit: 'piece', gramsPerPiece: seed('blueberry').gramsPerPiece });
+    expect(unitFields(seed('milk-whole'))).toEqual({ unit: 'ml' });
+    expect(unitFields(seed('banana'))).toEqual({ gramsPerPiece: seed('banana').gramsPerPiece });
+  });
+
+  // No undefined key: Firestore refuses one, and a row must not say it has a unit when it has none.
+  it('should give no key at all to a food that has neither', () => {
+    expect(Object.keys(unitFields(seed('okayu-10x')))).toEqual([]);
+    expect(Object.keys(unitFields({ unit: undefined, gramsPerPiece: undefined }))).toEqual([]);
   });
 });

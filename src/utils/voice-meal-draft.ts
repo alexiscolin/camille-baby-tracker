@@ -10,6 +10,7 @@ import { MAX_ALTERNATIVES, shortLabels } from './voice-meal-response';
 import { resolveSpokenDay } from './spoken-day';
 import { askedUnit } from './voice-meal-questions';
 import { validAmount, type Amount } from './voice-meal-amount';
+import { unitFields } from './natural-unit';
 
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -21,8 +22,7 @@ function toChoices(entries: CatalogEntry[], siblings: readonly CatalogEntry[] = 
   const labels = shortLabels(entries.map((e) => e.name));
   return entries.map((e, i) => ({
     foodId: e.id, name: e.name, label: labels[i],
-    ...(e.unit ? { unit: e.unit } : {}),
-    ...(e.gramsPerPiece ? { gramsPerPiece: e.gramsPerPiece } : {}),
+    ...unitFields(e),
     ...(e.seed ? { seed: e.seed } : {}),
     ...(siblings.includes(e) ? { sibling: true } : {}),
   }));

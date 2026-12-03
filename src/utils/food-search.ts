@@ -1,5 +1,6 @@
 import type { Food, SeedFood, FoodGroup, SeedUnit } from '../types/food';
 import { foldText } from './custom-food';
+import { unitFields } from './natural-unit';
 
 export interface FoodSuggestion {
   id: string;
@@ -9,8 +10,9 @@ export interface FoodSuggestion {
   group: FoodGroup;
   source: 'catalog' | 'seed';
   usageCount: number;
-  /** The natural unit the picked food starts in; absent: tsp. */
+  /** The natural unit the picked food starts in (absent: tsp), and its piece weight. */
   unit?: SeedUnit;
+  gramsPerPiece?: number;
 }
 
 const DEFAULT_LIMIT = 8;
@@ -23,14 +25,14 @@ function toCatalogSuggestion(food: Food, nameJa: string | undefined): FoodSugges
     group: food.group,
     source: 'catalog',
     usageCount: food.usageCount,
-    ...(food.unit ? { unit: food.unit } : {}),
+    ...unitFields(food),
   };
 }
 
 function toSeedSuggestion(seed: SeedFood): FoodSuggestion {
   return {
     id: seed.id, name: seed.name, nameJa: seed.nameJa, group: seed.group, source: 'seed', usageCount: 0,
-    ...(seed.unit ? { unit: seed.unit } : {}),
+    ...unitFields(seed),
   };
 }
 

@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FoodTagInput } from './FoodTagInput';
 import type { Food, MealItem } from '../types/food';
+import { FOOD_SEED } from '../data/food-seed';
+import { unitFields } from '../utils/natural-unit';
 
 const foods = [
   { id: 'kabocha', name: 'Kabocha', group: 'vegetable', usageCount: 5 },
@@ -51,7 +53,9 @@ describe('FoodTagInput', () => {
   it('should start a catalog food in the unit its seed row gives it', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const strawberry = { id: 'strawberry', name: 'Strawberry', group: 'fruit', usageCount: 2, unit: 'piece' } as Food;
+    // As the catalog reads it: the family's own document, with the seed row's unit joined.
+    const row = FOOD_SEED.find((s) => s.id === 'strawberry')!;
+    const strawberry = { id: row.id, name: 'Strawberry', group: row.group, usageCount: 2, ...unitFields(row) } as Food;
     render(<FoodTagInput items={[]} onChange={onChange} foods={[strawberry]} />);
     await user.type(screen.getByRole('combobox'), 'straw');
     await user.click(await screen.findByRole('option', { name: /Strawberry/ }));

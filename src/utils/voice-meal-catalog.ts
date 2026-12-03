@@ -1,14 +1,10 @@
 import type { Food, SeedFood } from '../types/food';
 import type { CatalogEntry } from '../types/voice-meal';
-
-/** The natural unit and piece weight, only when set: a catalog food has them joined from its seed row on read. */
-const units = (food: Pick<Food, 'unit' | 'gramsPerPiece'>): Pick<CatalogEntry, 'unit' | 'gramsPerPiece'> => ({
-  ...(food.unit ? { unit: food.unit } : {}),
-  ...(food.gramsPerPiece ? { gramsPerPiece: food.gramsPerPiece } : {}),
-});
+import { unitFields } from './natural-unit';
 
 /**
- * The food list sent to the model: every seed food plus the family's own.
+ * The food list sent to the model: every seed food plus the family's own. A catalog food has its
+ * natural unit and piece weight joined from its seed row on read.
  * A catalog row shadows its seed row (keeping the seed's Japanese name);
  * entries are sorted by id so the prompt is deterministic.
  */
@@ -25,7 +21,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       ...(seedRow ? { seed: true } : {}),
       usageCount: f.usageCount,
       allergens: f.allergens,
-      ...units(f),
+      ...unitFields(f),
     };
   });
 
@@ -37,7 +33,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       nameJa: s.nameJa,
       usageCount: 0,
       allergens: s.allergens,
-      ...units(s),
+      ...unitFields(s),
       seed: true,
     }));
 

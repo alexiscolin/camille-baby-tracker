@@ -1,7 +1,7 @@
-import type { MealItem, NaturalUnit, SeedUnit } from '../types/food';
+import type { MealItem, NaturalUnit, NaturalUnitFields, SeedUnit } from '../types/food';
 
 /** The amount a food starts at when added without one: one spoon, one piece, or a small cup. */
-export const DEFAULT_AMOUNT: Record<NaturalUnit, number> = { tsp: 1, piece: 1, ml: 50 };
+const DEFAULT_AMOUNT: Record<NaturalUnit, number> = { tsp: 1, piece: 1, ml: 50 };
 
 /**
  * A new meal row in its food's natural unit. A food without one, a custom food included, is
@@ -10,4 +10,12 @@ export const DEFAULT_AMOUNT: Record<NaturalUnit, number> = { tsp: 1, piece: 1, m
 export function newMealItem(food: { id: string; name: string; unit?: SeedUnit }): MealItem {
   const unit: NaturalUnit = food.unit ?? 'tsp';
   return { foodId: food.id, name: food.name, quantity: DEFAULT_AMOUNT[unit], unit };
+}
+
+/** A food's natural unit and piece weight, only those it has: no key is ever undefined. */
+export function unitFields(food: NaturalUnitFields): NaturalUnitFields {
+  return {
+    ...(food.unit ? { unit: food.unit } : {}),
+    ...(food.gramsPerPiece ? { gramsPerPiece: food.gramsPerPiece } : {}),
+  };
 }

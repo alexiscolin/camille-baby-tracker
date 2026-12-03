@@ -135,6 +135,9 @@ export interface Food {
   gramsPerPiece?: number;
 }
 
+/** A food's natural unit and piece weight, as the seed gives them. */
+export type NaturalUnitFields = Pick<SeedFood, 'unit' | 'gramsPerPiece'>;
+
 /** One row of the committed reference table. */
 export interface SeedFood {
   id: string;

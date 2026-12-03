@@ -10,6 +10,7 @@ import { db } from './firebase';
 import { FOOD_GROUPS, FOOD_STATUSES } from '../types/food';
 import type { Food, SeedFood, FoodGroup, FoodStatus } from '../types/food';
 import { repairCustomFood } from '../utils/custom-food';
+import { unitFields } from '../utils/natural-unit';
 import { FOOD_SEED } from '../data/food-seed';
 
 const seedById = new Map(FOOD_SEED.map((s) => [s.id, s]));
@@ -67,12 +68,7 @@ function withSeedUnits(stored: Food): Food {
   delete food.unit;
   delete food.gramsPerPiece;
   const seed = seedById.get(food.id);
-  if (!seed) return food;
-  return {
-    ...food,
-    ...(seed.unit ? { unit: seed.unit } : {}),
-    ...(seed.gramsPerPiece ? { gramsPerPiece: seed.gramsPerPiece } : {}),
-  };
+  return seed ? { ...food, ...unitFields(seed) } : food;
 }
 
 export function isValidFoodData(data: Record<string, unknown>): boolean {
