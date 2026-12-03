@@ -194,8 +194,10 @@ questions sit in the list at the place of their food and must be answered.
   soy… food is always a question. Exception: when the words said are exactly
   the chosen food's name or Japanese name (compared lower-case, without
   accents, extra spaces, surrounding punctuation or a leading « du / de la /
-  de l' / des / un / une »), there is no variant question, whatever the
-  model listed (« silken tofu »). A generic word (« tofu ») is still asked.
+  de l' / des / un / une ») and no alternative's name or Japanese name
+  contains them, there is no variant question, whatever the model listed
+  (« silken tofu »). A generic word (« tofu »), or one inside a more specific
+  variant's name (« もやし » in 大豆もやし), is still asked.
 - **How much** — `unit` must be one of the four units; `quantity` finite,
   > 0 and below a per-unit ceiling. Missing, vague or rejected → question
   *« un peu de carotte » — how much?*: ½ · 1 · 2 · 3 tsp. None
@@ -205,7 +207,8 @@ questions sit in the list at the place of their food and must be answered.
   with a hint. A variant question is decided first: its choices are the
   chosen food and its alternatives minus every food already settled (in the
   form, a ready row or an amount question, including one said later); one or
-  more left is still asked, none left is a duplicate.
+  more left is still asked, none left is a duplicate. A duplicate never
+  holds one of the 12 slots.
 - A food can carry a variant and an amount question at once; both show on
   that food, variant first.
 - `acceptance` must be one of the five values, else unset ("Not recorded",
