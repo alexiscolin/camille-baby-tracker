@@ -1,14 +1,18 @@
 import { DEFAULT_SLOT_TIMES, MEAL_SLOTS, type MealSlot } from '../types/food';
+import { timeToMinutes } from './time';
 
+/** Default minutes are table constants: a malformed one is a programming error. */
 function minutesOf(time: string): number {
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
+  const minutes = timeToMinutes(time);
+  if (minutes === null) throw new Error(`Invalid time: ${time}`);
+  return minutes;
 }
 
 /**
  * The meal slot whose default time is nearest to `time` (`HH:mm`). Read from
  * the default-times table, so the two never drift apart. A tie goes to the
- * later slot: 10:00 is lunch, 14:00 a snack, 17:00 dinner.
+ * later slot: 10:00 is lunch, 14:00 a snack, 17:00 dinner. Callers must pass a
+ * valid `HH:mm` (see `timeToMinutes`).
  */
 export function slotForTime(time: string): MealSlot {
   const at = minutesOf(time);

@@ -20,6 +20,7 @@ import { MilestoneFields } from './EventModal/MilestoneFields';
 import { MealFields } from './EventModal/MealFields';
 import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
 import { slotForTime } from '../utils/meal-slot';
+import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, Reaction } from '../types/food';
@@ -137,7 +138,7 @@ export function EventModal(props: EventModalProps) {
   const [stoolColor, setStoolColor] = useState<StoolColorId | undefined>(
     source?.type === 'poop' ? ((source as PoopEvent).color as StoolColorId | undefined) : undefined,
   );
-  const [mealSlot, setMealSlot] = useState<MealSlot>(
+  const [mealSlot, setMealSlot] = useState<MealSlot>(() =>
     source?.type === 'meal' ? (source as MealEvent).mealSlot : slotForTime(getTimeString(targetDate)),
   );
   /** Until the parent picks a slot (or a meal brings its own), the slot follows the time. */
@@ -251,7 +252,7 @@ export function EventModal(props: EventModalProps) {
     if (draft.mealSlot) {
       slotPicked.current = true;
       setMealSlot(draft.mealSlot);
-    } else if (draft.time && !slotPicked.current) {
+    } else if (draft.time && !slotPicked.current && timeToMinutes(draft.time) !== null) {
       setMealSlot(slotForTime(draft.time));
     }
     if (draft.time) setTime(draft.time);
@@ -261,7 +262,7 @@ export function EventModal(props: EventModalProps) {
 
   function handleTimeChange(value: string) {
     setTime(value);
-    if (allowSlotTime && !slotPicked.current && value) setMealSlot(slotForTime(value));
+    if (allowSlotTime && !slotPicked.current && timeToMinutes(value) !== null) setMealSlot(slotForTime(value));
   }
 
   function handleMealSlotChange(slot: MealSlot) {

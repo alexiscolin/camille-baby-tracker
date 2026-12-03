@@ -36,7 +36,7 @@
 1. **"Log a meal" at 18:30.** The meal saves as dinner with no tap.
 2. **Back-dating by hand at 21:00 to 07:30.** The slot becomes breakfast.
 3. **The parent picks Snack, then fixes the time.** Snack stays.
-4. **Dictation « ce matin à 8h »** gives a time with no slot, so breakfast. Dictation « au dîner » sets dinner, and a later change of the time keeps dinner.
+4. **Dictation « à 8h »** gives a time with no slot, so breakfast (the slot follows the time). Dictation « au dîner » sets dinner, and a later change of the time keeps dinner.
 5. **Editing a stored dinner** and changing its time keeps dinner.
 
 ---
