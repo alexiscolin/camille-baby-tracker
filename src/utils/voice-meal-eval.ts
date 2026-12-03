@@ -1,10 +1,17 @@
-import type { Acceptance, FoodUnit, MealItem } from '../types/food';
+import type { Acceptance, FoodUnit } from '../types/food';
 import { normalizeAudioMime } from './voice-meal-errors';
 import type { CatalogEntry, VoiceDraft, VoiceMealResponse } from '../types/voice-meal';
 
 export interface EvalExpectation {
   file: string;
-  items: { foodId: string; quantity?: number; unit?: FoodUnit; acceptance?: Acceptance }[];
+  items: {
+    foodId: string;
+    quantity?: number;
+    unit?: FoodUnit;
+    acceptance?: Acceptance;
+    /** Other preparations of this same food (okayu 7:1 for 5:1) that count as a variant miss, not a wrong food. */
+    variants?: string[];
+  }[];
   mentionsReaction?: boolean;
   when?: Partial<Pick<VoiceMealResponse, 'mealSlot' | 'time' | 'daysAgo' | 'weekday' | 'dayOfMonth' | 'month'>>;
 }
@@ -52,20 +59,33 @@ export interface EvalSummary {
 
 type ExpectedItem = EvalExpectation['items'][number];
 
-const family = (id: string) => id.split('-')[0];
+/** A food the draft fills without asking which one: a ready row, or the food behind a « how much? » question. */
+interface FilledFood { foodId: string; quantity?: number; unit?: FoodUnit; acceptance?: Acceptance }
 
-/** Same food family (okayu-7x / okayu-5x) and neither carries an allergen. */
-function isVariant(a: string, b: string, catalog: CatalogEntry[]): boolean {
-  if (family(a) !== family(b)) return false;
-  const free = (id: string) => catalog.find((c) => c.id === id)?.allergens.length === 0;
-  return free(a) && free(b);
+function filledFoods(draft: VoiceDraft): FilledFood[] {
+  const settledByQuestion = draft.questions.flatMap((q): FilledFood[] => (q.food && !q.pick
+    ? [{ foodId: q.food.foodId, acceptance: q.acceptance }]
+    : []));
+  return [...draft.ready, ...settledByQuestion];
 }
 
 /**
- * Scores one case. Expected foods are matched in order: an exact ready row, then
- * a ready row of another food (variant miss or wrong food), then a question that
- * offers it (asked), else missed. Ready rows nothing expected accounts for are
- * extra. Amount and acceptance are scored on exactly matched rows only.
+ * A variant miss only when the expectation lists that id as another preparation of the same
+ * food, and neither carries an allergen. Never inferred from the ids themselves.
+ */
+function isVariant(filledId: string, item: ExpectedItem, catalog: CatalogEntry[]): boolean {
+  if (!item.variants?.includes(filledId)) return false;
+  const free = (id: string) => catalog.find((c) => c.id === id)?.allergens.length === 0;
+  return free(filledId) && free(item.foodId);
+}
+
+/**
+ * Scores one case. A filled food is a ready row or the food a « how much? » question
+ * settled: the parent is never asked which food it is. Expected foods are matched in
+ * order: an exact filled food, then a filled food listed as its variant (variant miss),
+ * then any other filled food (wrong food), then a question that offers it (asked),
+ * else missed. Filled foods nothing expected accounts for are extra. Amount and
+ * acceptance are scored on exactly matched foods only.
  */
 export function scoreEvalCase(
   expected: EvalExpectation,
@@ -79,7 +99,7 @@ export function scoreEvalCase(
     questions: draft.questions.length, reactionRight: null,
   };
 
-  const unmatchedRows: MealItem[] = [...draft.ready];
+  const unmatchedRows: FilledFood[] = filledFoods(draft);
   let unmatchedExpected: ExpectedItem[] = [];
 
   for (const item of expected.items) {
@@ -104,7 +124,7 @@ export function scoreEvalCase(
 
   // Variants first so a wrong-food pairing never steals a variant's expected item.
   for (const item of [...unmatchedExpected]) {
-    const at = unmatchedRows.findIndex((r) => isVariant(r.foodId, item.foodId, catalog));
+    const at = unmatchedRows.findIndex((r) => isVariant(r.foodId, item, catalog));
     if (at === -1) continue;
     unmatchedRows.splice(at, 1);
     unmatchedExpected = unmatchedExpected.filter((e) => e !== item);
@@ -145,6 +165,23 @@ export function evalAudioMime(file: { name: string; type: string }): string | nu
   const type = file.type.split(';')[0].trim().toLowerCase();
   if (file.name.toLowerCase().endsWith('.m4a') || type === 'audio/x-m4a') return 'audio/mp4';
   return normalizeAudioMime(file.type);
+}
+
+/**
+ * Request starts are spaced at least this far apart: the AI Logic per-user limit is 10
+ * requests a minute (one per 6 s), plus a margin. Running in sequence is not enough on its
+ * own, since a fast answer would start the next request at once.
+ */
+export const EVAL_REQUEST_SPACING_MS = 6_500;
+
+/** Returns a function to await before each request; it resolves once the spacing since the last start has passed. */
+export function createRequestPacer(spacingMs = EVAL_REQUEST_SPACING_MS): () => Promise<void> {
+  let lastStart: number | null = null;
+  return async () => {
+    const wait = lastStart === null ? 0 : lastStart + spacingMs - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    lastStart = Date.now();
+  };
 }
 
 const rate = (right: number, total: number): number | null => (total === 0 ? null : right / total);
@@ -203,8 +240,13 @@ export function parseEvalExpectations(text: string): EvalExpectation[] {
     if (!e || typeof e.file !== 'string') throw new Error(`${where}: "file" must be a string`);
     if (!Array.isArray(e.items)) throw new Error(`${where} (${e.file}): "items" must be an array`);
     e.items.forEach((item: unknown, j) => {
-      if (!item || typeof (item as { foodId?: unknown }).foodId !== 'string') {
+      const it = item as { foodId?: unknown; variants?: unknown } | null;
+      if (!it || typeof it.foodId !== 'string') {
         throw new Error(`${where} (${e.file}): item ${j + 1} needs a string "foodId"`);
+      }
+      const { variants } = it;
+      if (variants !== undefined && !(Array.isArray(variants) && variants.every((v) => typeof v === 'string'))) {
+        throw new Error(`${where} (${e.file}): item ${j + 1} "variants" must be a list of food ids`);
       }
     });
   });

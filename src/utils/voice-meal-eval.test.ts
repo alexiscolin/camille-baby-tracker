@@ -1,5 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { describeFileMismatches, evalAudioMime, parseEvalExpectations, scoreEvalCase, summarizeEval } from './voice-meal-eval';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import {
+  createRequestPacer, describeFileMismatches, evalAudioMime, EVAL_REQUEST_SPACING_MS, parseEvalExpectations, scoreEvalCase,
+  summarizeEval,
+} from './voice-meal-eval';
 import type { EvalCaseScore, EvalExpectation } from './voice-meal-eval';
 import type { CatalogEntry, VoiceDraft, VoiceMealResponse, VoiceQuestion } from '../types/voice-meal';
 import type { MealItem } from '../types/food';
@@ -11,6 +14,10 @@ const catalog: CatalogEntry[] = [
   { id: 'egg-whole-boiled', name: 'Egg, whole, boiled', usageCount: 0, allergens: ['egg'] },
   { id: 'carrot-boiled', name: 'Carrot, boiled', usageCount: 0, allergens: [] },
   { id: 'tofu-silken', name: 'Silken tofu', usageCount: 0, allergens: ['soy'] },
+  { id: 'green-beans-boiled', name: 'Green beans, boiled', usageCount: 0, allergens: [] },
+  { id: 'green-peas-boiled', name: 'Green peas, boiled', usageCount: 0, allergens: [] },
+  { id: 'turnip-boiled', name: 'Turnip, boiled', usageCount: 0, allergens: [] },
+  { id: 'turnip-greens-boiled', name: 'Turnip greens, boiled', usageCount: 0, allergens: [] },
 ];
 
 const row = (foodId: string, extra: Partial<MealItem> = {}): MealItem => ({
@@ -19,6 +26,10 @@ const row = (foodId: string, extra: Partial<MealItem> = {}): MealItem => ({
 const question = (choiceIds: string[]): VoiceQuestion => ({
   id: 'q1', heard: 'egg', amountOpen: false,
   pick: { kind: 'variant', choices: choiceIds.map((foodId) => ({ foodId, name: foodId, label: foodId })) },
+});
+/** A « how much? » question: the food is settled, only the amount is asked. */
+const amountQuestion = (foodId: string, extra: Partial<VoiceQuestion> = {}): VoiceQuestion => ({
+  id: `q-${foodId}`, heard: foodId, amountOpen: true, food: { foodId, name: foodId, label: foodId }, ...extra,
 });
 const draft = (ready: MealItem[], questions: VoiceQuestion[] = []): VoiceDraft => ({ transcript: '', ready, questions, hints: [] });
 const response = (extra: Partial<VoiceMealResponse> = {}): VoiceMealResponse => ({
@@ -35,14 +46,53 @@ describe('scoreEvalCase', () => {
     expect(s).toMatchObject({ correct: 1, wrongReady: 0, variantMiss: 0, asked: 0, missed: 0, extraReady: 0 });
   });
 
-  it('should count okayu-7x for okayu-5x as a variant miss, not a wrong food', () => {
-    const s = scoreEvalCase(expectation([{ foodId: 'okayu-5x' }]), response(), draft([row('okayu-7x')]), catalog);
+  it('should count a listed variant (okayu-7x for okayu-5x) as a variant miss, not a wrong food', () => {
+    const s = scoreEvalCase(expectation([{ foodId: 'okayu-5x', variants: ['okayu-7x'] }]), response(), draft([row('okayu-7x')]), catalog);
     expect(s).toMatchObject({ variantMiss: 1, wrongReady: 0, correct: 0, missed: 0 });
   });
 
-  it('should count egg-yolk for egg-whole-boiled as wrong because of the allergen', () => {
-    const s = scoreEvalCase(expectation([{ foodId: 'egg-whole-boiled' }]), response(), draft([row('egg-yolk')]), catalog);
+  it('should count an unlisted food as wrong even when its id looks related', () => {
+    const s = scoreEvalCase(expectation([{ foodId: 'okayu-5x' }]), response(), draft([row('okayu-7x')]), catalog);
+    expect(s).toMatchObject({ wrongReady: 1, variantMiss: 0 });
+  });
+
+  it.each([
+    ['green peas for green beans', 'green-beans-boiled', 'green-peas-boiled'],
+    ['turnip greens for turnip', 'turnip-boiled', 'turnip-greens-boiled'],
+  ])('should count %s as a wrong food, not a variant miss', (_name, expected, got) => {
+    const s = scoreEvalCase(expectation([{ foodId: expected }]), response(), draft([row(got)]), catalog);
+    expect(s).toMatchObject({ wrongReady: 1, variantMiss: 0, correct: 0 });
+  });
+
+  it('should count egg-yolk for egg-whole-boiled as wrong because of the allergen, even if listed', () => {
+    const s = scoreEvalCase(expectation([{ foodId: 'egg-whole-boiled', variants: ['egg-yolk'] }]), response(), draft([row('egg-yolk')]), catalog);
     expect(s).toMatchObject({ wrongReady: 1, variantMiss: 0, correct: 0, extraReady: 0 });
+  });
+
+  it('should score the food settled behind a how-much question like a row', () => {
+    const right = scoreEvalCase(expectation([{ foodId: 'carrot-boiled' }]), response(), draft([], [amountQuestion('carrot-boiled')]), catalog);
+    expect(right).toMatchObject({ correct: 1, missed: 0, wrongReady: 0, questions: 1 });
+
+    const wrong = scoreEvalCase(expectation([{ foodId: 'carrot-boiled' }]), response(), draft([], [amountQuestion('tofu-silken')]), catalog);
+    expect(wrong).toMatchObject({ wrongReady: 1, missed: 0, correct: 0 });
+
+    const variant = scoreEvalCase(
+      expectation([{ foodId: 'okayu-5x', variants: ['okayu-7x'] }]), response(), draft([], [amountQuestion('okayu-7x')]), catalog,
+    );
+    expect(variant).toMatchObject({ variantMiss: 1, wrongReady: 0 });
+
+    const extra = scoreEvalCase(expectation([]), response(), draft([], [amountQuestion('tofu-silken')]), catalog);
+    expect(extra).toMatchObject({ extraReady: 1 });
+  });
+
+  it('should count an expected amount behind a how-much question as a wrong amount', () => {
+    const s = scoreEvalCase(
+      expectation([{ foodId: 'carrot-boiled', quantity: 2, unit: 'tsp', acceptance: 'all' }]),
+      response(),
+      draft([], [amountQuestion('carrot-boiled', { acceptance: 'all' })]),
+      catalog,
+    );
+    expect(s).toMatchObject({ correct: 1, amountRight: 0, amountTotal: 1, acceptanceRight: 1, acceptanceTotal: 1 });
   });
 
   it('should count an unrelated ready row for another expected food as wrong', () => {
@@ -178,12 +228,19 @@ describe('parseEvalExpectations', () => {
     expect(list).toHaveLength(1);
   });
 
+  it('should accept accepted variant ids on an item', () => {
+    const list = parseEvalExpectations('[{"file":"a.m4a","items":[{"foodId":"okayu-5x","variants":["okayu-7x"]}]}]');
+    expect(list[0].items[0].variants).toEqual(['okayu-7x']);
+  });
+
   it.each([
     ['not json', 'nope'],
     ['not an array', '{"file":"a"}'],
     ['entry without file', '[{"items":[]}]'],
     ['entry without items array', '[{"file":"a.m4a"}]'],
     ['item without foodId', '[{"file":"a.m4a","items":[{"quantity":1}]}]'],
+    ['variants that are not a list', '[{"file":"a.m4a","items":[{"foodId":"x","variants":"y"}]}]'],
+    ['variants that are not strings', '[{"file":"a.m4a","items":[{"foodId":"x","variants":[1]}]}]'],
   ])('should reject %s with one clear message', (_name, text) => {
     expect(() => parseEvalExpectations(text)).toThrow(/expectations\.json/);
   });
@@ -218,5 +275,40 @@ describe('evalAudioMime', () => {
 
   it('should return null for unsupported types', () => {
     expect(evalAudioMime({ name: 'a.txt', type: 'text/plain' })).toBeNull();
+  });
+});
+
+describe('createRequestPacer', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('should start requests at least 6.5 s apart, under the 10-a-minute per-user limit', async () => {
+    vi.useFakeTimers({ now: 0 });
+    expect(EVAL_REQUEST_SPACING_MS).toBe(6_500);
+    const pace = createRequestPacer();
+    const started: number[] = [];
+    const run = async () => {
+      for (let i = 0; i < 3; i++) {
+        await pace();
+        started.push(Date.now());
+        await new Promise((resolve) => setTimeout(resolve, 1_000)); // a fast answer
+      }
+    };
+
+    const done = run();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+
+    expect(started).toEqual([0, 6_500, 13_000]);
+  });
+
+  it('should not wait when the previous request already took longer than the spacing', async () => {
+    vi.useFakeTimers({ now: 0 });
+    const pace = createRequestPacer();
+    await pace();
+    vi.setSystemTime(8_000);
+
+    await pace();
+
+    expect(Date.now()).toBe(8_000);
   });
 });

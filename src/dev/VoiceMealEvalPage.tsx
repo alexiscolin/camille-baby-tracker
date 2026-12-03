@@ -5,7 +5,9 @@ import { useFoods } from '../hooks/useFoods';
 import { FOOD_SEED } from '../data/food-seed';
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
-import { describeFileMismatches, evalAudioMime, parseEvalExpectations, scoreEvalCase, summarizeEval } from '../utils/voice-meal-eval';
+import {
+  createRequestPacer, describeFileMismatches, evalAudioMime, parseEvalExpectations, scoreEvalCase, summarizeEval,
+} from '../utils/voice-meal-eval';
 import type { EvalCaseScore, EvalSummary } from '../utils/voice-meal-eval';
 
 /**
@@ -77,8 +79,10 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
       let errors = 0;
       const summarize = () => summarizeEval(scores, latencies, { errors, missing: missing.length });
       const cases = expectations.filter((e) => picked.has(e.file));
+      // One at a time, and each start at least 6.5 s after the previous one: the per-user limit
+      // is 10 requests a minute, and a fast answer would otherwise start the next request at once.
+      const pace = createRequestPacer();
 
-      // Sequential on purpose: the per-user limit is 10 requests a minute.
       for (const [i, expected] of cases.entries()) {
         setProgress(`${i + 1} / ${cases.length}: ${expected.file}`);
         const file = picked.get(expected.file)!;
@@ -89,6 +93,7 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
           continue;
         }
         try {
+          await pace();
           const started = performance.now();
           const res = await analyseMeal({ kind: 'audio', blob: file, mimeType }, catalogLines);
           const latencyMs = Math.round(performance.now() - started);
@@ -123,7 +128,7 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
   return (
     <div style={{ padding: 16, fontFamily: 'monospace', fontSize: 13 }}>
       <h1>Voice meal eval (dev only)</h1>
-      <p>Runs each recording through the production path, one at a time. Nothing is stored.</p>
+      <p>Runs each recording through the production path, one at a time, 6.5 s apart. Nothing is stored.</p>
       <p>
         <label>Audio files <input type="file" accept="audio/*,.m4a" multiple onChange={onAudio} /></label>
       </p>

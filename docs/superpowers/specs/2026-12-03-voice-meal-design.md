@@ -424,7 +424,10 @@ TDD per `CLAUDE.md`.
   expectations stay out of git. Scoring:
   - **wrong food** = a row whose food differs from the expected one, except a
     different preparation of the same non-allergen food (okayu 7:1 vs 5:1,
-    carrot boiled vs raw), which counts as a **variant miss**;
+    carrot boiled vs raw), which counts as a **variant miss**. Accepted
+    variants are listed per expected food in `expectations.json`
+    (`"variants": ["okayu-7x"]`), never inferred from the ids. The food behind
+    a « how much? » question counts like a ready row: only its amount is asked;
   - **ship bar: zero wrong food as a ready row** (a wrong food must always
     arrive as a question); variant misses, amounts and acceptance are
     reported with their rates;
