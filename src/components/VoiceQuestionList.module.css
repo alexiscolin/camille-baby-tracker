@@ -1,0 +1,109 @@
+/*
+ * Open questions sit under the food rows. A filled row is settled; a dashed
+ * card is still open — the border, the "?" icon and the words say it, not a
+ * colour. The indigo ties it to Save, which counts what is left to answer.
+ */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  list-style: none;
+}
+
+/*
+ * The card is the question's group. Remove sits in the top corner, away from
+ * the answers, so a tired thumb aiming at "3 tsp" never lands on it — and the
+ * answers keep a full row (four amounts fit on a 375px phone).
+ */
+.question {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--space-xs);
+  padding: var(--space-2xs) var(--space-2xs) var(--space-sm) var(--space-md);
+  border: 1.5px dashed var(--color-primary-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.question:focus {
+  outline: none;
+}
+
+.question:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.line {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.lineIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-primary-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+  .lineIcon {
+    color: var(--color-primary-light);
+  }
+}
+
+.options {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+
+/* All answers look alike and none is lit: nothing is pre-selected. */
+.option,
+.remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.option {
+  min-width: 44px;
+  padding: 0 var(--space-md);
+  background: var(--color-border-light);
+  color: var(--color-text);
+}
+
+/* Not an answer: no fill, out of the answers' row. */
+.remove {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  padding: 0 var(--space-md);
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .option:hover {
+    background: var(--color-primary-bg);
+  }
+
+  .remove:hover {
+    color: var(--color-text);
+  }
+}

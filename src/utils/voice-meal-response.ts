@@ -1,0 +1,100 @@
+import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
+import type { Acceptance, FoodUnit, MealSlot } from '../types/food';
+import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
+
+const MAX_TRANSCRIPT = 500;
+const MAX_HEARD = 80;
+/**
+ * Alternatives kept per food: the schema asks for at most this many. The draft applies the cap
+ * once repeats, unknown ids and the chosen id are dropped, so padding cannot push a real one out.
+ */
+export const MAX_ALTERNATIVES = 3;
+
+export const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+export const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
+export const ACCEPTANCES: readonly Acceptance[] = ['all', 'most', 'half', 'taste', 'refused'];
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
+  typeof v === 'string' && (list as readonly string[]).includes(v);
+
+const isIntInRange = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Validates a nullable field: null passes through, a failing value yields `undefined`. */
+function nullable<T>(v: unknown, guard: (x: unknown) => x is T): T | null | undefined {
+  if (v === null) return null;
+  return guard(v) ? v : undefined;
+}
+
+function parseItem(raw: unknown): VoiceMealResponseItem | null {
+  if (!isRecord(raw)) return null;
+  const { heard, alternatives } = raw;
+  const foodId = nullable(raw.foodId, isString);
+  const newFoodName = nullable(raw.newFoodName, isString);
+  const quantity = nullable(raw.quantity, isFiniteNumber);
+  const unit = nullable(raw.unit, (x): x is FoodUnit => isOneOf(UNITS, x));
+  const acceptance = nullable(raw.acceptance, (x): x is Acceptance => isOneOf(ACCEPTANCES, x));
+  if (typeof heard !== 'string' || !Array.isArray(alternatives)) return null;
+  if (foodId === undefined || newFoodName === undefined || quantity === undefined
+    || unit === undefined || acceptance === undefined) return null;
+  return {
+    heard: heard.slice(0, MAX_HEARD),
+    foodId,
+    newFoodName: newFoodName === null ? null : newFoodName.slice(0, MAX_FOOD_NAME_LENGTH),
+    alternatives: alternatives.filter(isString),
+    quantity,
+    unit,
+    acceptance,
+  };
+}
+
+/** Trust boundary: the model's output is untrusted. Returns a fresh validated object, or null. */
+export function parseVoiceMealResponse(raw: unknown): VoiceMealResponse | null {
+  let data = raw;
+  if (typeof raw === 'string') {
+    try { data = JSON.parse(raw); } catch { return null; }
+  }
+  if (!isRecord(data)) return null;
+
+  const mealSlot = nullable(data.mealSlot, (x): x is MealSlot => isOneOf(MEAL_SLOTS, x));
+  const time = nullable(data.time, isString);
+  const daysAgo = nullable(data.daysAgo, (x): x is number => isIntInRange(x, 0, 31));
+  const weekday = nullable(data.weekday, (x): x is Weekday => isOneOf(WEEKDAYS, x));
+  const dayOfMonth = nullable(data.dayOfMonth, (x): x is number => isIntInRange(x, 1, 31));
+  const month = nullable(data.month, (x): x is number => isIntInRange(x, 1, 12));
+  const { transcript, dayVague, multipleMeals, mentionsReaction, items } = data;
+
+  if (typeof transcript !== 'string' || !Array.isArray(items)) return null;
+  if (typeof dayVague !== 'boolean' || typeof multipleMeals !== 'boolean' || typeof mentionsReaction !== 'boolean') return null;
+  if (mealSlot === undefined || time === undefined || daysAgo === undefined
+    || weekday === undefined || dayOfMonth === undefined || month === undefined) return null;
+
+  const parsedItems: VoiceMealResponseItem[] = [];
+  for (const entry of items) {
+    const parsed = parseItem(entry);
+    if (!parsed) return null;
+    parsedItems.push(parsed);
+  }
+
+  return {
+    transcript: transcript.slice(0, MAX_TRANSCRIPT),
+    mealSlot, time, daysAgo, weekday, dayOfMonth, month,
+    dayVague, multipleMeals, mentionsReaction,
+    items: parsedItems,
+  };
+}
+
+/**
+ * Short label = text before the first `,` or `(`. Falls back to the full name when that is empty
+ * (a name starting with `,` or `(`) or shared by two names.
+ */
+export function shortLabels(names: string[]): string[] {
+  const labels = names.map((n) => n.split(/[,(]/)[0].trim());
+  return names.map((name, i) => (!labels[i] || labels.filter((l) => l === labels[i]).length > 1 ? name : labels[i]));
+}

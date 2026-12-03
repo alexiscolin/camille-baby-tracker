@@ -35,8 +35,8 @@ cd feeding-nursing
 npm install
 
 # Create environment file from the Firebase config
-cp .env.example .env.local
-# Fill in your Firebase config values in .env.local
+cp .env.example .env
+# Fill in your Firebase config and reCAPTCHA site key in .env
 
 # Start dev server
 npm run dev
@@ -50,7 +50,7 @@ npm run build
 
 ### Environment Variables
 
-Create a `.env.local` file at the project root:
+Create a `.env` file at the project root (gitignored; `.env.example` is the template):
 
 ```env
 VITE_FIREBASE_API_KEY=your-api-key
@@ -59,7 +59,10 @@ VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
 VITE_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
 VITE_FIREBASE_APP_ID=your-app-id
+VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=your-recaptcha-enterprise-site-key
 ```
+
+The App Check debug token for local dictation goes in `.env.development.local` only (loaded by `vite dev`, never by a build). See [security.md](./security.md).
 
 ### Deployment
 

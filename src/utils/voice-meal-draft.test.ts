@@ -1,0 +1,968 @@
+import { describe, it, expect, vi } from 'vitest';
+import { comparable, toVoiceDraft } from './voice-meal-draft';
+import { slugify } from './slugify';
+import { inferCustomFood } from './custom-food';
+import { parseVoiceMealResponse } from './voice-meal-response';
+import { buildCatalog } from './voice-meal-catalog';
+import { FOOD_SEED } from '../data/food-seed';
+
+// A pure function: building a draft must never start Firebase (no project config needed).
+vi.mock('../services/firebase', () => {
+  throw new Error('voice-meal-draft must not import services/firebase');
+});
+import type { CatalogEntry, DraftContext, VoiceMealResponse, VoiceMealResponseItem } from '../types/voice-meal';
+
+const CATALOG: CatalogEntry[] = [
+  { id: 'carrot', name: 'Carrot', usageCount: 3, allergens: [] },
+  { id: 'pumpkin', name: 'Pumpkin', usageCount: 0, allergens: [] },
+  { id: 'tofu-silken', name: 'Silken tofu', usageCount: 12, allergens: ['soy'] },
+  { id: 'tofu-firm', name: 'Firm tofu', usageCount: 2, allergens: ['soy'] },
+  { id: 'okayu-7x', name: 'Okayu 7x', usageCount: 9, allergens: [] },
+  { id: 'okayu-5x', name: 'Okayu 5x', usageCount: 1, allergens: [] },
+  { id: 'egg-yolk', name: 'Egg yolk', usageCount: 5, allergens: ['egg'] },
+  { id: 'egg-whole-boiled', name: 'Whole egg', usageCount: 0, allergens: ['egg'] },
+  { id: 'egg-white', name: 'Egg white', usageCount: 1, allergens: ['egg'] },
+  { id: 'banana', name: 'Banana (ripe)', usageCount: 4, allergens: [] },
+];
+
+const NOW = new Date(2026, 11, 3, 9, 0); // Thursday 2026-12-03
+
+/** Said when answered, unless a test says otherwise. */
+const ctx = (over: Partial<DraftContext> = {}): DraftContext => ({
+  catalog: CATALOG, existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03', formTime: '08:00',
+  now: NOW, saidAt: over.now ?? NOW, ...over,
+});
+
+const item = (over: Partial<VoiceMealResponseItem> = {}): VoiceMealResponseItem => ({
+  heard: 'carrot', foodId: 'carrot', newFoodName: null, alternatives: [],
+  quantity: 2, unit: 'tsp', acceptance: null, ...over,
+});
+
+/** As in a real answer, the transcript holds the words said for every food, unless a test sets it. */
+const res = (over: Partial<VoiceMealResponse> = {}): VoiceMealResponse => {
+  const items = over.items ?? [item()];
+  return {
+    transcript: items.map((i) => i.heard).join(', '), mealSlot: null, time: null, daysAgo: null, weekday: null,
+    dayOfMonth: null, month: null, dayVague: false, multipleMeals: false, mentionsReaction: false, items, ...over,
+  };
+};
+
+describe('toVoiceDraft', () => {
+  describe('ready rows', () => {
+    it('should turn a known food with a valid amount into a ready row with the catalog name', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'banane', foodId: 'banana', quantity: 20, unit: 'g' })] }), ctx());
+      expect(d.ready).toEqual([{ foodId: 'banana', name: 'Banana (ripe)', quantity: 20, unit: 'g' }]);
+      expect(d.ready[0]).not.toHaveProperty('acceptance');
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual([]);
+    });
+    it('should keep acceptance on the row when given', () => {
+      const d = toVoiceDraft(res({ items: [item({ acceptance: 'most' })] }), ctx());
+      expect(d.ready[0].acceptance).toBe('most');
+    });
+    it('should carry the transcript', () => {
+      expect(toVoiceDraft(res({ transcript: 'hello' }), ctx()).transcript).toBe('hello');
+    });
+  });
+
+  describe('unknown food', () => {
+    it('should ask when foodId is null, offering listed alternatives then Add with the name it creates', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'kabocha maison', foodId: null, newFoodName: 'Home kabocha', alternatives: ['pumpkin', 'nope', 'carrot'] })],
+      }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      const q = d.questions[0];
+      expect(q.heard).toBe('kabocha maison');
+      expect(q.pick?.kind).toBe('unknown');
+      expect(q.pick?.choices).toEqual([
+        { foodId: 'pumpkin', name: 'Pumpkin', label: 'Pumpkin' },
+        { foodId: 'carrot', name: 'Carrot', label: 'Carrot' },
+        { isNew: true, foodId: 'home-kabocha', name: 'Home kabocha', label: 'Add “Home kabocha”' },
+      ]);
+      expect(q.food).toBeUndefined();
+      expect(q.amountOpen).toBe(false);
+    });
+    it('should treat an id missing from the catalog as unknown and fall back to heard for the new name', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: '  kabocha  ', foodId: 'ghost' })] }), ctx());
+      expect(d.questions[0].pick?.choices).toEqual([
+        { isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add “kabocha”' },
+      ]);
+    });
+    it.each([
+      ['de la purée maison', 'purée maison'],
+      ['Du potimarron', 'potimarron'],
+      ["de l'okara", 'okara'],
+      ['des galettes', 'galettes'],
+      ['une compote', 'compote'],
+    ])('should name the new food « %s » without its article when the model gave no name', (heard, name) => {
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: null })] }), ctx());
+      expect(d.questions[0].pick?.choices.at(-1)).toMatchObject({ isNew: true, name, foodId: slugify(name) });
+    });
+    it('should fall back to heard when newFoodName is blank', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'kabocha', foodId: null, newFoodName: '   ' })] }), ctx());
+      expect(d.questions[0].pick?.choices).toEqual([{ isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add “kabocha”' }]);
+    });
+    it('should offer the catalog entry instead of Add as new when the new name matches its id', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'pumpkin', foodId: null, newFoodName: 'Pumpkin' })] }), ctx());
+      expect(d.questions[0].pick?.choices).toEqual([{ foodId: 'pumpkin', name: 'Pumpkin', label: 'Pumpkin' }]);
+    });
+    it('should not repeat that catalog entry when it is already an alternative', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'pumpkin', foodId: null, newFoodName: 'Pumpkin', alternatives: ['pumpkin'] })] }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['pumpkin']);
+    });
+    it('should trim the new food name to 100 characters', () => {
+      const long = 'a'.repeat(150);
+      const d = toVoiceDraft(res({ items: [item({ foodId: null, newFoodName: long })] }), ctx());
+      const add = d.questions[0].pick?.choices.find((c) => c.isNew);
+      expect(add?.name).toHaveLength(100);
+    });
+    it('should offer no Add as new when the name is empty', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: '   ', foodId: null, alternatives: ['carrot'] })] }), ctx());
+      expect(d.questions[0].pick?.choices).toEqual([{ foodId: 'carrot', name: 'Carrot', label: 'Carrot' }]);
+    });
+    it('should use short labels for alternatives', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: null, heard: 'bana', alternatives: ['banana'] })] }), ctx());
+      expect(d.questions[0].pick?.choices[0]).toEqual({ foodId: 'banana', name: 'Banana (ripe)', label: 'Banana' });
+    });
+  });
+
+  describe('variant question', () => {
+    it('should ask for an ambiguous allergen food even when it is the family usual', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'tofu', foodId: 'tofu-silken', alternatives: ['tofu-firm'] })] }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['tofu-silken', 'tofu-firm']);
+    });
+    it('should fill an ambiguous non-allergen food the family uses most', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'okayu', foodId: 'okayu-7x', alternatives: ['okayu-5x'] })] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['okayu-7x']);
+    });
+    it('should ask when any alternative carries an allergen', () => {
+      const catalog = [...CATALOG, { id: 'okayu-wheat', name: 'Wheat okayu', usageCount: 0, allergens: ['wheat' as const] }];
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['okayu-wheat'] })] }), ctx({ catalog }));
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+    it('should ask when the chosen food was never used', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'pumpkin', alternatives: ['carrot'] })] }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['carrot', 'pumpkin']);
+    });
+    it('should ask when the chosen food carries an allergen, even against a less used allergen-free alternative', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'okayu-wheat', name: 'Wheat okayu', usageCount: 9, allergens: ['wheat'] },
+        { id: 'okayu-plain', name: 'Plain okayu', usageCount: 1, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-wheat', alternatives: ['okayu-plain'] })] }), ctx({ catalog }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['okayu-wheat', 'okayu-plain']);
+    });
+    it('should ask when the chosen food was never used, even if its alternative was not either', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'pumpkin', name: 'Pumpkin', usageCount: 0, allergens: [] },
+        { id: 'kabocha', name: 'Kabocha', usageCount: 0, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'pumpkin', alternatives: ['kabocha'] })] }), ctx({ catalog }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+    it('should fill the chosen food when an allergen-free alternative is used exactly as often', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'okayu-7x', name: 'Okayu 7x', usageCount: 4, allergens: [] },
+        { id: 'okayu-6x', name: 'Okayu 6x', usageCount: 4, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['okayu-6x'] })] }), ctx({ catalog }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['okayu-7x']);
+    });
+    it('should offer each choice once when the model repeats alternatives or the chosen id', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ foodId: 'egg-yolk', alternatives: ['egg-yolk', 'egg-white', 'egg-white'] })],
+      }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-white']);
+    });
+    it('should still ask when padding pushes the real alternative past the cap', () => {
+      // Repeats, an unknown id and the chosen id itself must not use up the 3 alternatives.
+      const parsed = parseVoiceMealResponse({
+        ...res(),
+        items: [item({ heard: 'egg', foodId: 'egg-yolk', alternatives: ['egg-yolk', 'egg-yolk', 'nope', 'egg-white'] })],
+      });
+      expect(parsed).not.toBeNull();
+      const d = toVoiceDraft(parsed as VoiceMealResponse, ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-white']);
+    });
+    it('should offer at most 3 known alternatives besides the chosen food', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ foodId: 'pumpkin', alternatives: ['ghost', 'carrot', 'carrot', 'banana', 'okayu-7x', 'okayu-5x'] })],
+      }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['okayu-7x', 'banana', 'carrot', 'pumpkin']);
+    });
+    it('should ask when an alternative is used more than the chosen food', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-5x', alternatives: ['okayu-7x'] })] }), ctx());
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['okayu-7x', 'okayu-5x']);
+    });
+    it('should ignore unknown alternatives and the chosen id repeated as an alternative', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['ghost', 'okayu-7x'] })] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready).toHaveLength(1);
+    });
+    it('should always ask which egg when alternatives exist', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'egg', foodId: 'egg-yolk', alternatives: ['egg-whole-boiled', 'egg-white'] })],
+      }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.label)).toEqual(['Egg yolk', 'Egg white', 'Whole egg']);
+    });
+    it('should sort choices by usage then name', () => {
+      // Whole egg and egg white both used once: the name decides, whatever the order they came in.
+      const catalog = CATALOG.map((e) => (e.id === 'egg-whole-boiled' ? { ...e, usageCount: 1 } : e));
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-whole-boiled', alternatives: ['egg-white', 'egg-yolk'] })] }), ctx({ catalog }));
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-white', 'egg-whole-boiled']);
+    });
+    it('should never pre-select a choice', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ foodId: 'egg-yolk', alternatives: ['egg-white'] }),
+          item({ heard: 'zzz', foodId: null }),
+        ],
+      }), ctx());
+      expect(d.questions).toHaveLength(2);
+      for (const q of d.questions) {
+        expect(q.pick).toBeDefined();
+        expect(q.food).toBeUndefined();
+      }
+    });
+  });
+
+  describe('first introduction of an allergen food', () => {
+    // The real seed: every food is at usage 0 until the family's catalog says otherwise.
+    const seed = (...inUse: string[]) =>
+      buildCatalog([], FOOD_SEED).map((e) => (inUse.includes(e.id) ? { ...e, usageCount: 3 } : e));
+    const turkey = (over: Partial<VoiceMealResponseItem> = {}) =>
+      item({ heard: 'de la dinde', foodId: 'chicken-breast-boiled', alternatives: [], ...over });
+
+    it('should ask about « de la dinde » mapped to a chicken the family never logged', () => {
+      const d = toVoiceDraft(res({ items: [turkey()] }), ctx({ catalog: seed() }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      const q = d.questions[0];
+      expect(q.pick?.kind).toBe('variant');
+      expect(q.pick?.choices).toEqual([
+        { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast' },
+        // The new food the unknown-food question offers, worded as a way out: Save creates « dinde ».
+        { isNew: true, foodId: 'dinde', name: 'dinde', label: 'Something else: add “dinde”' },
+      ]);
+      expect(q).toMatchObject({ amountOpen: false, quantity: 2, unit: 'tsp' });
+      expect(q.food).toBeUndefined();
+    });
+    it('should name the new food from newFoodName when the model gave one', () => {
+      const d = toVoiceDraft(res({ items: [turkey({ newFoodName: 'Turkey' })] }), ctx({ catalog: seed() }));
+      expect(d.questions[0].pick?.choices.at(-1))
+        .toEqual({ isNew: true, foodId: 'turkey', name: 'Turkey', label: 'Something else: add “Turkey”' });
+    });
+    it('should offer, on a first « du lait », a new food whose English name still reads as milk', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'du lait', foodId: 'milk-whole', newFoodName: 'Milk', quantity: 50, unit: 'ml' })],
+      }), ctx({ catalog: seed() }));
+      const choices = d.questions[0].pick?.choices ?? [];
+      expect(choices.map((c) => c.label)).toEqual(['Cow milk', 'Something else: add “Milk”']);
+      const add = choices.find((c) => c.isNew);
+      expect(inferCustomFood(add?.name ?? '').allergens).toEqual(['milk']);
+    });
+    it('should fill the row as before once the family uses that food', () => {
+      const d = toVoiceDraft(res({ items: [turkey()] }), ctx({ catalog: seed('chicken-breast-boiled') }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['chicken-breast-boiled']);
+    });
+    it('should ask the food first, then the amount, when no amount was said', () => {
+      const d = toVoiceDraft(res({ items: [turkey({ quantity: null, unit: null })] }), ctx({ catalog: seed() }));
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].amountOpen).toBe(true);
+      expect(d.questions[0].food).toBeUndefined();
+    });
+    it('should keep the known alternatives, then the new food, among the choices', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-whole-boiled', 'egg-white-boiled'] })],
+      }), ctx({ catalog: seed() }));
+      const choices = d.questions[0].pick?.choices ?? [];
+      expect(choices.filter((c) => !c.isNew).map((c) => c.foodId).sort())
+        .toEqual(['egg-white-boiled', 'egg-whole-boiled', 'egg-yolk']);
+      expect(choices.at(-1)).toMatchObject({ isNew: true, name: 'œuf' });
+    });
+    it('should ask even when the words are the food\'s exact name', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'silken tofu', foodId: 'silken-tofu', alternatives: [] })] }),
+        ctx({ catalog: seed() }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+    it('should still fill silken tofu named explicitly once the family uses it', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'silken tofu', foodId: 'silken-tofu', alternatives: ['firm-tofu'] })] }),
+        ctx({ catalog: seed('silken-tofu') }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['silken-tofu']);
+    });
+    it('should not ask about a never-logged food without an allergen', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'potiron', foodId: 'pumpkin', alternatives: [] })] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['pumpkin']);
+    });
+    it('should skip it as a duplicate, not ask to add it as new, when that food is already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'du poulet', foodId: 'chicken-breast-boiled', alternatives: [] })] }),
+        ctx({ catalog: seed(), existingFoodIds: ['chicken-breast-boiled'] }));
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+  });
+
+  describe('alternative ids the catalog does not have', () => {
+    // The real seed, with the chosen foods already in use: only the model's hesitation decides.
+    const inUse = (...ids: string[]) =>
+      buildCatalog([], FOOD_SEED).map((e) => (ids.includes(e.id) ? { ...e, usageCount: 3 } : e));
+    const choiceIds = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0]?.pick?.choices.map((c) => c.foodId);
+
+    it('should read a shortened id as the one catalog id that starts with it (« soba » → soba-boiled)', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des nouilles', foodId: 'udon-boiled', alternatives: ['soba'] })] }),
+        ctx({ catalog: inUse('udon-boiled') }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(choiceIds(d)).toEqual(['udon-boiled', 'soba-boiled']);
+    });
+    it('should ask which egg when the other eggs are named without their suffix', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-whole', 'egg-white'] })] }),
+        ctx({ catalog: inUse('egg-yolk') }));
+      expect(d.ready).toEqual([]);
+      expect(choiceIds(d)).toEqual(['egg-yolk', 'egg-white-boiled', 'egg-whole-boiled']);
+    });
+    it('should still ask about an allergen food when an alternative matches nothing', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['nonsense'] })] }),
+        ctx({ catalog: inUse('egg-yolk') }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(choiceIds(d)).toEqual(['egg-yolk']);
+    });
+    it('should not guess between several ids that start with the alternative', () => {
+      // « udon » starts both udon-boiled and udon-dried: unresolved, so still a hesitation.
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des nouilles', foodId: 'soba-boiled', alternatives: ['udon'] })] }),
+        ctx({ catalog: inUse('soba-boiled') }));
+      expect(choiceIds(d)).toEqual(['soba-boiled']);
+    });
+    it('should not count an alternative that resolves to the chosen food as hesitation', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des soba', foodId: 'soba-boiled', alternatives: ['soba'] })] }),
+        ctx({ catalog: inUse('soba-boiled') }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['soba-boiled']);
+    });
+    it('should offer a shortened alternative on an unknown food too', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'nouilles maison', foodId: null, newFoodName: 'Homemade noodles', alternatives: ['soba'] })] }),
+        ctx({ catalog: inUse() }));
+      expect(choiceIds(d)).toEqual(['soba-boiled', 'homemade-noodles']);
+    });
+    it('should offer the one catalog food a shortened foodId starts with, next to Add (« soba » → soba-boiled)', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des soba', foodId: 'soba', newFoodName: 'Soba', alternatives: [] })] }),
+        ctx({ catalog: inUse() }));
+      expect(d.ready).toEqual([]);
+      // Still asked: the model's id is not exact, so it is a choice, never a ready row.
+      expect(d.questions[0].pick?.kind).toBe('unknown');
+      expect(choiceIds(d)).toEqual(['soba-boiled', 'soba']);
+    });
+    it('should not offer that catalog food twice when the model also listed it', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'des soba', foodId: 'soba', newFoodName: 'Soba', alternatives: ['soba-boiled', 'udon-boiled'] })],
+      }), ctx({ catalog: inUse() }));
+      expect(choiceIds(d)).toEqual(['soba-boiled', 'udon-boiled', 'soba']);
+    });
+    it('should not guess between several ids a shortened foodId starts with', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des udon', foodId: 'udon', newFoodName: 'Udon', alternatives: [] })] }),
+        ctx({ catalog: inUse() }));
+      expect(choiceIds(d)).toEqual(['udon']);
+    });
+  });
+
+  describe('variant named by the words', () => {
+    const silkenTofu = (over: Partial<VoiceMealResponseItem> = {}) =>
+      item({ heard: 'silken tofu', foodId: 'tofu-silken', alternatives: ['tofu-firm'], ...over });
+
+    it('should fill a ready row when the words are the chosen food name, whatever the alternatives', () => {
+      const d = toVoiceDraft(res({ items: [silkenTofu()] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready).toEqual([{ foodId: 'tofu-silken', name: 'Silken tofu', quantity: 2, unit: 'tsp' }]);
+    });
+    it('should ask only how much when the words name the chosen food without an amount', () => {
+      const d = toVoiceDraft(res({ items: [silkenTofu({ quantity: null, unit: null })] }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      expect(d.questions[0].pick).toBeUndefined();
+      expect(d.questions[0]).toMatchObject({ heard: 'silken tofu', amountOpen: true });
+      expect(d.questions[0].food).toEqual({ foodId: 'tofu-silken', name: 'Silken tofu', label: 'Silken tofu' });
+    });
+    it.each(['tofu', 'du tofu', 'silken', 'silken tofu bio'])(
+      'should still ask which one for « %s », which is not the name of the chosen food', (heard) => {
+        const d = toVoiceDraft(res({ items: [silkenTofu({ heard })] }), ctx());
+        expect(d.ready).toEqual([]);
+        expect(d.questions[0].pick?.kind).toBe('variant');
+        expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['tofu-silken', 'tofu-firm']);
+      });
+    it('should fill egg yolk when « egg yolk » is said, with the other eggs as alternatives', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'egg yolk', foodId: 'egg-yolk', alternatives: ['egg-white', 'egg-whole-boiled'], quantity: 1, unit: 'piece' })],
+      }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk']);
+    });
+    it.each(['Silken Tofu', '  SILKEN   tofu. ', '« silken tofu »', '"Silken tofu!"'])(
+      'should match « %s » ignoring case, spaces and surrounding punctuation', (heard) => {
+        const d = toVoiceDraft(res({ items: [silkenTofu({ heard })] }), ctx());
+        expect(d.questions).toEqual([]);
+        expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
+      });
+    it.each(['du silken tofu', 'de la silken tofu', "de l'silken tofu", 'de l’ silken tofu', 'des silken tofu', 'un silken tofu', 'une silken tofu'])(
+      'should match « %s » once the French article is dropped', (heard) => {
+        const d = toVoiceDraft(res({ items: [silkenTofu({ heard })] }), ctx());
+        expect(d.questions).toEqual([]);
+        expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
+      });
+    it('should match a name said without its accents, after « des » or « de l\' »', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'pates-ble', name: 'Pâtes de blé', usageCount: 1, allergens: ['wheat'] },
+        { id: 'pates-riz', name: 'Pâtes de riz', usageCount: 2, allergens: [] },
+        { id: 'avoine-entiere', name: 'Avoine entière', usageCount: 1, allergens: [] },
+        { id: 'avoine-fine', name: 'Avoine fine', usageCount: 3, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: 'des PATES DE BLE', foodId: 'pates-ble', alternatives: ['pates-riz'] }),
+          item({ heard: 'de l’avoine entiere', foodId: 'avoine-entiere', alternatives: ['avoine-fine'] }),
+        ],
+      }), ctx({ catalog }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['pates-ble', 'avoine-entiere']);
+    });
+    it('should match the Japanese name of the chosen food', () => {
+      const catalog = CATALOG.map((e) => (e.id === 'tofu-silken' ? { ...e, nameJa: '絹ごし豆腐' } : e));
+      const d = toVoiceDraft(res({ items: [silkenTofu({ heard: '絹ごし豆腐' })] }), ctx({ catalog }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
+    });
+    it('should still ask when the words are the name of an alternative, not of the chosen food', () => {
+      const d = toVoiceDraft(res({ items: [silkenTofu({ heard: 'firm tofu' })] }), ctx());
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+    it.each([
+      // « もやし » is mung bean sprouts, and also inside 大豆もやし (soybean sprouts, soy).
+      ['もやし', 'moyashi-boiled', 'soybean-sprouts-boiled'],
+      // « もも » is peach, and also inside 鶏もも肉 (chicken thigh).
+      ['もも', 'peach', 'chicken-thigh-boiled'],
+    ])('should still ask for « %s » on the real seed: the words are part of an alternative\'s name', (heard, chosen, alternative) => {
+      // The chosen food in use, so only the containment rule can ask.
+      const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === chosen ? { ...e, usageCount: 3 } : e));
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: chosen, alternatives: [alternative] })] }), ctx({ catalog }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId).sort()).toEqual([chosen, alternative].sort());
+    });
+    it('should still ask « du raisin » when the family never used raisin: a French word can be an English name', () => {
+      // « raisin » is French for grapes, and the seed's English name of dried raisin.
+      const catalog = buildCatalog([], FOOD_SEED);
+      const d = toVoiceDraft(res({ items: [item({ heard: 'du raisin', foodId: 'raisin', alternatives: ['grape'] })] }), ctx({ catalog }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId).sort()).toEqual(['grape', 'raisin']);
+    });
+    it('should still ask when heard is a name the model wrote, not words of the transcript', () => {
+      const d = toVoiceDraft(res({ transcript: 'du tofu, deux cuillères', items: [silkenTofu({ heard: 'Silken tofu' })] }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+    it('should find the words inside a longer transcript, in any case or accent', () => {
+      const d = toVoiceDraft(res({ transcript: 'Ce midi, DU SILKEN TOFU, deux cuillères.', items: [silkenTofu({ heard: 'silken tofu' })] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
+    });
+    it('should still ask when the words are inside an alternative\'s English name', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'apple', name: 'Apple', usageCount: 0, allergens: [] },
+        { id: 'pineapple', name: 'Pineapple', usageCount: 0, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ heard: 'apple', foodId: 'apple', alternatives: ['pineapple'] })] }), ctx({ catalog }));
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+  });
+
+  describe('choices exclude foods already taken', () => {
+    it('should drop a food already in the form from variant choices', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-whole-boiled', 'egg-white'] })] }),
+        ctx({ existingFoodIds: ['egg-white'] }));
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-whole-boiled']);
+    });
+    it('should drop a food settled earlier in the draft from variant and unknown choices', () => {
+      const d = toVoiceDraft(res({
+        items: [item(), item({ heard: 'x', foodId: null, alternatives: ['carrot', 'banana'] })],
+      }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['banana', 'x']);
+    });
+    it('should drop a taken food from unknown-food choices', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'x', foodId: null, alternatives: ['carrot', 'banana'] })] }),
+        ctx({ existingFoodIds: ['carrot'] }));
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['banana', 'x']);
+    });
+    it('should still ask, with the one choice left, when the alternative is already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'] })] }),
+        ctx({ existingFoodIds: ['egg-white'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk']);
+      expect(d.hints).toEqual([]);
+    });
+    it('should never fill an allergen variant silently because the usual one is already in the form', () => {
+      // « du tofu » on a copied meal that already holds silken tofu: the model picks firm tofu.
+      const d = toVoiceDraft(res({ items: [item({ heard: 'du tofu', foodId: 'tofu-firm', alternatives: ['tofu-silken'] })] }),
+        ctx({ existingFoodIds: ['tofu-silken'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['tofu-firm']);
+    });
+    it('should skip a question as a duplicate when every choice was settled later in the dictation', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white'] }),
+          item({ heard: 'un jaune', foodId: 'egg-yolk', quantity: 1, unit: 'piece' }),
+          item({ heard: 'un blanc', foodId: 'egg-white', quantity: 1, unit: 'piece' }),
+        ],
+      }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk', 'egg-white']);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should not let an open variant question reserve the food the model guessed', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-whole-boiled', 'egg-white'] }),
+          item({ heard: 'du jaune', foodId: 'egg-yolk', quantity: 1, unit: 'piece' }),
+        ],
+      }), ctx());
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk']);
+      expect(d.questions).toHaveLength(1);
+      // The yolk said explicitly later leaves the earlier question's choices.
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-white', 'egg-whole-boiled']);
+      expect(d.hints).toEqual([]);
+    });
+    it('should drop a food settled later by an amount question from an earlier question', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: 'x', foodId: null, alternatives: ['carrot', 'banana'] }),
+          item({ heard: 'un peu de carotte', quantity: null }),
+        ],
+      }), ctx());
+      expect(d.questions.map((q) => q.heard)).toEqual(['x', 'un peu de carotte']);
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['banana', 'x']);
+    });
+    it('should let an amount question reserve its food for the rest of the dictation', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'un peu de carotte', quantity: null }), item({ heard: '2 cuillères de carotte' })],
+      }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions.map((q) => q.heard)).toEqual(['un peu de carotte']);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip an unknown food whose name is a catalog food already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'potiron', foodId: null, newFoodName: 'Pumpkin' })] }),
+        ctx({ existingFoodIds: ['pumpkin'] }));
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip an unknown food already typed in by hand as a new food', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'kabocha maison', foodId: null, newFoodName: 'Kabocha maison' })] }),
+        ctx({ existingFoodIds: ['kabocha-maison'] }));
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+  });
+
+  describe('amount', () => {
+    it.each([
+      ['null quantity', { quantity: null, unit: 'tsp' as const }],
+      ['null unit', { quantity: 2, unit: null }],
+      ['zero', { quantity: 0, unit: 'tsp' as const }],
+      ['negative', { quantity: -1, unit: 'g' as const }],
+      ['NaN', { quantity: NaN, unit: 'g' as const }],
+      ['Infinity', { quantity: Infinity, unit: 'g' as const }],
+      ['tsp above 30', { quantity: 31, unit: 'tsp' as const }],
+      ['g above 300', { quantity: 301, unit: 'g' as const }],
+      ['ml above 300', { quantity: 301, unit: 'ml' as const }],
+      ['piece above 10', { quantity: 11, unit: 'piece' as const }],
+    ])('should ask how much for %s', (_label, amount) => {
+      const d = toVoiceDraft(res({ items: [item(amount)] }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      expect(d.questions[0]).toMatchObject({ heard: 'carrot', amountOpen: true });
+      expect(d.questions[0].pick).toBeUndefined();
+      expect(d.questions[0].food).toEqual({ foodId: 'carrot', name: 'Carrot', label: 'Carrot' });
+    });
+    it.each([
+      [30, 'tsp'], [300, 'g'], [300, 'ml'], [10, 'piece'],
+    ] as const)('should accept the ceiling %s %s', (quantity, unit) => {
+      const d = toVoiceDraft(res({ items: [item({ quantity, unit })] }), ctx());
+      expect(d.ready).toHaveLength(1);
+    });
+    it('should keep a valid amount on a food question', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'], quantity: 1, unit: 'piece' })] }), ctx());
+      expect(d.questions[0]).toMatchObject({ amountOpen: false, quantity: 1, unit: 'piece' });
+    });
+    it.each([
+      ['ml', 400, 'ml'], ['piece', 12, 'piece'], ['tsp', 31, 'tsp'],
+    ] as const)('should ask in %s when only the number said was over the ceiling', (_label, quantity, unit) => {
+      const d = toVoiceDraft(res({ items: [item({ heard: `${quantity} ${unit}`, quantity, unit })] }), ctx());
+      expect(d.questions[0]).toMatchObject({ amountOpen: true, unit });
+      expect(d.questions[0].quantity).toBeUndefined();
+    });
+    it.each([
+      ['grams, which have no amounts to offer', { quantity: 400, unit: 'g' as const }],
+      ['no number said', { quantity: null, unit: 'ml' as const }],
+    ])('should ask in teaspoons for %s', (_label, amount) => {
+      const d = toVoiceDraft(res({ items: [item(amount)] }), ctx());
+      expect(d.questions[0].amountOpen).toBe(true);
+      expect(d.questions[0].unit).toBeUndefined();
+    });
+    it('should not keep a rejected amount on the question', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'], quantity: 9999, unit: 'g' })] }), ctx());
+      expect(d.questions[0].amountOpen).toBe(true);
+      expect(d.questions[0].quantity).toBeUndefined();
+      expect(d.questions[0].unit).toBeUndefined();
+    });
+    it('should keep acceptance on a question until it becomes a row', () => {
+      const d = toVoiceDraft(res({ items: [item({ quantity: null, acceptance: 'half' })] }), ctx());
+      expect(d.questions[0].acceptance).toBe('half');
+    });
+    it('should give each question a unique id', () => {
+      const d = toVoiceDraft(res({ items: [item({ quantity: null }), item({ foodId: 'banana', quantity: null })] }), ctx());
+      expect(d.questions[0].id).toBeTruthy();
+      expect(d.questions[0].id).not.toBe(d.questions[1].id);
+    });
+  });
+
+  describe('duplicates', () => {
+    it('should skip a food said twice and hint', () => {
+      const d = toVoiceDraft(res({ items: [item(), item({ heard: 'carottes' })] }), ctx());
+      expect(d.ready).toHaveLength(1);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip a food already in the form', () => {
+      const d = toVoiceDraft(res(), ctx({ existingFoodIds: ['carrot'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.hints).toContain('duplicate');
+    });
+    it('should still ask about the other variants when the chosen one is already in the form', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white', 'egg-whole-boiled'] })],
+      }), ctx({ existingFoodIds: ['egg-yolk'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-white', 'egg-whole-boiled']);
+      expect(d.hints).toEqual([]);
+    });
+    it('should still ask about the other variants when the chosen one was said earlier in the dictation', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: 'un jaune', foodId: 'egg-yolk', quantity: 1, unit: 'piece' }),
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white', 'egg-whole-boiled'] }),
+        ],
+      }), ctx());
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk']);
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-white', 'egg-whole-boiled']);
+      expect(d.hints).toEqual([]);
+    });
+    it('should ask with the one variant left when the chosen tofu is already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'du tofu', foodId: 'tofu-firm', alternatives: ['tofu-silken'] })] }),
+        ctx({ existingFoodIds: ['tofu-firm'] }));
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['tofu-silken']);
+    });
+    it('should skip a variant question as a duplicate when every variant is already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'] })] }),
+        ctx({ existingFoodIds: ['egg-yolk', 'egg-white'] }));
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip as a duplicate, never add a row, when the chosen food is in the form and nothing needs asking', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-7x', alternatives: ['okayu-5x'] })] }),
+        ctx({ existingFoodIds: ['okayu-7x'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip as a duplicate when the words name a food already in the form', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'silken tofu', foodId: 'tofu-silken', alternatives: ['tofu-firm'] })] }),
+        ctx({ existingFoodIds: ['tofu-silken'] }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should not count a duplicate against the capacity', () => {
+      const d = toVoiceDraft(res({ items: [item(), item({ foodId: 'banana' })] }),
+        ctx({ existingFoodIds: ['carrot'], capacity: 1 }));
+      expect(d.ready.map((r) => r.foodId)).toEqual(['banana']);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should skip an amount question for a food already said', () => {
+      const d = toVoiceDraft(res({ items: [item(), item({ quantity: null })] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should never treat unknown-food questions as duplicates', () => {
+      const d = toVoiceDraft(res({ items: [item({ foodId: null, heard: 'a' }), item({ foodId: null, heard: 'a' })] }), ctx());
+      expect(d.questions).toHaveLength(2);
+      expect(d.hints).toEqual([]);
+    });
+  });
+
+  describe('capacity', () => {
+    it('should drop what does not fit, in response order, and hint overflow', () => {
+      const d = toVoiceDraft(res({
+        items: [item(), item({ foodId: null, heard: 'x' }), item({ foodId: 'banana' }), item({ foodId: 'okayu-7x' })],
+      }), ctx({ capacity: 2 }));
+      expect(d.ready.map((r) => r.foodId)).toEqual(['carrot']);
+      expect(d.questions.map((q) => q.heard)).toEqual(['x']);
+      expect(d.hints).toEqual(['overflow']);
+    });
+    it('should count rows already in the form through the capacity the caller gives', () => {
+      const d = toVoiceDraft(res(), ctx({ capacity: 0 }));
+      expect(d.ready).toEqual([]);
+      expect(d.hints).toEqual(['overflow']);
+    });
+    it('should not let a variant question that is already a duplicate take the last slot', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white'] }),
+          item({ heard: 'banane', foodId: 'banana' }),
+        ],
+      }), ctx({ existingFoodIds: ['egg-yolk', 'egg-white'], capacity: 1 }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['banana']);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should give back the slot of a variant question once later foods settle all its choices', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white'] }),
+          item({ heard: 'un jaune', foodId: 'egg-yolk', quantity: 1, unit: 'piece' }),
+          item({ heard: 'un blanc', foodId: 'egg-white', quantity: 1, unit: 'piece' }),
+          item({ heard: 'banane', foodId: 'banana' }),
+        ],
+      }), ctx({ capacity: 3 }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk', 'egg-white', 'banana']);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should keep 12 and hint overflow when the model lists 14 foods for an empty meal', () => {
+      const catalog: CatalogEntry[] = Array.from({ length: 14 }, (_, i) => (
+        { id: `food-${i}`, name: `Food ${i}`, usageCount: 1, allergens: [] }));
+      const items = catalog.map((e) => item({ heard: e.name, foodId: e.id }));
+      const d = toVoiceDraft(res({ items }), ctx({ catalog, capacity: 12 }));
+      expect(d.ready.map((r) => r.foodId)).toEqual(catalog.slice(0, 12).map((e) => e.id));
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['overflow']);
+    });
+    it('should not hint overflow when everything fits exactly', () => {
+      const d = toVoiceDraft(res({ items: [item(), item({ foodId: 'banana' })] }), ctx({ capacity: 2 }));
+      expect(d.ready).toHaveLength(2);
+      expect(d.hints).toEqual([]);
+    });
+  });
+
+  describe('hints', () => {
+    it('should hint a mentioned reaction', () => {
+      expect(toVoiceDraft(res({ mentionsReaction: true }), ctx()).hints).toEqual(['reaction']);
+    });
+    it('should hint multiple meals', () => {
+      expect(toVoiceDraft(res({ multipleMeals: true }), ctx()).hints).toEqual(['multiple-meals']);
+    });
+    it('should hint empty when there is neither row nor question', () => {
+      expect(toVoiceDraft(res({ items: [] }), ctx()).hints).toEqual(['empty']);
+    });
+  });
+
+  describe('day, slot and time', () => {
+    it('should not apply day, slot or time in edit mode', () => {
+      const d = toVoiceDraft(res({ daysAgo: 1, mealSlot: 'dinner', time: '19:00' }), ctx({ allowSlotTime: false }));
+      expect(d.day).toBeUndefined();
+      expect(d.mealSlot).toBeUndefined();
+      expect(d.time).toBeUndefined();
+      expect(d.hints).toEqual([]);
+    });
+    it('should add no day hint in edit mode even for a vague day', () => {
+      const d = toVoiceDraft(res({ dayVague: true }), ctx({ allowSlotTime: false }));
+      expect(d.hints).toEqual([]);
+    });
+    it('should apply the slot when said', () => {
+      expect(toVoiceDraft(res({ mealSlot: 'lunch' }), ctx()).mealSlot).toBe('lunch');
+    });
+    it('should move « hier soir » to yesterday at 18:00', () => {
+      const d = toVoiceDraft(res({ daysAgo: 1, mealSlot: 'dinner', time: null }), ctx());
+      expect(d.day).toBe('2026-12-02');
+      expect(d.time).toBe('18:00');
+      expect(d.mealSlot).toBe('dinner');
+      expect(d.hints).toEqual(['day-changed']);
+    });
+    it('should default « ce midi » to 12:00 today', () => {
+      const d = toVoiceDraft(res({ daysAgo: 0, mealSlot: 'lunch' }), ctx({ now: new Date(2026, 11, 3, 13, 0) }));
+      expect(d.time).toBe('12:00');
+      expect(d.day).toBeUndefined();
+      expect(d.hints).toEqual([]);
+    });
+    it('should keep the form time when the slot default is still ahead today', () => {
+      const d = toVoiceDraft(res({ mealSlot: 'dinner' }), ctx({ now: new Date(2026, 11, 3, 17, 0) }));
+      expect(d.time).toBeUndefined();
+      expect(d.hints).toEqual([]);
+    });
+    it('should default breakfast to 08:00 and snack to 16:00', () => {
+      const now = new Date(2026, 11, 3, 20, 0);
+      expect(toVoiceDraft(res({ mealSlot: 'breakfast' }), ctx({ now })).time).toBe('08:00');
+      expect(toVoiceDraft(res({ mealSlot: 'snack' }), ctx({ now })).time).toBe('16:00');
+    });
+    it('should prefer a said time over the slot default', () => {
+      const d = toVoiceDraft(res({ time: '19:30', mealSlot: 'dinner', daysAgo: 1 }), ctx());
+      expect(d.time).toBe('19:30');
+    });
+    it('should apply a said time without a slot', () => {
+      expect(toVoiceDraft(res({ time: '08:15' }), ctx()).time).toBe('08:15');
+    });
+    it('should reject a time later than now on today and hint', () => {
+      const d = toVoiceDraft(res({ time: '10:00' }), ctx());
+      expect(d.time).toBeUndefined();
+      expect(d.hints).toEqual(['time-rejected']);
+    });
+    it('should not swap a rejected said time for the slot default', () => {
+      const d = toVoiceDraft(res({ time: '10:00', mealSlot: 'breakfast' }), ctx());
+      expect(d.time).toBeUndefined();
+      expect(d.hints).toEqual(['time-rejected']);
+    });
+    it('should allow a time equal to now on today', () => {
+      expect(toVoiceDraft(res({ time: '09:00' }), ctx()).time).toBe('09:00');
+    });
+    it('should accept the same time on a past day', () => {
+      const d = toVoiceDraft(res({ time: '10:00', daysAgo: 1 }), ctx());
+      expect(d.time).toBe('10:00');
+      expect(d.hints).toEqual(['day-changed']);
+    });
+    it('should compare against today when the form is on today and no day was said', () => {
+      expect(toVoiceDraft(res({ time: '23:00' }), ctx()).hints).toEqual(['time-rejected']);
+    });
+    it('should not reject a said time when the form is on a past day and no day was said', () => {
+      expect(toVoiceDraft(res({ time: '23:00' }), ctx({ formDay: '2026-12-01' })).time).toBe('23:00');
+    });
+    it('should hint a badly formatted said time and apply no time at all', () => {
+      const d = toVoiceDraft(res({ time: '19h30', mealSlot: 'dinner', daysAgo: 1 }), ctx());
+      expect(d.time).toBeUndefined();
+      expect(d.hints).toContain('time-rejected');
+    });
+    it('should apply no day, slot, time or day hint when there is nothing to fill', () => {
+      const said = { daysAgo: 1, mealSlot: 'dinner' as const, time: '19:00' };
+      for (const items of [[], [item()]]) {
+        const d = toVoiceDraft(res({ ...said, items }), ctx({ existingFoodIds: ['carrot'] }));
+        expect(d.day).toBeUndefined();
+        expect(d.mealSlot).toBeUndefined();
+        expect(d.time).toBeUndefined();
+        expect(d.hints).not.toContain('day-changed');
+        expect(d.hints).not.toContain('time-rejected');
+      }
+    });
+    it('should not hint empty when everything was skipped as duplicate or overflow', () => {
+      expect(toVoiceDraft(res(), ctx({ existingFoodIds: ['carrot'] })).hints).toEqual(['duplicate']);
+      expect(toVoiceDraft(res(), ctx({ capacity: 0 })).hints).toEqual(['overflow']);
+    });
+    it.each(['24:00', '9:30', '12:60', '', '19:30:00', '119:30', ' 19:30'])('should reject the time %j', (time) => {
+      const d = toVoiceDraft(res({ time, daysAgo: 1 }), ctx());
+      expect(d.time).toBeUndefined();
+      expect(d.hints).toContain('time-rejected');
+    });
+    it('should move to today when the form was opened on a past day', () => {
+      const d = toVoiceDraft(res({ daysAgo: 0 }), ctx({ formDay: '2026-12-01' }));
+      expect(d.day).toBe('2026-12-03');
+      expect(d.hints).toEqual(['day-changed']);
+    });
+    it('should read « hier soir » said at 23:59 and answered after midnight as the day before the day it was said', () => {
+      const d = toVoiceDraft(res({ daysAgo: 1, mealSlot: 'dinner' }), ctx({
+        formDay: '2026-12-03', formTime: '23:50', saidAt: new Date(2026, 11, 3, 23, 59), now: new Date(2026, 11, 4, 0, 0, 4),
+      }));
+      expect(d.day).toBe('2026-12-02');
+      expect(d.time).toBe('18:00');
+      expect(d.hints).toEqual(['day-changed']);
+    });
+    it('should keep « ce soir » said at 23:59 on that evening when the answer comes after midnight', () => {
+      const d = toVoiceDraft(res({ daysAgo: 0, mealSlot: 'dinner' }), ctx({
+        formDay: '2026-12-03', formTime: '23:50', saidAt: new Date(2026, 11, 3, 23, 59), now: new Date(2026, 11, 4, 0, 0, 4),
+      }));
+      expect(d.day).toBeUndefined();
+      expect(d.time).toBe('18:00');
+      expect(d.hints).toEqual([]);
+    });
+    it('should still reject a said time later than the answer, not than the words', () => {
+      // Typed at 10:00, answered at 10:20: « à 10 h 15 » is in the past by then.
+      const said = new Date(2026, 11, 3, 10, 0);
+      expect(toVoiceDraft(res({ time: '10:15' }), ctx({ saidAt: said, now: new Date(2026, 11, 3, 10, 20) })).time).toBe('10:15');
+      expect(toVoiceDraft(res({ time: '10:25' }), ctx({ saidAt: said, now: new Date(2026, 11, 3, 10, 20) })).hints)
+        .toEqual(['time-rejected']);
+    });
+    it('should not move the day when the meal would land after now (said after midnight)', () => {
+      // Opened at 23:50 on Dec 3; « ce soir » said and analysed at 00:05 on Dec 4; the 18:00 default is ahead.
+      const d = toVoiceDraft(res({ daysAgo: 0, mealSlot: 'dinner' }), ctx({
+        formDay: '2026-12-03', formTime: '23:50', now: new Date(2026, 11, 4, 0, 5),
+      }));
+      expect(d.day).toBeUndefined();
+      expect(d.time).toBeUndefined();
+      expect(d.mealSlot).toBe('dinner');
+      expect(d.hints).toEqual(['day-unclear']);
+    });
+    it('should move the day when the form time is not later than now', () => {
+      const d = toVoiceDraft(res({ daysAgo: 0 }), ctx({
+        formDay: '2026-12-03', formTime: '00:05', now: new Date(2026, 11, 4, 0, 5),
+      }));
+      expect(d.day).toBe('2026-12-04');
+      expect(d.hints).toEqual(['day-changed']);
+    });
+    it('should keep the form day when no day was said', () => {
+      const d = toVoiceDraft(res(), ctx({ formDay: '2026-12-01' }));
+      expect(d.day).toBeUndefined();
+      expect(d.hints).toEqual([]);
+    });
+    it('should hint and set no time for an unclear day', () => {
+      const d = toVoiceDraft(res({ dayVague: true, mealSlot: 'lunch', time: '12:30' }), ctx());
+      expect(d.mealSlot).toBe('lunch');
+      expect(d.day).toBeUndefined();
+      expect(d.time).toBeUndefined();
+      expect(d.hints).toEqual(['day-unclear']);
+    });
+  });
+});
+
+describe('comparable', () => {
+  const seedNames = FOOD_SEED.flatMap((food) =>
+    [food.name, food.nameJa].filter((name): name is string => Boolean(name)).map((name) => ({ id: food.id, name: comparable(name) })));
+  const seedFoodsNamed = (word: string) => seedNames.filter((n) => n.name === comparable(word)).map((n) => n.id);
+
+  // A generic word that is also a seed food's exact name or Japanese name would skip the variant
+  // question whenever the model picks that food (the exact-name backstop).
+  it.each(['tofu', '豆腐', 'œuf', '卵', 'okayu', 'nouilles'])('should find no seed food named the generic « %s »', (word) => {
+    expect(seedFoodsNamed(word)).toEqual([]);
+  });
+
+  it('should find only mung bean sprouts named « もやし », the one generic word that is a seed name', () => {
+    expect(seedFoodsNamed('もやし')).toEqual(['moyashi-boiled']);
+  });
+
+  it('should still ask « もやし » against every seed variant whose name contains the word', () => {
+    // Mung bean sprouts in use, so only the containment rule can ask.
+    const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === 'moyashi-boiled' ? { ...e, usageCount: 3 } : e));
+    const containing = catalog
+      .filter((e) => e.id !== 'moyashi-boiled' && [e.name, e.nameJa].some((name) => name !== undefined && comparable(name).includes('もやし')))
+      .map((e) => e.id);
+    expect(containing).toContain('soybean-sprouts-boiled');
+    for (const alternative of containing) {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'もやし', foodId: 'moyashi-boiled', alternatives: [alternative] })] }), ctx({ catalog }));
+      expect(d.ready, alternative).toEqual([]);
+      expect(d.questions[0].pick?.kind, alternative).toBe('variant');
+    }
+  });
+});

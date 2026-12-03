@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FoodTagInput } from '../FoodTagInput';
 import { SegmentedControl } from '../SegmentedControl';
+import { VoiceMealInput } from '../VoiceMealInput';
+import { VoiceQuestionList } from '../VoiceQuestionList';
 import { novelFoodIds } from '../../utils/food-status';
-import { MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
+import { MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
   Food,
@@ -13,6 +15,7 @@ import type {
   ReactionSeverity,
   ReactionSymptom,
 } from '../../types/food';
+import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../../types/voice-meal';
 import styles from '../EventModal.module.css';
 
 const UNITS = ['tsp', 'g', 'ml', 'piece'] as const satisfies readonly FoodUnit[];
@@ -70,6 +73,14 @@ interface MealFieldsProps {
   foods: Food[];
   reaction: Reaction | undefined;
   onReactionChange: (reaction: Reaction | undefined) => void;
+  /** Open questions from a dictation. Each one holds a slot of the meal until it is answered or removed. */
+  questions: VoiceQuestion[];
+  onAnswerQuestion: (id: string, answer: VoiceAnswer) => void;
+  onVoiceDraft: (draft: VoiceDraft) => void;
+  /** True while a dictation is recording or analysing: saving then would drop it. */
+  onVoiceBusyChange: (busy: boolean) => void;
+  /** `disabled`: the catalog is loading or the meal is saving. */
+  voice: { allowSlotTime: boolean; formDay: string; formTime: string; disabled: boolean };
 }
 
 export function MealFields({
@@ -80,6 +91,11 @@ export function MealFields({
   foods,
   reaction,
   onReactionChange,
+  questions,
+  onAnswerQuestion,
+  onVoiceDraft,
+  onVoiceBusyChange,
+  voice,
 }: MealFieldsProps) {
   const baseId = useId();
   const [expandedItem, setExpandedItem] = useState<number | null>(null);
@@ -107,6 +123,20 @@ export function MealFields({
   useEffect(() => {
     if (isSystemic) emergencyNoteRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [isSystemic]);
+
+  // Rows and open questions share the meal's 12 slots: a dictation never fills more than is
+  // left, and the Foods input stops early enough for every question to still become a row.
+  const freeSlots = MAX_MEAL_ITEMS - questions.length;
+  const voiceContext = {
+    existingFoodIds: [
+      ...items.map((item) => item.foodId),
+      ...questions.flatMap((q) => (q.food ? [q.food.foodId] : [])),
+    ],
+    capacity: freeSlots - items.length,
+    allowSlotTime: voice.allowSlotTime,
+    formDay: voice.formDay,
+    formTime: voice.formTime,
+  };
 
   function patchItem(index: number, patch: Partial<MealItem>) {
     onItemsChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
@@ -151,7 +181,16 @@ export function MealFields({
       </div>
 
       <div className={styles.field}>
-        <label className={styles.label}>Foods</label>
+        <div className={styles.foodsHeader}>
+          <label className={styles.label}>Foods</label>
+          <VoiceMealInput
+            foods={foods}
+            disabled={voice.disabled}
+            context={voiceContext}
+            onDraft={onVoiceDraft}
+            onBusyChange={onVoiceBusyChange}
+          />
+        </div>
         <FoodTagInput
           items={items}
           onChange={(next) => {
@@ -161,6 +200,7 @@ export function MealFields({
             onItemsChange(next);
           }}
           foods={foods}
+          maxItems={freeSlots}
         />
       </div>
 
@@ -240,6 +280,8 @@ export function MealFields({
           ))}
         </div>
       )}
+
+      <VoiceQuestionList questions={questions} onAnswer={onAnswerQuestion} />
 
       {!draft ? (
         <button

@@ -139,10 +139,13 @@ describe('food seed table', () => {
   });
 
   it('should carry the allergen implied by its name', () => {
+    // Rows whose word is not the allergen: breast milk is not cow milk, and cream-style corn holds
+    // no dairy cream. Their names are seed names, so a custom food named alike is read the same way.
+    const exempt: Record<string, string> = { 'human-milk': 'milk', 'cream-corn-canned': 'cream' };
     for (const food of FOOD_SEED) {
       const segments = food.id.split('-');
       for (const [token, allergen] of Object.entries(IMPLIED_ALLERGENS)) {
-        if (segments.includes(token)) {
+        if (segments.includes(token) && exempt[food.id] !== token) {
           expect(food.allergens, `${food.id} should declare ${allergen}`)
             .toContain(allergen);
         }

@@ -35,6 +35,25 @@ const KEYWORDS: Record<string, string> = {
   'peanut butter': 'peanut-paste',
 };
 
+/** Plants whose "milk" is not dairy. */
+const PLANT_MILK_BASES = ['almond', 'cashew', 'coconut', 'hemp', 'macadamia', 'oat', 'pea', 'rice', 'soy', 'soya'];
+/**
+ * Plants whose "yoghurt" is not dairy. Not coconut: « yaourt à la noix de coco » is almost always a
+ * dairy yoghurt with coconut, and a lost milk exposure is as bad as a false one.
+ */
+const PLANT_YOGHURT_BASES = PLANT_MILK_BASES.filter((base) => base !== 'coconut');
+
+/**
+ * Plant milks, yoghurts and creams: their "milk", "yoghurt" or "cream" is not dairy. The plant
+ * itself still counts, from its seed row or word: almond milk is almond, soya yogurt soy, cream of
+ * wheat wheat. Breast milk is a seed name already, so its row holds the milk.
+ */
+const NOT_DAIRY = [
+  ...PLANT_MILK_BASES.map((base) => `${base} milk`),
+  ...PLANT_YOGHURT_BASES.flatMap((base) => [`${base} yoghurt`, `${base} yogurt`]),
+  'coconut cream', 'rice cream', 'cream of rice', 'chestnut cream', 'cream of wheat',
+];
+
 interface Match {
   text: string;
   group?: FoodGroup;
@@ -60,9 +79,12 @@ function findMatches(name: string, seed: readonly SeedFood[]): Match[] {
   for (const [keyword, id] of Object.entries(KEYWORDS)) {
     if (folded.includes(keyword)) add(keyword, seed.find((f) => f.id === id));
   }
+  const phrase = ` ${typed.join(' ')} `; // whole words: "goat milk" is not "oat milk"
+  // Only the dairy word of a plant name is dropped: the cream in "almond milk with cream" still counts.
+  const plantWords = new Set(NOT_DAIRY.filter((p) => phrase.includes(` ${p} `)).flatMap((p) => p.split(' ')));
   for (const w of typed) {
     const allergen = IMPLIED_ALLERGENS[w];
-    if (allergen) matches.push({ text: w, allergens: [allergen] });
+    if (allergen && !(allergen === 'milk' && plantWords.has(w))) matches.push({ text: w, allergens: [allergen] });
   }
   return matches;
 }

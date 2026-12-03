@@ -18,8 +18,10 @@ import { MedicationFields } from './EventModal/MedicationFields';
 import { MilestoneFields } from './EventModal/MilestoneFields';
 import { MealFields } from './EventModal/MealFields';
 import { buildReactionPayload, markFirstTry, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
-import { MAX_MEAL_ITEMS } from '../types/food';
+import { answerQuestion } from '../utils/voice-meal-questions';
+import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, Reaction } from '../types/food';
+import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 import type { EventType, FeedingType, BabyEvent, FeedingEvent, PoopEvent, MedicationEvent } from '../types/events';
 import { getTimeString, addMinutesToTime, computeDurationMinutes } from '../utils/time';
 import styles from './EventModal.module.css';
@@ -27,8 +29,6 @@ import styles from './EventModal.module.css';
 const MAX_TEXT_LENGTH = 200;
 const MAX_NOTES_LENGTH = 500;
 const MAX_DURATION_MINUTES = 300;
-/** firestore.rules caps a food name at 100 characters. */
-const MAX_FOOD_NAME_LENGTH = 100;
 
 type EventModalProps = {
   familyId: string;
@@ -91,6 +91,8 @@ export function EventModal(props: EventModalProps) {
    */
   const source = editEvent ?? (mode === 'add' ? props.seed ?? null : null);
   const isCopy = mode === 'add' && !!props.seed;
+  /** A dictation may move the day, slot and time of a new entry (add or copy); an edit only gains rows. */
+  const allowSlotTime = mode === 'add';
 
   const [selectedType, setSelectedType] = useState<EventType | null>(
     source?.type ?? (mode === 'add' ? props.initialType ?? null : null),
@@ -151,6 +153,12 @@ export function EventModal(props: EventModalProps) {
   const [reaction, setReaction] = useState<Reaction | undefined>(
     editEvent?.type === 'meal' ? (editEvent as MealEvent).reaction : undefined,
   );
+  /** Foods a dictation could not settle. Form state only: never saved, and Save waits for them. */
+  const [voiceQuestions, setVoiceQuestions] = useState<VoiceQuestion[]>([]);
+  /** Set once a dictation named another day, or one it could not tell: the parent must see it. */
+  const [showDayField, setShowDayField] = useState(false);
+  /** A dictation is recording or analysing: saving now would leave its foods behind. */
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [notes, setNotes] = useState(source?.notes ?? '');
   const [milestoneTitle, setMilestoneTitle] = useState(
     source?.type === 'milestone' ? source.title : '',
@@ -161,6 +169,8 @@ export function EventModal(props: EventModalProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const saveInFlight = useRef(false);
+  const saveBtnRef = useRef<HTMLButtonElement>(null);
+  const focusSaveNext = useRef(false);
 
   // Only meals need the catalog; passing undefined keeps the listener closed
   // for every other event type.
@@ -221,6 +231,41 @@ export function EventModal(props: EventModalProps) {
     };
   }, [onClose]);
 
+  // Answering or removing the last question takes the tapped button away with it: hand focus to
+  // Save, the next step, rather than letting it fall back to the page.
+  useEffect(() => {
+    if (!focusSaveNext.current) return;
+    focusSaveNext.current = false;
+    if (voiceQuestions.length === 0) saveBtnRef.current?.focus();
+  }, [voiceQuestions]);
+
+  /** Ready rows join the meal, questions wait under them; day, slot and time only move a new entry. */
+  function handleVoiceDraft(draft: VoiceDraft) {
+    setMealItems((items) => [...items, ...draft.ready]);
+    setVoiceQuestions((questions) => [...questions, ...draft.questions]);
+    if (!allowSlotTime) return;
+    if (draft.mealSlot) setMealSlot(draft.mealSlot);
+    if (draft.time) setTime(draft.time);
+    if (draft.day) setDay(draft.day);
+    if (draft.day || draft.hints.includes('day-unclear')) setShowDayField(true);
+  }
+
+  function handleAnswerQuestion(id: string, answer: VoiceAnswer) {
+    // The tapped question is the one on screen; the list itself may have grown since (a draft
+    // landing in the same tick), so it is only ever changed through updaters.
+    const question = voiceQuestions.find((q) => q.id === id);
+    if (!question) return;
+    const { done, next } = answerQuestion(question, answer);
+    if (done) {
+      // The food may have been typed in by hand while its question was open: never a second row.
+      setMealItems((items) => (items.some((i) => i.foodId === done.foodId) ? items : [...items, done]));
+    }
+    setVoiceQuestions((questions) => (next
+      ? questions.map((q) => (q.id === id ? next : q))
+      : questions.filter((q) => q.id !== id)));
+    focusSaveNext.current = true; // acted on only if this leaves no question open
+  }
+
   function handleFeedingTypeChange(ft: FeedingType) {
     setFeedingType(ft);
     if (ft === 'bottle') {
@@ -253,6 +298,11 @@ export function EventModal(props: EventModalProps) {
    * has to run before any `firstTriedAt` is written.
    */
   async function prepareMeal(eventDate: Date) {
+    // Save is disabled while any is open; an unanswered food must never be dropped silently.
+    if (voiceQuestions.length > 0) {
+      setError('Answer the open questions first');
+      return null;
+    }
     const items = itemsWithFirstTry.slice(0, MAX_MEAL_ITEMS);
     if (items.length === 0) {
       setError('Add at least one food');
@@ -585,6 +635,12 @@ export function EventModal(props: EventModalProps) {
     }
   }
 
+  const saveLabel = mode === 'edit' ? 'Update' : 'Save';
+  const openQuestions = selectedType === 'meal' ? voiceQuestions.length : 0;
+  const dictating = selectedType === 'meal' && voiceBusy;
+  // Save blocked for a reason its label names: keep that label readable.
+  const saveBlocked = !saving && (dictating || openQuestions > 0);
+
   if (saved) {
     return (
       <div className={styles.overlay} onClick={onClose}>
@@ -662,8 +718,9 @@ export function EventModal(props: EventModalProps) {
               {/* Shown when the day is not already settled by where the form
                   was opened from: a milestone has no such day, and a copy came
                   from an entry somewhere else in the timeline. Every other add
-                  arrives from the day row it belongs to. */}
-              {(selectedType === 'milestone' || isCopy) && (
+                  arrives from the day row it belongs to, unless a dictation
+                  named another day or one it could not tell. */}
+              {(selectedType === 'milestone' || isCopy || showDayField) && (
                 <div className={styles.field}>
                   <label className={styles.label} htmlFor="event-day">Date</label>
                   <input
@@ -723,6 +780,12 @@ export function EventModal(props: EventModalProps) {
                   foods={foods}
                   reaction={reaction}
                   onReactionChange={setReaction}
+                  questions={voiceQuestions}
+                  onAnswerQuestion={handleAnswerQuestion}
+                  onVoiceDraft={handleVoiceDraft}
+                  onVoiceBusyChange={setVoiceBusy}
+                  // A dictation started during a save would be lost when the form closes.
+                  voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading || saving }}
                 />
               )}
 
@@ -783,15 +846,20 @@ export function EventModal(props: EventModalProps) {
         {selectedType && (
           <div className={`${styles.actions} ${styles.stickyActions}`}>
             <button
-              className={styles.saveBtn}
+              ref={saveBtnRef}
+              className={saveBlocked ? `${styles.saveBtn} ${styles.saveBtnBlocked}` : styles.saveBtn}
               onClick={handleSave}
               disabled={
                 saving
                 || (selectedType === 'medication' && (!medicationName.trim() || !dose.trim()))
-                || (selectedType === 'meal' && foodsLoading)
+                || (selectedType === 'meal' && (foodsLoading || voiceBusy || openQuestions > 0))
               }
             >
-              {saving ? 'Saving...' : mode === 'edit' ? 'Update' : 'Save'}
+              {saving
+                ? 'Saving...'
+                : dictating
+                  ? `${saveLabel} · dictating…`
+                  : openQuestions > 0 ? `${saveLabel} · ${openQuestions} to answer` : saveLabel}
             </button>
 
             {/* A milestone happens once by definition — there is nothing to
