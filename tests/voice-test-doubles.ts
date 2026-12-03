@@ -36,9 +36,9 @@ export class FakeRecorder {
   onstop: (() => void) | null = null;
   onerror: (() => void) | null = null;
   stream: unknown;
-  options: { mimeType?: string } | undefined;
+  options: { mimeType?: string; audioBitsPerSecond?: number } | undefined;
 
-  constructor(stream: unknown, options?: { mimeType?: string }) {
+  constructor(stream: unknown, options?: { mimeType?: string; audioBitsPerSecond?: number }) {
     if (FakeRecorder.throwOnConstruct) throw new Error('cannot construct');
     this.stream = stream;
     this.options = options;

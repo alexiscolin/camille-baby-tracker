@@ -108,9 +108,90 @@ describe('useVoiceRecorder', () => {
     await startRecording(hook);
     expect(hook.result.current.elapsedMs).toBe(0);
 
-    act(() => { vi.advanceTimersByTime(1_000); });
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(hook.result.current.elapsedMs).toBe(250);
 
+    act(() => { vi.advanceTimersByTime(750); });
     expect(hook.result.current.elapsedMs).toBe(1_000);
+  });
+
+  it('should reset the elapsed time when the next recording starts', async () => {
+    const hook = setup();
+    await startRecording(hook);
+    act(() => { vi.advanceTimersByTime(2_000); });
+    act(() => hook.result.current.stop());
+    expect(hook.result.current.elapsedMs).toBe(2_000);
+    media.getUserMedia.mockImplementationOnce(() => new Promise(() => {}));
+
+    act(() => hook.result.current.start());
+
+    expect(hook.result.current.status).toBe('starting');
+    expect(hook.result.current.elapsedMs).toBe(0);
+  });
+
+  it.each([
+    ['cancel', (hook: ReturnType<typeof setup>) => act(() => hook.result.current.cancel())],
+    ['a track that ends', () => act(() => media.tracks[0].end())],
+    ['a recorder error', () => act(() => FakeRecorder.last().fail())],
+    ['unmount', (hook: ReturnType<typeof setup>) => hook.unmount()],
+  ])('should leave no timer running after %s', async (_name, end) => {
+    const hook = setup();
+    await startRecording(hook);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    end(hook);
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ['stop', (hook: ReturnType<typeof setup>) => act(() => hook.result.current.stop())],
+    ['cancel', (hook: ReturnType<typeof setup>) => act(() => hook.result.current.cancel())],
+    ['a track that ends', () => act(() => media.tracks[0].end())],
+    ['unmount', (hook: ReturnType<typeof setup>) => hook.unmount()],
+  ])('should stop listening to page visibility after %s', async (_name, end) => {
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const hook = setup();
+    await startRecording(hook);
+    const added = add.mock.calls.filter(([type]) => type === 'visibilitychange').map(([, listener]) => listener);
+    expect(added).toHaveLength(1);
+
+    end(hook);
+
+    const removed = remove.mock.calls.filter(([type]) => type === 'visibilitychange').map(([, listener]) => listener);
+    expect(removed).toContain(added[0]);
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
+  it('should release the microphone when unmounted while the permission prompt is open', async () => {
+    let grant: (stream: unknown) => void = () => {};
+    media.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const hook = setup();
+    act(() => hook.result.current.start());
+
+    hook.unmount();
+    const late = new FakeTrack();
+    await act(async () => { grant({ getTracks: () => [late] }); });
+    act(() => { vi.advanceTimersByTime(60_000); });
+
+    expect(late.stopped).toBe(true);
+    expect(FakeRecorder.instances).toHaveLength(0);
+    expect(hook.onRecorded).not.toHaveBeenCalled();
+  });
+
+  it('should ignore a permission refusal that arrives after Cancel', async () => {
+    let deny: (err: unknown) => void = () => {};
+    media.getUserMedia.mockImplementationOnce(() => new Promise((_resolve, reject) => { deny = reject; }));
+    const hook = setup();
+    act(() => hook.result.current.start());
+
+    act(() => hook.result.current.cancel());
+    await act(async () => { deny(Object.assign(new Error('no'), { name: 'NotAllowedError' })); });
+
+    expect(hook.result.current.error).toBeNull();
+    expect(hook.result.current.status).toBe('idle');
   });
 
   it('should stop every track on stop, cancel, error and unmount', async () => {
@@ -279,6 +360,18 @@ describe('useVoiceRecorder', () => {
       expect(FakeRecorder.instances).toHaveLength(0);
     });
 
+    it('should keep interrupted when a permission refusal arrives after the page was hidden', async () => {
+      let deny: (err: unknown) => void = () => {};
+      media.getUserMedia.mockImplementationOnce(() => new Promise((_resolve, reject) => { deny = reject; }));
+      const hook = setup();
+      act(() => hook.result.current.start());
+
+      act(() => hide());
+      await act(async () => { deny(Object.assign(new Error('no'), { name: 'NotAllowedError' })); });
+
+      expect(hook.result.current.error).toBe('interrupted');
+    });
+
     it('should stop listening once the recording is over', async () => {
       const hook = setup();
       await startRecording(hook);
@@ -296,7 +389,7 @@ describe('useVoiceRecorder', () => {
 
     await startRecording(hook);
 
-    expect(FakeRecorder.last().options).toEqual({ mimeType: 'audio/mp4' });
+    expect(FakeRecorder.last().options).toEqual({ mimeType: 'audio/mp4', audioBitsPerSecond: 32_000 });
   });
 
   it('should let the browser choose when isTypeSupported is missing', async () => {
@@ -306,7 +399,8 @@ describe('useVoiceRecorder', () => {
     await startRecording(hook);
 
     expect(hook.result.current.status).toBe('recording');
-    expect(FakeRecorder.last().options).toBeUndefined();
+    // Gemini downsamples speech to 16 kb/s: a higher bitrate only makes the upload slower.
+    expect(FakeRecorder.last().options).toEqual({ audioBitsPerSecond: 32_000 });
   });
 
   it('should report mic-unsupported before recording when no type is supported', async () => {

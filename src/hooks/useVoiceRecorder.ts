@@ -8,15 +8,20 @@ const TICK_MS = 250;
 const STOP_GRACE_MS = 3_000;
 /** Preferred recording types, best first; the first one this browser supports is used. */
 const RECORDING_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+/**
+ * Gemini downsamples speech to 16 kb/s and bills audio by duration, so a higher bitrate only makes
+ * the upload larger. Browsers that ignore the hint are unaffected.
+ */
+const AUDIO_BITS_PER_SECOND = 32_000;
 
 type RecorderStatus = 'idle' | 'starting' | 'recording';
-type RecorderOptions = { mimeType: string } | undefined;
+type RecorderOptions = { mimeType?: string; audioBitsPerSecond: number };
 
-/** `undefined` when the browser should choose, `null` when none of the preferred types is supported. */
+/** No mimeType when the browser should choose; null when none of the preferred types is supported. */
 function pickRecordingOptions(): RecorderOptions | null {
-  if (typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
+  if (typeof MediaRecorder.isTypeSupported !== 'function') return { audioBitsPerSecond: AUDIO_BITS_PER_SECOND };
   const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
-  return mimeType ? { mimeType } : null;
+  return mimeType ? { mimeType, audioBitsPerSecond: AUDIO_BITS_PER_SECOND } : null;
 }
 
 interface Session {
