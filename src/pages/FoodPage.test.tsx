@@ -8,6 +8,14 @@ import type { Baby } from '../types/events';
 
 vi.mock('../hooks/useFoods', () => ({ useFoods: vi.fn() }));
 vi.mock('../hooks/useRangeEvents', () => ({ useRangeEvents: vi.fn() }));
+/** Stands in for the meal form: shows which type it opened on and which foods it was given. */
+vi.mock('../components/EventModal', () => ({
+  EventModal: (p: { initialType?: string; initialItems?: { foodId: string }[] }) => (
+    <div role="dialog" aria-label={`${p.initialType} form`}>
+      {(p.initialItems ?? []).map((i) => i.foodId).join(',') || 'no food'}
+    </div>
+  ),
+}));
 
 const { useFoods } = await import('../hooks/useFoods');
 const { useRangeEvents } = await import('../hooks/useRangeEvents');
@@ -50,6 +58,30 @@ describe('FoodPage', () => {
     render(<FoodPage {...props} />);
     expect(await screen.findByText(/try next/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log it/i })).toBeInTheDocument();
+  });
+
+  it('should open an empty meal form from Log a meal', async () => {
+    const user = userEvent.setup();
+    withFoods([]);
+    render(<FoodPage {...props} />);
+    await user.click(await screen.findByRole('button', { name: /log a meal/i }));
+    expect(await screen.findByRole('dialog', { name: 'meal form' })).toHaveTextContent('no food');
+  });
+
+  it('should offer Log a meal before weaning starts too', async () => {
+    withFoods([]);
+    const newborn = { ...(baby as Baby), birthDate: Timestamp.fromDate(new Date(Date.now() - 30 * 86_400_000)) };
+    render(<FoodPage {...props} baby={newborn} />);
+    expect(await screen.findByText(/weaning normally starts/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /log a meal/i })).toBeInTheDocument();
+  });
+
+  it('should still prefill the suggested food from Log it', async () => {
+    const user = userEvent.setup();
+    withFoods([]);
+    render(<FoodPage {...props} />);
+    await user.click(await screen.findByRole('button', { name: /log it/i }));
+    expect(await screen.findByRole('dialog', { name: 'meal form' })).toHaveTextContent('okayu-10x');
   });
 
   it('should keep suggesting on a day a new food was already tried', async () => {
