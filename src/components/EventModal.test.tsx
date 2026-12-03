@@ -1520,3 +1520,68 @@ describe('EventModal — acceptance and exposure', () => {
     });
   });
 });
+
+describe('EventModal — food age hint', () => {
+  const addMeal = { ...baseProps, mode: 'add' as const, initialType: 'meal' as const };
+  const birthDate = new Date(2026, 0, 1);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockFoods.list = [];
+    mockUseVoiceMeal.mockImplementation(() => voiceState());
+    mockAddEvent.mockResolvedValue({ id: 'meal-1' });
+    mockUpsertFood.mockResolvedValue(undefined);
+    mockUpdateFood.mockResolvedValue(undefined);
+  });
+
+  it('should show the age floor under the row when the baby is younger than the floor', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 9, 1, 12, 0)} babyBirthDate={birthDate} />);
+    await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Honey{Enter}');
+    expect(screen.getByText(/^From 12 months\./)).toBeInTheDocument();
+  });
+
+  it('should show no age floor once the baby has reached it', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2027, 0, 15, 12, 0)} babyBirthDate={birthDate} />);
+    await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Honey{Enter}');
+    expect(screen.getByRole('button', { name: 'Edit Honey' })).toBeInTheDocument();
+    expect(screen.queryByText(/^From 12 months\./)).not.toBeInTheDocument();
+  });
+
+  it('should link the hint to its row as the button description', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 9, 1, 12, 0)} babyBirthDate={birthDate} />);
+    await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Honey{Enter}');
+    expect(screen.getByRole('button', { name: 'Edit Honey' })).toHaveAccessibleDescription(/From 12 months\./);
+  });
+
+  it('should show the age floor for a food already tried', () => {
+    mockFoods.list = [{
+      id: 'honey', name: 'Honey', group: 'other', allergens: [], gramsPerTsp: 7, minStage: 4,
+      status: 'safe', usageCount: 2, exposureCount: 2,
+      firstTriedAt: Timestamp.fromDate(new Date(2026, 8, 1, 12, 0)),
+      lastTriedAt: Timestamp.fromDate(new Date(2026, 8, 5, 12, 0)),
+      reactionEventIds: [], nutrientSource: 'seed',
+    }];
+    render(<EventModal {...addMeal} date={new Date(2026, 9, 1, 12, 0)} babyBirthDate={birthDate} />);
+    dictate({ ready: [{ foodId: 'honey', name: 'Honey', quantity: 1, unit: 'tsp' }] });
+    expect(screen.getByText(/^From 12 months\./)).toBeInTheDocument();
+  });
+
+  it('should show the age floor for a dictated row', () => {
+    render(<EventModal {...addMeal} date={new Date(2026, 9, 1, 12, 0)} babyBirthDate={birthDate} />);
+    dictate({ ready: [{ foodId: 'honey', name: 'Honey', quantity: 1, unit: 'tsp' }] });
+    expect(screen.getByText(/^From 12 months\./)).toBeInTheDocument();
+  });
+
+  it('should still save the meal while the hint is showing', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 9, 1, 12, 0)} babyBirthDate={birthDate} />);
+    await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Honey{Enter}');
+    expect(screen.getByText(/^From 12 months\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(mockAddEvent).toHaveBeenCalledOnce();
+  });
+});

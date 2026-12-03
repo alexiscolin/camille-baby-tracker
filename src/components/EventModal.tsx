@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Check, AlertCircle, Trash2, X, Copy } from 'lucide-react';
 import { Timestamp, deleteField, increment } from 'firebase/firestore';
-import { format } from 'date-fns';
+import { differenceInMonths, format } from 'date-fns';
 import { addEvent, updateEvent, deleteEvent } from '../services/events';
 import { upsertFood, updateFood, foodFromSeed } from '../services/food-catalog';
 import { inferCustomFood } from '../utils/custom-food';
@@ -295,6 +295,10 @@ export function EventModal(props: EventModalProps) {
       setLeftCount(1);
     }
   }
+
+  // Whole months at the meal's date, not today: a back-dated meal is judged at its own age.
+  const mealDate = babyBirthDate ? buildEventDate() : null;
+  const mealAgeMonths = babyBirthDate && mealDate ? differenceInMonths(mealDate, babyBirthDate) : undefined;
 
   function buildEventDate(): Date | null {
     const [hours, minutes] = time.split(':').map(Number);
@@ -815,6 +819,7 @@ export function EventModal(props: EventModalProps) {
                   onAnswerQuestion={handleAnswerQuestion}
                   onVoiceDraft={handleVoiceDraft}
                   onVoiceBusyChange={setVoiceBusy}
+                  ageMonths={mealAgeMonths}
                   // A dictation started during a save would be lost when the form closes.
                   voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading || saving }}
                 />

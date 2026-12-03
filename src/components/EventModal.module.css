@@ -432,6 +432,13 @@
 }
 
 /* Meal fields */
+.foodHint {
+  margin: 0;
+  padding: 0 var(--space-md);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 .newFoodHint {
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-md);
