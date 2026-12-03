@@ -130,6 +130,12 @@ describe('ironPool', () => {
     expect(pool.map((s) => s.id).sort()).toEqual(['natto', 'pork-liver-boiled']);
   });
 
+  it('should drop a new food sharing an allergen with a watched one', () => {
+    const yolk: Food = { ...tried('egg-yolk', 'watch'), allergens: ['egg'] };
+    const pool = ironPool([candidate('egg-whole-boiled', 'now')], [yolk], byId);
+    expect(pool.map((s) => s.id)).not.toContain('egg-whole-boiled');
+  });
+
   it('should drop an introduced food sharing an allergen with a flagged one', () => {
     const yolk: Food = { ...tried('egg-yolk', 'safe'), allergens: ['egg'] };
     const whole: Food = { ...tried('egg-whole-boiled', 'suspected'), allergens: ['egg'] };

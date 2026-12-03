@@ -181,6 +181,12 @@ describe('rankNextFoods — allergen policy', () => {
     expect(result[0]).toMatchObject({ readiness: 'held', heldBy: { allergen: 'kiwi', foodName: 'Mango' } });
   });
 
+  it('should hold back whole egg after a watched egg yolk', () => {
+    const foods = [fromSeed('okayu-5x', 40), fromSeed('egg-yolk', 10, { status: 'watch' })];
+    const result = rankNextFoods({ seed: FOOD_SEED, foods, progress: progress(), now: NOW });
+    expect(find(result, 'egg-whole-boiled').readiness).toBe('held');
+  });
+
   it('should ignore an allergen key retired from the labelling list', () => {
     const result = rankNextFoods({ seed: [seed({ id: 'daikon' })],
       foods: [food({ id: 'm', name: 'M', status: 'suspected', allergens: ['matsutake' as never] })],
@@ -289,6 +295,14 @@ describe('getAllergenStatus', () => {
     const egg = (d: Date) => getAllergenStatus(at(d), NOW).find((a) => a.allergen === 'egg');
     expect(egg(subDays(NOW, 7))?.needsMaintenance).toBe(false);
     expect(egg(new Date(subDays(NOW, 7).getTime() - 1000))?.needsMaintenance).toBe(true);
+  });
+
+  it('should not ask to keep up an allergen that is flagged', () => {
+    const egg = (status: Food['status']) => getAllergenStatus([food({ allergens: ['egg'], status,
+      firstTriedAt: ts(subDays(NOW, 30)), lastTriedAt: ts(subDays(NOW, 10)) })], NOW)
+      .find((a) => a.allergen === 'egg');
+    expect(egg('confirmed_allergy')?.needsMaintenance).toBe(false);
+    expect(egg('untried')?.needsMaintenance).toBe(true);
   });
 
   it('should only ask to keep up the major allergens, not fruit on the recommended list', () => {

@@ -135,6 +135,65 @@ describe('buildShoppingList', () => {
     const foods = [fromSeed('okayu-5x', 40), fromSeed('shirasu', 30), fromSeed('carrot', 30)];
     expect(build(progress(), foods)?.protein.find((l) => l.foodId === 'shirasu')?.note).toMatch(/desalt/i);
   });
+
+  describe('flags', () => {
+    const lines = (list: ReturnType<typeof build>) =>
+      [...(list?.grain ?? []), ...(list?.vegFruit ?? []), ...(list?.protein ?? [])];
+    const base = () => [fromSeed('okayu-5x', 40), fromSeed('carrot', 30)];
+
+    it('should not stock a suspected yoghurt or a food sharing its allergen', () => {
+      const foods = [...base(),
+        fromSeed('plain-yoghurt', 20, { status: 'suspected', usageCount: 50 }),
+        fromSeed('cottage-cheese', 20, { status: 'safe', usageCount: 10 })];
+      const ids = lines(build(progress(), foods)).filter((l) => l.reason !== 'new').map((l) => l.foodId);
+      expect(ids).not.toContain('plain-yoghurt');
+      expect(ids).not.toContain('cottage-cheese');
+    });
+
+    it('should neither keep up nor stock a confirmed egg allergy', () => {
+      const foods = [...base(), fromSeed('egg-yolk', 12, { status: 'confirmed_allergy',
+        lastTriedAt: Timestamp.fromDate(subDays(NOW, 10)), usageCount: 9 })];
+      const ids = lines(build(progress(), foods)).filter((l) => l.reason !== 'new').map((l) => l.foodId);
+      expect(ids).not.toContain('egg-yolk');
+    });
+
+    it('should not stock a food sharing the allergen of a watched food', () => {
+      const foods = [...base(),
+        fromSeed('plain-yoghurt', 20, { status: 'watch', usageCount: 50 }),
+        fromSeed('cottage-cheese', 20, { status: 'safe', usageCount: 10 })];
+      const ids = lines(build(progress(), foods)).filter((l) => l.reason === 'staple').map((l) => l.foodId);
+      expect(ids).not.toContain('plain-yoghurt');
+      expect(ids).not.toContain('cottage-cheese');
+    });
+
+    it('should not keep up an allergen with a food that carries another flagged allergen', () => {
+      const foods = [...base(), fromSeed('silken-tofu', 20, { status: 'confirmed_allergy', usageCount: 1 }),
+        fromSeed('egg-yolk', 12, { allergens: ['egg', 'soy'], lastTriedAt: Timestamp.fromDate(subDays(NOW, 10)), usageCount: 9 })];
+      const ids = lines(build(progress(), foods)).filter((l) => l.reason !== 'new').map((l) => l.foodId);
+      expect(ids).not.toContain('egg-yolk');
+    });
+
+    it('should list a new grain at first-taste grams when every familiar grain is flagged', () => {
+      const foods = [fromSeed('okayu-5x', 40, { status: 'suspected' }), fromSeed('okayu-7x', 40, { status: 'suspected' }),
+        fromSeed('okayu-8x', 40, { status: 'suspected' }), fromSeed('carrot', 30)];
+      const grain = build(progress(), foods)?.grain ?? [];
+      expect(grain.filter((l) => l.reason === 'staple')).toEqual([]);
+      const fresh = grain.filter((l) => l.reason === 'new');
+      expect(fresh.length).toBeGreaterThan(0);
+      for (const l of fresh) expect(l.grams).toBe(20); // FIRST_TASTE_GRAMS rounded up to 10 g
+    });
+
+    it('should not plan a new egg after a watched egg yolk', () => {
+      const foods = [...base(), fromSeed('egg-yolk', 12, { status: 'watch' })];
+      expect(lines(build(progress(), foods)).map((l) => l.foodId)).not.toContain('egg-whole-boiled');
+    });
+
+    it('should not stock a watched food', () => {
+      const foods = [...base(), fromSeed('cod', 15, { status: 'watch', usageCount: 50 })];
+      const ids = lines(build(progress(), foods)).filter((l) => l.reason === 'staple').map((l) => l.foodId);
+      expect(ids).not.toContain('cod');
+    });
+  });
 });
 
 describe('servingGrams', () => {

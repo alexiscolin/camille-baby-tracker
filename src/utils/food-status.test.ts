@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
-import { deriveStatus, novelFoodIds, applyReaction, withdrawReaction, statusLabel, isManualStatus } from './food-status';
+import { deriveStatus, novelFoodIds, applyReaction, withdrawReaction, statusLabel, isManualStatus, isFlagged } from './food-status';
 import type { Food, FoodStatus, MealEvent, MealItem } from '../types/food';
 
 const food = (
@@ -223,5 +223,18 @@ describe('withdrawReaction', () => {
   it('should leave foods this meal never touched identical', () => {
     const foods = [makeFood('kabocha', { reactionEventIds: ['meal-9'] })];
     expect(withdrawReaction(foods, 'meal-1')[0]).toBe(foods[0]);
+  });
+});
+
+describe('isFlagged', () => {
+  it('should be true for the four flagged statuses', () => {
+    for (const s of ['watch', 'suspected', 'confirmed_allergy', 'avoid'] as const) {
+      expect(isFlagged(s)).toBe(true);
+    }
+  });
+
+  it('should be false for untried and safe', () => {
+    expect(isFlagged('untried')).toBe(false);
+    expect(isFlagged('safe')).toBe(false);
   });
 });

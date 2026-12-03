@@ -5,6 +5,7 @@ import { FOOD_GROUPS } from '../types/food';
 import type { BuyHint } from '../data/coop-okinawa';
 import { pickBuyHint } from '../data/coop-okinawa';
 import { getAllergenStatus, isPacedAllergen, rankNextFoods } from './next-foods';
+import { isFlagged } from './food-status';
 import type { WeaningProgress } from './weaning-progress';
 import { isIntroduced } from './weaning-progress';
 import {
@@ -181,11 +182,17 @@ export function buildShoppingList(input: {
   }
 
   // 2. Staples: the most-used introduced solids per slot.
-  const introduced = foods
+  // Nothing flagged is pushed, nor anything sharing an allergen with a flagged food.
+  const flaggedAllergens = new Set(foods.filter((f) => isFlagged(f.status)).flatMap((f) => f.allergens));
+  const familiar = foods
     .filter(isIntroduced)
     .filter((f) => !NON_SOLID_IDS.has(f.id) && seedById.get(f.id)?.suggest !== false)
     .sort((a, b) => b.usageCount - a.usageCount);
+  const introduced = familiar
+    .filter((f) => !isFlagged(f.status) && !f.allergens.some((a) => flaggedAllergens.has(a)));
   const inSlot = (slot: Slot) => introduced.filter((f) => slotOf(f.group) === slot);
+  // A slot whose familiar foods are all flagged is not an empty slot: the baby does eat from it.
+  const hadFamiliar = (slot: Slot) => familiar.some((f) => slotOf(f.group) === slot);
 
   const grainStaples = slotOpen.grain ? inSlot('grain').slice(0, 1) : [];
   const vegStaples = slotOpen.vegFruit ? inSlot('vegFruit').slice(0, VEG_FRUIT_STAPLES) : [];
@@ -206,6 +213,11 @@ export function buildShoppingList(input: {
     const staples = slot === 'grain' ? grainStaples : vegStaples;
     const fresh = planned.filter((s) => slotOf(s.group) === slot);
     const total = portions[slot] * meals;
+    if (staples.length === 0 && hadFamiliar(slot)) {
+      // Everything she knows here is flagged: first tastes only, no weekly total on a new food.
+      for (const s of fresh) sections[slot].push(line(s, 'new', { grams: FIRST_TASTE_GRAMS }));
+      continue;
+    }
     if (staples.length === 0) {
       for (const s of fresh) sections[slot].push(line(s, 'new', { grams: total / fresh.length }));
       continue;
