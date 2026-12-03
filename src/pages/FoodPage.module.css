@@ -17,6 +17,28 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+}
+
+/* Same pill as the hero's "Log it", with an icon: logs any meal, not only the suggestion. */
+.logMealBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-full);
+  background: var(--color-meal);
+  color: var(--color-surface);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .title {

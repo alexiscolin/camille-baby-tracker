@@ -1,7 +1,7 @@
 import { useState, useMemo, lazy, Suspense } from 'react';
 import { addDays, addMonths, subDays, startOfDay, endOfDay, eachDayOfInterval, format } from 'date-fns';
 import { Timestamp } from 'firebase/firestore';
-import { ShieldAlert, History, ChevronDown, Salad, ShoppingCart } from 'lucide-react';
+import { ShieldAlert, History, ChevronDown, Salad, ShoppingCart, Plus } from 'lucide-react';
 import { useToday } from '../hooks/useToday';
 import { FOOD_SEED } from '../data/food-seed';
 import { ASSUMED_MILK_ML, referenceFor } from '../data/nutrient-reference';
@@ -31,7 +31,7 @@ import type { Allergen } from '../utils/allergens';
 import type { AllergenStatus, NextFoodCandidate, Readiness } from '../utils/next-foods';
 import type { Baby } from '../types/events';
 import { NUTRITION_GROUPS } from '../types/food';
-import type { Food, FoodStatus, SeedFood } from '../types/food';
+import type { Food, FoodStatus, MealItem, SeedFood } from '../types/food';
 import { NON_SOLID_IDS } from '../utils/weaning-rules';
 import { isIntroduced } from '../utils/weaning-progress';
 import styles from './FoodPage.module.css';
@@ -75,7 +75,11 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   const [range, setRange] = useState<RangeType>('7d');
   const [showOptions, setShowOptions] = useState(false);
   const [showShopping, setShowShopping] = useState(false);
-  const [logTarget, setLogTarget] = useState<SeedFood | null>(null);
+  /** The meal form being opened: when (the tap), and the foods it starts with (none for a blank meal). */
+  const [logDraft, setLogDraft] = useState<{ date: Date; items: MealItem[] } | null>(null);
+  const logFood = (seed: SeedFood) =>
+    setLogDraft({ date: new Date(), items: [{ foodId: seed.id, name: seed.name, quantity: 1, unit: 'tsp' }] });
+  const logMeal = () => setLogDraft({ date: new Date(), items: [] });
   const [openAllergen, setOpenAllergen] = useState<AllergenStatus | null>(null);
 
   const { foods, loading, fromCache, hasPendingWrites } = useFoods(familyId);
@@ -261,7 +265,13 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
             </p>
           )}
         </div>
-        <CacheIndicator fromCache={fromCache} hasPendingWrites={hasPendingWrites} />
+        <div className={styles.headerActions}>
+          <CacheIndicator fromCache={fromCache} hasPendingWrites={hasPendingWrites} />
+          <button type="button" className={styles.logMealBtn} onClick={logMeal}>
+            <Plus size={16} aria-hidden="true" />
+            Log a meal
+          </button>
+        </div>
       </div>
 
       {/* ─── Hero: one answer ─── */}
@@ -297,7 +307,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
                 <p className={styles.heroName} data-testid="hero-food">{hero.seed.name}</p>
                 <p className={styles.heroNameJa} data-testid="hero-food-ja" lang="ja">{hero.seed.nameJa}</p>
               </div>
-              <button type="button" className={styles.logBtn} onClick={() => setLogTarget(hero.seed)}>
+              <button type="button" className={styles.logBtn} onClick={() => logFood(hero.seed)}>
                 Log it
               </button>
             </div>
@@ -344,7 +354,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
                 <h3 className={styles.optionsHeading}>{g.title}</h3>
                 <ul className={styles.options}>
                   {g.items.slice(0, g.limit).map((c) => (
-                    <OptionRow key={c.seed.id} candidate={c} onSelect={setLogTarget} />
+                    <OptionRow key={c.seed.id} candidate={c} onSelect={logFood} />
                   ))}
                   {g.items.length > g.limit && (
                     <li className={styles.moreHeld}>+{g.items.length - g.limit} more</li>
@@ -408,7 +418,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
             source={milkSource}
             mlPerDay={milkMl}
             sixMonthsOn={addMonths(baby.birthDate.toDate(), 6)}
-            onPick={setLogTarget}
+            onPick={logFood}
           />
         )}
       </section>
@@ -456,17 +466,17 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
       )}
 
       <Suspense fallback={<ModalFallback />}>
-        {logTarget && (
+        {logDraft && (
           <EventModal
             mode="add"
-            date={today}
+            date={logDraft.date}
             familyId={familyId}
             babyId={babyId}
             userId={userId}
             babyBirthDate={baby?.birthDate.toDate()}
             initialType="meal"
-            initialItems={[{ foodId: logTarget.id, name: logTarget.name, quantity: 1, unit: 'tsp' }]}
-            onClose={() => setLogTarget(null)}
+            initialItems={logDraft.items}
+            onClose={() => setLogDraft(null)}
           />
         )}
       </Suspense>
