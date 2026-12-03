@@ -57,7 +57,7 @@ Slot and time: only when said, else null
 - time: a clock time that was said, as 24-hour "HH:mm" (« à 11 h 30 » → "11:30", « 7 h du soir » → "19:00"). A slot word alone is not a time.
 
 Day: report it as said, never compute it. No day said: daysAgo, weekday, dayOfMonth and month null, dayVague false.
-- daysAgo: « aujourd'hui », « ce midi », « ce soir » → 0; « hier » → 1; « avant-hier » → 2; « il y a 3 jours » → 3.
+- daysAgo: « aujourd'hui », « ce matin », « ce midi », « ce soir », 今朝 → 0; « hier » → 1; « avant-hier » → 2; « il y a 3 jours » → 3.
 - weekday: a named day of the week (« mercredi » → wednesday).
 - dayOfMonth and month: a date (« le 2 » → dayOfMonth 2, month null; « le 2 décembre » → dayOfMonth 2, month 12).
 - dayVague: true when a day was implied but not precise (« l'autre jour », « la semaine dernière »).
