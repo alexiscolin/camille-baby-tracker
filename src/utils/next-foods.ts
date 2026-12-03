@@ -1,6 +1,7 @@
 import { addDays, format, isSameDay, startOfDay } from 'date-fns';
 import type { Food, FoodGroup, FoodStatus, NutrientKey, SeedFood, WeaningStage } from '../types/food';
 import { FOOD_GROUPS } from '../types/food';
+import type { MilkSource } from '../types/events';
 import type { Allergen } from './allergens';
 import { ALLERGENS, allergenLabel, isAllergen, isMandatoryAllergen } from './allergens';
 import { effectiveStatus, isManualStatus } from './food-status';
@@ -29,7 +30,36 @@ export type NextFoodsInput = {
   reference?: readonly ReferenceValue[];
   /** Nutrients the last week came up short of, worst first. */
   gaps?: readonly NutrientKey[];
+  /** The milk setting is formula, mixed or cow: milk is already served every day. */
+  dailyMilk?: boolean;
 };
+
+const MILK_FLAGS: readonly FoodStatus[] = ['confirmed_allergy', 'avoid', 'suspected', 'watch'];
+
+/**
+ * Whether the milk setting may stand in for logged dairy. Not when milk is flagged
+ * (formula is then likely hypoallergenic) nor with eczema (a partially hydrolysed
+ * formula does not prove tolerance, and the doctor gate must stay).
+ */
+export function dailyMilkCredit(source: MilkSource, eczema: boolean, foods: Food[]): boolean {
+  if (!dailyMilkExposure(source) || eczema) return false;
+  const milkFoods = foods.filter((f) => f.allergens.includes('milk'));
+  const status = effectiveStatus({
+    status: rollupStatus(milkFoods),
+    exposureCount: milkFoods.reduce((sum, f) => sum + f.exposureCount, 0),
+  });
+  return !MILK_FLAGS.includes(status);
+}
+
+/** What the daily milk is called to a parent: mixed feeding counts as formula. */
+export function dailyMilkName(source: MilkSource): 'formula' | "cow's milk" {
+  return source === 'cow' ? "cow's milk" : 'formula';
+}
+
+/** Formula, mixed and cow's milk are cow's milk protein every day; breast milk and none are not. */
+export function dailyMilkExposure(source: MilkSource): boolean {
+  return source === 'formula' || source === 'mixed' || source === 'cow';
+}
 
 export type NextFoodCandidate = {
   seed: SeedFood;
@@ -48,6 +78,8 @@ export type AllergenStatus = {
   exposureCount: number;
   status: FoodStatus;
   needsMaintenance: boolean;
+  /** Milk is credited from the milk setting rather than from a logged food. */
+  viaMilk?: boolean;
 };
 
 export type Pace = {
@@ -160,7 +192,7 @@ function rollupStatus(foods: Food[]): FoodStatus {
  * Pace informs; it never hides a suggestion. A paced allergen counts as new
  * on the day its first food was tried.
  */
-export function getPace(foods: Food[], now: Date): Pace {
+export function getPace(foods: Food[], now: Date, dailyMilk = false): Pace {
   const tried = foods.filter(isIntroduced);
   const newToday = tried.find((f) => isSameDay(f.firstTriedAt.toDate(), now)) ?? null;
 
@@ -169,6 +201,8 @@ export function getPace(foods: Food[], now: Date): Pace {
     const at = f.firstTriedAt.toDate();
     for (const a of f.allergens) {
       if (!isAllergen(a) || !isPacedAllergen(a)) continue;
+      // Milk already reaches her every day, so a first dairy food is not a new allergen.
+      if (dailyMilk && a === 'milk') continue;
       const current = firstByAllergen.get(a);
       if (!current || at < current.at) firstByAllergen.set(a, { name: f.name, at });
     }
@@ -224,7 +258,7 @@ function stepReason(s: SeedFood, introducedIds: Set<string>, introducedGroups: S
  * rows, so a parent always sees the reason and can log it anyway.
  */
 export function rankNextFoods(
-  { seed, foods, progress, now, reference = [], gaps = [] }: NextFoodsInput,
+  { seed, foods, progress, now, reference = [], gaps = [], dailyMilk = false }: NextFoodsInput,
 ): NextFoodCandidate[] {
   const { stage } = progress;
   if (stage === null) return [];
@@ -233,9 +267,10 @@ export function rankNextFoods(
   const introduced = foods.filter(isIntroduced);
   const introducedIds = new Set(introduced.map((f) => f.id));
   const introducedAllergens = new Set<string>(introduced.flatMap((f) => f.allergens));
+  if (dailyMilk) introducedAllergens.add('milk');
   const introducedGroups = new Set(introduced.map((f) => f.group));
   const holdBackMap = buildHoldBackMap(foods);
-  const pace = getPace(foods, now);
+  const pace = getPace(foods, now, dailyMilk);
   const doctorAllergens = new Set<Allergen>([
     ...ASK_DOCTOR_ALLERGENS,
     ...(progress.eczema ? ECZEMA_DOCTOR_ALLERGENS : []),
@@ -377,19 +412,23 @@ function spreadGroups(sorted: NextFoodCandidate[]): NextFoodCandidate[] {
  * checklist. `needsMaintenance` only ever applies to an allergen that has
  * actually been introduced — never-tried is "not started", not "lapsed".
  */
-export function getAllergenStatus(foods: Food[], now: Date): AllergenStatus[] {
+export function getAllergenStatus(foods: Food[], now: Date, dailyMilk = false): AllergenStatus[] {
   return ALLERGENS.map((allergen) => {
+    const viaMilk = dailyMilk && allergen === 'milk';
     const relevant = foods.filter((f) => f.allergens.includes(allergen));
     const triedFoods = relevant.filter(isIntroduced);
     const exposureCount = relevant.reduce((sum, f) => sum + f.exposureCount, 0);
-    const introduced = triedFoods.length > 0;
+    const introduced = triedFoods.length > 0 || viaMilk;
 
-    const firstTriedAt = introduced
+    const firstTriedAt = triedFoods.length > 0
       ? new Date(Math.min(...triedFoods.map((f) => f.firstTriedAt.toDate().getTime())))
       : undefined;
-    const lastTriedAt = introduced
-      ? new Date(Math.max(...triedFoods.map((f) => (f.lastTriedAt ?? f.firstTriedAt).toDate().getTime())))
-      : undefined;
+    // A daily bottle is eaten today, whatever the last logged dairy food says.
+    const lastTriedAt = viaMilk
+      ? now
+      : triedFoods.length > 0
+        ? new Date(Math.max(...triedFoods.map((f) => (f.lastTriedAt ?? f.firstTriedAt).toDate().getTime())))
+        : undefined;
 
     // Keeping exposure up is advice about the major allergens; nothing asks
     // for weekly apple or gelatin.
@@ -407,6 +446,7 @@ export function getAllergenStatus(foods: Food[], now: Date): AllergenStatus[] {
       // Exposures add up across foods: egg yolk twice and egg once is three tastes of egg.
       status: effectiveStatus({ status: rollupStatus(relevant), exposureCount }),
       needsMaintenance,
+      ...(viaMilk ? { viaMilk: true } : {}),
     };
   });
 }

@@ -24,7 +24,7 @@ import { withChunkReload } from '../utils/lazy-route';
 import { formatDetailedAge } from '../utils/date';
 import { STAGE_LABELS } from '../utils/weaning-stage';
 import { getWeaningProgress } from '../utils/weaning-progress';
-import { rankNextFoods, getPace, getAllergenStatus } from '../utils/next-foods';
+import { rankNextFoods, getPace, getAllergenStatus, dailyMilkCredit, dailyMilkName } from '../utils/next-foods';
 import { statusLabel, deriveStatus } from '../utils/food-status';
 import { updateFood } from '../services/food-catalog';
 import { buildShoppingList } from '../utils/shopping-list';
@@ -112,7 +112,6 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
     [baby, foods, today],
   );
   const stage = progress?.stage ?? null;
-  const pace = useMemo(() => getPace(foods, today), [foods, today]);
 
   /**
    * Milk composition comes from the seed, not from `foodById`: a family that has
@@ -122,6 +121,9 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   const seedById = useMemo(() => new Map(FOOD_SEED.map((s) => [s.id, s])), []);
 
   const milkSource = baby?.milkSource ?? 'breast';
+  const dailyMilk = dailyMilkCredit(milkSource, baby?.eczema ?? false, foods);
+  const milkName = dailyMilkName(milkSource);
+  const pace = useMemo(() => getPace(foods, today, dailyMilk), [foods, today, dailyMilk]);
   const milkMl = baby?.milkMlPerDay ?? ASSUMED_MILK_ML(progress?.ageMonths ?? 0, milkSource);
 
   /** Empty under six months, which is what switches the weather view off. */
@@ -147,9 +149,9 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
 
   const candidates = useMemo(
     () => (progress
-      ? rankNextFoods({ seed: FOOD_SEED, foods, progress, now: today, reference, gaps })
+      ? rankNextFoods({ seed: FOOD_SEED, foods, progress, now: today, reference, gaps, dailyMilk })
       : []),
-    [foods, progress, today, reference, gaps],
+    [foods, progress, today, reference, gaps, dailyMilk],
   );
 
   /**
@@ -201,10 +203,10 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
       foods,
       now: addDays(today, 7),
     });
-    return buildShoppingList({ progress: nextWeek, foods, seed: FOOD_SEED, now: today });
-  }, [baby, foods, today, showShopping]);
+    return buildShoppingList({ progress: nextWeek, foods, seed: FOOD_SEED, now: today, dailyMilk });
+  }, [baby, foods, today, showShopping, dailyMilk]);
 
-  const allergenStatuses = useMemo(() => getAllergenStatus(foods, today), [foods, today]);
+  const allergenStatuses = useMemo(() => getAllergenStatus(foods, today, dailyMilk), [foods, today, dailyMilk]);
   const introducedCount = allergenStatuses.filter((s) => s.introduced).length;
 
   const triedByGroup = useMemo(() => {
@@ -390,7 +392,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
           <h2 className={styles.sectionTitle}>Allergens</h2>
           <span className={styles.sectionHint}>{introducedCount}/{allergenStatuses.length} introduced</span>
         </div>
-        <AllergenGrid statuses={allergenStatuses} onSelect={setOpenAllergen} />
+        <AllergenGrid statuses={allergenStatuses} milkName={milkName} onSelect={setOpenAllergen} />
       </section>
 
       {/* ─── Nutrition charts ─── */}
@@ -459,6 +461,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
       {openAllergen && (
         <AllergenSheet
           status={openAllergen}
+          milkName={milkName}
           foodCount={foods.filter((f) => f.allergens.includes(openAllergen.allergen)).length}
           onClose={() => setOpenAllergen(null)}
           onSetStatus={setAllergenStatus}

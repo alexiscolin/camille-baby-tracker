@@ -23,12 +23,26 @@ const STATUS_CLASS: Record<FoodStatus, string> = {
   untried: styles.none,
 };
 
+/**
+ * A milk credited by the setting reads the same however many dairy foods are logged:
+ * more evidence must never look less positive. The credit is already off when milk is flagged.
+ */
+function credited(status: AllergenStatus): boolean {
+  return status.viaMilk === true;
+}
+
+function statusText(status: AllergenStatus, milkName: string): string {
+  return credited(status) ?`Introduced (daily ${milkName})` : statusLabel(status);
+}
+
 interface AllergenGridProps {
   statuses: AllergenStatus[];
+  /** What the daily milk is called, e.g. "formula"; shown only for a credited milk. */
+  milkName: string;
   onSelect: (status: AllergenStatus) => void;
 }
 
-export function AllergenGrid({ statuses, onSelect }: AllergenGridProps) {
+export function AllergenGrid({ statuses, milkName, onSelect }: AllergenGridProps) {
   return (
     <div>
       <div className={styles.grid}>
@@ -39,11 +53,11 @@ export function AllergenGrid({ statuses, onSelect }: AllergenGridProps) {
             data-testid="allergen-token"
             className={[
               styles.token,
-              STATUS_CLASS[s.status],
+              credited(s) ? styles.clear : STATUS_CLASS[s.status],
               s.mandatory ? styles.mandatory : '',
               s.needsMaintenance ? styles.lapsed : '',
             ].join(' ')}
-            aria-label={`${ALLERGEN_LABELS[s.allergen]} — ${statusLabel(s)}`}
+            aria-label={`${ALLERGEN_LABELS[s.allergen]} — ${statusText(s, milkName)}`}
             onClick={() => onSelect(s)}
           >
             {s.introduced && <Check size={12} aria-hidden data-testid="introduced-check" />}
@@ -68,6 +82,8 @@ interface AllergenSheetProps {
   /** How many catalog foods carry this allergen — 0 means nothing to update. */
   foodCount: number;
   onClose: () => void;
+  /** What the daily milk is called, e.g. "formula"; shown only when `status.viaMilk`. */
+  milkName: string;
   /** `null` clears a manual status back to whatever the log supports. */
   onSetStatus: (allergen: Allergen, status: FoodStatus | null) => void;
 }
@@ -75,7 +91,7 @@ interface AllergenSheetProps {
 /**
  * Reuses EventModal's overlay: ✕, outside click and Escape all close it.
  */
-export function AllergenSheet({ status, foodCount, onClose, onSetStatus }: AllergenSheetProps) {
+export function AllergenSheet({ status, foodCount, onClose, milkName, onSetStatus }: AllergenSheetProps) {
   // Clearing wipes status + reactionEventIds across every food carrying this
   // allergen — including ones flagged by an unrelated, real reaction. That
   // blast radius gets the same two-tap confirmation as deleting an event.
@@ -94,9 +110,9 @@ export function AllergenSheet({ status, foodCount, onClose, onSetStatus }: Aller
   }, [onClose]);
 
   const rows: [string, string][] = [
-    ['Status', statusLabel(status)],
+    ['Status', statusText(status, milkName)],
     ['First tried', status.firstTriedAt ? format(status.firstTriedAt, 'd MMM yyyy') : '—'],
-    ['Last eaten', status.lastTriedAt ? format(status.lastTriedAt, 'd MMM yyyy') : '—'],
+    ['Last eaten', status.viaMilk ? `Daily (${milkName})` : status.lastTriedAt ? format(status.lastTriedAt, 'd MMM yyyy') : '—'],
     ['Exposures logged', String(status.exposureCount)],
   ];
 
@@ -133,6 +149,10 @@ export function AllergenSheet({ status, foodCount, onClose, onSetStatus }: Aller
             </div>
           ))}
         </dl>
+
+        {status.viaMilk && (
+          <p className={styles.sheetNote}>Her daily {milkName} counts as milk exposure.</p>
+        )}
 
         {status.needsMaintenance && (
           <p className={styles.warning}>
