@@ -4,8 +4,20 @@ import { classifyVoiceError, normalizeAudioMime } from '../utils/voice-meal-erro
 
 export const MAX_RECORDING_MS = 60_000;
 const TICK_MS = 250;
+/** How long to wait for the recorder's `stop` event before giving up on the recording. */
+const STOP_GRACE_MS = 3_000;
+/** Preferred recording types, best first; the first one this browser supports is used. */
+const RECORDING_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
 
 type RecorderStatus = 'idle' | 'starting' | 'recording';
+type RecorderOptions = { mimeType: string } | undefined;
+
+/** `undefined` when the browser should choose, `null` when none of the preferred types is supported. */
+function pickRecordingOptions(): RecorderOptions | null {
+  if (typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
+  const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+  return mimeType ? { mimeType } : null;
+}
 
 interface Session {
   stream: MediaStream;
@@ -14,13 +26,17 @@ interface Session {
   startedAt: number;
   tick: ReturnType<typeof setInterval> | undefined;
   limit: ReturnType<typeof setTimeout> | undefined;
-  onTrackEnded: () => void;
+  grace: ReturnType<typeof setTimeout> | undefined;
+  onTrackLost: () => void;
 }
+
+const TRACK_EVENTS = ['ended', 'mute'] as const;
 
 /** Releases everything a session holds. After this the session's events are ignored. */
 function release(session: Session) {
   clearInterval(session.tick);
   clearTimeout(session.limit);
+  clearTimeout(session.grace);
   const { recorder, stream } = session;
   recorder.ondataavailable = null;
   recorder.onstop = null;
@@ -29,7 +45,7 @@ function release(session: Session) {
     try { recorder.stop(); } catch { /* already stopping */ }
   }
   stream.getTracks().forEach((track) => {
-    track.removeEventListener('ended', session.onTrackEnded);
+    TRACK_EVENTS.forEach((type) => track.removeEventListener(type, session.onTrackLost));
     track.stop();
   });
 }
@@ -44,14 +60,21 @@ export function useVoiceRecorder(
 
   const statusRef = useRef<RecorderStatus>('idle');
   const sessionRef = useRef<Session | null>(null);
-  const attemptRef = useRef(0); // bumped by cancel/unmount so a late getUserMedia is dropped
+  const attemptRef = useRef(0); // bumped by cancel/stop/unmount so a late getUserMedia is dropped
+  const unwatchPageRef = useRef<(() => void) | null>(null);
   const onRecordedRef = useRef(onRecorded);
   useEffect(() => { onRecordedRef.current = onRecorded; });
+
+  const unwatchPage = useCallback(() => {
+    unwatchPageRef.current?.();
+    unwatchPageRef.current = null;
+  }, []);
 
   const setStatus = useCallback((next: RecorderStatus) => {
     statusRef.current = next;
     setStatusState(next);
-  }, []);
+    if (next === 'idle') unwatchPage(); // every way out of recording passes here
+  }, [unwatchPage]);
 
   const end = useCallback((session: Session, failure: VoiceErrorKind | null) => {
     release(session);
@@ -70,6 +93,26 @@ export function useVoiceRecorder(
     onRecordedRef.current({ blob, mimeType });
   }, [end]);
 
+  /** Asks the recorder to flush; the timers stop now and a stuck recorder is given up on. */
+  const stopSession = useCallback((session: Session) => {
+    clearInterval(session.tick);
+    clearTimeout(session.limit);
+    if (session.recorder.state === 'inactive' || session.grace !== undefined) return;
+    session.grace = setTimeout(() => end(session, 'interrupted'), STOP_GRACE_MS);
+    session.recorder.stop();
+  }, [end]);
+
+  /** The microphone was taken away (call, backgrounding): drop whatever was being captured. */
+  const interrupt = useCallback(() => {
+    const session = sessionRef.current;
+    if (session) return end(session, 'interrupted');
+    if (statusRef.current === 'starting') {
+      attemptRef.current++;
+      setStatus('idle');
+      setError('interrupted');
+    }
+  }, [end, setStatus]);
+
   const start = useCallback(() => {
     if (statusRef.current !== 'idle') return;
     setError(null);
@@ -78,8 +121,16 @@ export function useVoiceRecorder(
       setError('mic-unsupported');
       return;
     }
+    const options = pickRecordingOptions();
+    if (options === null) {
+      setError('mic-unsupported');
+      return;
+    }
     setStatus('starting');
     const attempt = ++attemptRef.current;
+    const onVisibility = () => { if (document.visibilityState === 'hidden') interrupt(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    unwatchPageRef.current = () => document.removeEventListener('visibilitychange', onVisibility);
 
     navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
       if (attempt !== attemptRef.current) {
@@ -88,19 +139,22 @@ export function useVoiceRecorder(
       }
       let session: Session | undefined;
       try {
-        const recorder = new MediaRecorder(stream);
+        const recorder = new MediaRecorder(stream, options);
         const current: Session = {
-          stream, recorder, chunks: [], startedAt: Date.now(), tick: undefined, limit: undefined,
-          onTrackEnded: () => end(current, 'interrupted'),
+          stream, recorder, chunks: [], startedAt: Date.now(),
+          tick: undefined, limit: undefined, grace: undefined,
+          onTrackLost: () => end(current, 'interrupted'),
         };
         session = current;
         recorder.ondataavailable = (e) => { if (e.data.size > 0) current.chunks.push(e.data); };
         recorder.onstop = () => finish(current);
         recorder.onerror = () => end(current, 'interrupted');
-        stream.getTracks().forEach((track) => track.addEventListener('ended', current.onTrackEnded));
+        stream.getTracks().forEach((track) => {
+          TRACK_EVENTS.forEach((type) => track.addEventListener(type, current.onTrackLost));
+        });
         recorder.start();
         current.tick = setInterval(() => setElapsedMs(Date.now() - current.startedAt), TICK_MS);
-        current.limit = setTimeout(() => { if (recorder.state !== 'inactive') recorder.stop(); }, maxMs);
+        current.limit = setTimeout(() => stopSession(current), maxMs);
         sessionRef.current = current;
         setStatus('recording');
       } catch (err) {
@@ -115,12 +169,16 @@ export function useVoiceRecorder(
       setStatus('idle');
       setError(classifyVoiceError(err, true));
     });
-  }, [end, finish, maxMs, setStatus]);
+  }, [end, finish, interrupt, maxMs, setStatus, stopSession]);
 
   const stop = useCallback(() => {
-    const recorder = sessionRef.current?.recorder;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-  }, []);
+    const session = sessionRef.current;
+    if (session) return stopSession(session);
+    if (statusRef.current === 'starting') {
+      attemptRef.current++; // the late stream is released when it arrives
+      setStatus('idle');
+    }
+  }, [setStatus, stopSession]);
 
   const cancel = useCallback(() => {
     attemptRef.current++;
@@ -136,7 +194,8 @@ export function useVoiceRecorder(
     attemptRef.current++;
     if (sessionRef.current) release(sessionRef.current);
     sessionRef.current = null;
-  }, []);
+    unwatchPage();
+  }, [unwatchPage]);
 
   return { status, elapsedMs, error, start, stop, cancel };
 }

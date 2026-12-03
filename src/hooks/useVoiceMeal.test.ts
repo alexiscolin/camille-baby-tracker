@@ -5,7 +5,7 @@ import type { DraftContext, VoiceDraft, VoiceMealResponse } from '../types/voice
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
 import { BadResponseError } from '../utils/voice-meal-errors';
-import { FakeRecorder, installFakeMedia, type FakeMedia } from './voice-test-doubles';
+import { FakeRecorder, installFakeMedia, uninstallFakeMedia, type FakeMedia } from '../../tests/voice-test-doubles';
 import { useVoiceMeal } from './useVoiceMeal';
 
 const service = vi.hoisted(() => ({ analyseMeal: vi.fn(), prepareVoiceMeal: vi.fn() }));
@@ -39,8 +39,8 @@ let media: FakeMedia;
 
 const setup = () => {
   const onDraft = vi.fn();
-  const hook = renderHook((props: { onDraft: (d: VoiceDraft) => void }) =>
-    useVoiceMeal({ foods: [], context: CONTEXT, onDraft: props.onDraft }), { initialProps: { onDraft } });
+  const hook = renderHook((props: { onDraft: (d: VoiceDraft) => void; context?: typeof CONTEXT }) =>
+    useVoiceMeal({ foods: [], context: props.context ?? CONTEXT, onDraft: props.onDraft }), { initialProps: { onDraft } as { onDraft: (d: VoiceDraft) => void; context?: typeof CONTEXT } });
   return { onDraft, ...hook };
 };
 type Setup = ReturnType<typeof setup>;
@@ -63,7 +63,7 @@ describe('useVoiceMeal', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
+    uninstallFakeMedia();
     vi.restoreAllMocks();
   });
 
@@ -371,5 +371,116 @@ describe('useVoiceMeal', () => {
 
     expect(hook.result.current.phase).toBe('recording');
     expect(FakeRecorder.instances).toHaveLength(1);
+  });
+
+  it('should not re-send an old input after a new recording replaced it', async () => {
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await text(hook, 'A');
+    expect(hook.result.current.error).toBe('bad-response');
+    await act(async () => { hook.result.current.startRecording(); });
+    act(() => media.tracks[0].end());
+    expect(hook.result.current.error).toBe('interrupted');
+
+    await act(async () => { hook.result.current.retry(); });
+
+    expect(service.analyseMeal).toHaveBeenCalledTimes(1);
+    expect(hook.onDraft).not.toHaveBeenCalled();
+    expect(hook.result.current.error).toBe('interrupted');
+  });
+
+  it('should show the running request, not a stale recorder error', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+    act(() => media.tracks[0].end());
+    expect(hook.result.current.phase).toBe('error');
+
+    await text(hook);
+    expect(hook.result.current.phase).toBe('analysing');
+    await act(async () => { pending.resolve(response('okayu')); });
+
+    expect(hook.result.current.phase).toBe('done');
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it('should read offline over an earlier recorder error', async () => {
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+    act(() => media.tracks[0].end());
+    expect(hook.result.current.error).toBe('interrupted');
+
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    await text(hook);
+
+    expect(hook.result.current.phase).toBe('error');
+    expect(hook.result.current.error).toBe('offline');
+  });
+
+  it('should count rows edited during the analysis for duplicates', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await text(hook);
+
+    hook.rerender({ onDraft: hook.onDraft, context: { ...CONTEXT, existingFoodIds: ['okayu-10x'] } });
+    await act(async () => { pending.resolve(response('okayu')); });
+
+    const expected = toVoiceDraft(response('okayu'), {
+      ...CONTEXT, existingFoodIds: ['okayu-10x'], catalog: CATALOG, now: NOW,
+    });
+    expect(expected.hints).toContain('duplicate');
+    expect(hook.onDraft).toHaveBeenCalledWith(expected);
+  });
+
+  it('should clear the last draft when a new request or recording starts, and on cancel', async () => {
+    const hook = setup();
+    await text(hook);
+    expect(hook.result.current.lastDraft).not.toBeNull();
+
+    await act(async () => { hook.result.current.startRecording(); });
+    expect(hook.result.current.lastDraft).toBeNull();
+    act(() => hook.result.current.cancel());
+
+    await text(hook);
+    expect(hook.result.current.lastDraft).not.toBeNull();
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    await text(hook, 'again');
+    expect(hook.result.current.lastDraft).toBeNull();
+
+    await act(async () => { pending.resolve(response('okayu')); });
+    expect(hook.result.current.lastDraft).not.toBeNull();
+    act(() => hook.result.current.cancel());
+    expect(hook.result.current.lastDraft).toBeNull();
+  });
+
+  it('should send one request on a double Retry in the same tick', async () => {
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await text(hook);
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+
+    await act(async () => {
+      hook.result.current.retry();
+      hook.result.current.retry();
+    });
+    await act(async () => { pending.resolve(response('okayu')); });
+
+    expect(service.analyseMeal).toHaveBeenCalledTimes(2);
+    expect(hook.onDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('should surface a recorder that cannot be created or started as an error', async () => {
+    FakeRecorder.throwOnStart = true;
+    const hook = setup();
+
+    await act(async () => { hook.result.current.startRecording(); });
+
+    expect(hook.result.current.phase).toBe('error');
+    expect(media.tracks.every((t) => t.stopped)).toBe(true);
   });
 });

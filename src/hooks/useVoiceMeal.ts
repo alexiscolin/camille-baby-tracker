@@ -24,7 +24,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   const [lastDraft, setLastDraft] = useState<VoiceDraft | null>(null);
 
   // Latest values for async callbacks, so a new identity never re-triggers anything.
-  const latest = useRef({ foods, context, onDraft, online, recording: false });
+  const latest = useRef({ foods, context, onDraft, online, recording: false, cancelRecorder: () => {} });
 
   const lastInput = useRef<VoiceInput | null>(null); // kept for retry
   const token = useRef(0); // a result is applied only while its token is the current one
@@ -34,14 +34,16 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     const mine = ++token.current;
     busy.current = true;
     lastInput.current = input;
+    latest.current.cancelRecorder(); // a stale microphone error must not mask this request
+    setLastDraft(null);
     setOwn({ phase: 'analysing' });
     try {
       const { analyseMeal } = await import('../services/voice-meal-ai');
-      const { foods: currentFoods, context: currentContext } = latest.current;
-      const catalog = buildCatalog(currentFoods, FOOD_SEED);
+      const catalog = buildCatalog(latest.current.foods, FOOD_SEED);
       const res = await analyseMeal(input, formatCatalogLines(catalog));
       if (mine !== token.current) return;
-      const draft = toVoiceDraft(res, { ...currentContext, catalog, now: new Date() });
+      // The form may have changed during the analysis: read its context now, keep the catalog as sent.
+      const draft = toVoiceDraft(res, { ...latest.current.context, catalog, now: new Date() });
       busy.current = false;
       lastInput.current = null;
       setLastDraft(draft);
@@ -60,16 +62,21 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
 
   const { start: startRecorder, cancel: cancelRecorder } = recorder;
   const recording = recorder.status !== 'idle';
-  useEffect(() => { latest.current = { foods, context, onDraft, online, recording }; });
+  useEffect(() => { latest.current = { foods, context, onDraft, online, recording, cancelRecorder }; });
 
   useEffect(() => () => { token.current++; busy.current = false; }, []);
 
-  const goOffline = useCallback(() => setOwn({ phase: 'error', error: 'offline' }), []);
+  const goOffline = useCallback(() => {
+    cancelRecorder(); // the offline error replaces any earlier microphone error
+    setOwn({ phase: 'error', error: 'offline' });
+  }, [cancelRecorder]);
   const isBusy = () => busy.current || latest.current.recording;
 
   const startRecording = useCallback(() => {
     if (isBusy()) return;
     if (!latest.current.online) return goOffline();
+    lastInput.current = null; // a new recording replaces the old input
+    setLastDraft(null);
     setOwn({ phase: 'idle' });
     // Load the AI chunk and App Check token while the parent speaks; failures surface on the real call.
     import('../services/voice-meal-ai').then((m) => m.prepareVoiceMeal()).catch(() => {});
@@ -79,9 +86,8 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   const analyseText = useCallback((text: string) => {
     if (isBusy()) return;
     if (!latest.current.online) return goOffline();
-    cancelRecorder(); // clears a stale microphone error
     void run({ kind: 'text', text });
-  }, [goOffline, cancelRecorder, run]);
+  }, [goOffline, run]);
 
   const retry = useCallback(() => {
     const input = lastInput.current;
@@ -95,6 +101,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     busy.current = false;
     lastInput.current = null;
     cancelRecorder();
+    setLastDraft(null);
     setOwn({ phase: 'idle' });
   }, [cancelRecorder]);
 
@@ -103,7 +110,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   if (recording) {
     phase = 'recording';
     error = null;
-  } else if (recorder.error) {
+  } else if (recorder.error && (own.phase === 'idle' || own.phase === 'error')) {
     phase = 'error';
     error = recorder.error;
   }

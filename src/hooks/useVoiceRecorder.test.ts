@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useVoiceRecorder } from './useVoiceRecorder';
-import { FakeRecorder, installFakeMedia, type FakeMedia } from './voice-test-doubles';
+import {
+  FakeRecorder, FakeTrack, installFakeMedia, uninstallFakeMedia, type FakeMedia,
+} from '../../tests/voice-test-doubles';
 
 let media: FakeMedia;
 
@@ -23,7 +25,7 @@ describe('useVoiceRecorder', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
+    uninstallFakeMedia();
   });
 
   it('should record and hand back the blob with its mime type', async () => {
@@ -209,7 +211,7 @@ describe('useVoiceRecorder', () => {
     act(() => hook.result.current.start());
     expect(hook.result.current.status).toBe('starting');
     act(() => hook.result.current.cancel());
-    const late = new (await import('./voice-test-doubles')).FakeTrack();
+    const late = new FakeTrack();
     await act(async () => { grant({ getTracks: () => [late] }); });
 
     expect(late.stopped).toBe(true);
@@ -227,5 +229,167 @@ describe('useVoiceRecorder', () => {
 
     expect(hook.result.current.error).toBeNull();
     expect(hook.result.current.status).toBe('recording');
+  });
+
+  it('should report interrupted when the capture track is muted', async () => {
+    const hook = setup();
+    await startRecording(hook);
+
+    act(() => media.tracks[0].mute());
+
+    expect(hook.result.current.error).toBe('interrupted');
+    expect(hook.result.current.status).toBe('idle');
+    expect(media.tracks[0].stopped).toBe(true);
+    expect(media.tracks[0].listenerCount()).toBe(0);
+    expect(hook.onRecorded).not.toHaveBeenCalled();
+  });
+
+  describe('when the page is hidden', () => {
+    const hide = () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    afterEach(() => { Reflect.deleteProperty(document, 'visibilityState'); });
+
+    it('should report interrupted and discard the audio while recording', async () => {
+      const hook = setup();
+      await startRecording(hook);
+
+      act(() => hide());
+
+      expect(hook.result.current.error).toBe('interrupted');
+      expect(hook.result.current.status).toBe('idle');
+      expect(media.tracks[0].stopped).toBe(true);
+      expect(hook.onRecorded).not.toHaveBeenCalled();
+    });
+
+    it('should report interrupted while starting and release the late stream', async () => {
+      let grant: (stream: unknown) => void = () => {};
+      media.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+      const hook = setup();
+      act(() => hook.result.current.start());
+
+      act(() => hide());
+      const late = new FakeTrack();
+      await act(async () => { grant({ getTracks: () => [late] }); });
+
+      expect(hook.result.current.error).toBe('interrupted');
+      expect(hook.result.current.status).toBe('idle');
+      expect(late.stopped).toBe(true);
+      expect(FakeRecorder.instances).toHaveLength(0);
+    });
+
+    it('should stop listening once the recording is over', async () => {
+      const hook = setup();
+      await startRecording(hook);
+      act(() => hook.result.current.stop());
+
+      act(() => hide());
+
+      expect(hook.result.current.error).toBeNull();
+    });
+  });
+
+  it('should pick the first supported recording type up front', async () => {
+    FakeRecorder.supported = ['audio/mp4', 'audio/aac'];
+    const hook = setup();
+
+    await startRecording(hook);
+
+    expect(FakeRecorder.last().options).toEqual({ mimeType: 'audio/mp4' });
+  });
+
+  it('should let the browser choose when isTypeSupported is missing', async () => {
+    FakeRecorder.isTypeSupported = undefined;
+    const hook = setup();
+
+    await startRecording(hook);
+
+    expect(hook.result.current.status).toBe('recording');
+    expect(FakeRecorder.last().options).toBeUndefined();
+  });
+
+  it('should report mic-unsupported before recording when no type is supported', async () => {
+    FakeRecorder.supported = [];
+    const hook = setup();
+
+    await startRecording(hook);
+
+    expect(hook.result.current.error).toBe('mic-unsupported');
+    expect(hook.result.current.status).toBe('idle');
+    expect(FakeRecorder.instances).toHaveLength(0);
+    expect(media.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it('should end as interrupted when the recorder never confirms the stop', async () => {
+    FakeRecorder.silentStop = true;
+    const hook = setup();
+    await startRecording(hook);
+
+    act(() => hook.result.current.stop());
+    expect(hook.result.current.status).toBe('recording');
+    act(() => { vi.advanceTimersByTime(2_999); });
+    expect(hook.result.current.status).toBe('recording');
+    act(() => { vi.advanceTimersByTime(1); });
+
+    expect(hook.result.current.status).toBe('idle');
+    expect(hook.result.current.error).toBe('interrupted');
+    expect(media.tracks[0].stopped).toBe(true);
+    expect(hook.onRecorded).not.toHaveBeenCalled();
+  });
+
+  it('should stop the elapsed and limit timers at stop()', async () => {
+    FakeRecorder.silentStop = true;
+    const hook = setup();
+    await startRecording(hook);
+    act(() => { vi.advanceTimersByTime(1_000); });
+
+    act(() => hook.result.current.stop());
+    act(() => { vi.advanceTimersByTime(2_000); });
+
+    expect(hook.result.current.elapsedMs).toBe(1_000);
+  });
+
+  it('should not fire the stop fallback after a normal stop', async () => {
+    const hook = setup();
+    await startRecording(hook);
+    act(() => hook.result.current.stop());
+
+    act(() => { vi.advanceTimersByTime(10_000); });
+
+    expect(hook.result.current.error).toBeNull();
+    expect(hook.onRecorded).toHaveBeenCalledTimes(1);
+  });
+
+  it('should cancel the start when stop is called while the permission prompt is open', async () => {
+    let grant: (stream: unknown) => void = () => {};
+    media.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const hook = setup();
+    act(() => hook.result.current.start());
+
+    act(() => hook.result.current.stop());
+    const late = new FakeTrack();
+    await act(async () => { grant({ getTracks: () => [late] }); });
+
+    expect(late.stopped).toBe(true);
+    expect(hook.result.current.status).toBe('idle');
+    expect(hook.result.current.error).toBeNull();
+    expect(FakeRecorder.instances).toHaveLength(0);
+    expect(hook.onRecorded).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the MediaRecorder constructor', () => { FakeRecorder.throwOnConstruct = true; }],
+    ['MediaRecorder.start()', () => { FakeRecorder.throwOnStart = true; }],
+  ])('should report an error and release the microphone when %s throws', async (_name, arrange) => {
+    arrange();
+    const hook = setup();
+
+    await startRecording(hook);
+
+    expect(hook.result.current.error).toBe('mic-unsupported');
+    expect(hook.result.current.status).toBe('idle');
+    expect(media.tracks.every((t) => t.stopped)).toBe(true);
+    expect(media.tracks[0].listenerCount()).toBe(0);
   });
 });
