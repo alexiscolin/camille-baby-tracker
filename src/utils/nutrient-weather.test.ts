@@ -27,10 +27,13 @@ const humanMilk = food('human-milk', { ironMg: 0.04, calciumMg: 27, sodiumMg: 15
 const formula = food('formula-prepared', { ironMg: 0.9, calciumMg: 48, sodiumMg: 18 });
 const liver = food('liver', { ironMg: 9, vitaminAUgRae: 14000 });
 const kabocha = food('kabocha', { ironMg: 0.5, vitaminAUgRae: 330 });
+const water = food('water', {});
 
-const byId = new Map([humanMilk, formula, liver, kabocha].map((f) => [f.id, f]));
+const byId = new Map([humanMilk, formula, liver, kabocha, water].map((f) => [f.id, f]));
 
 const day = (n: number) => new Date(2026, 8, n);
+/** The morning after the range ends: every day of `days` is in the past. */
+const later = day(8);
 const days = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ date: day(n), label: `d${n}` }));
 
 const meal = (n: number, foodId: string, grams: number): MealEvent =>
@@ -130,51 +133,53 @@ describe('buildNutrientWeather', () => {
   const targets = dailyTargets([ref({ key: 'ironMg', amount: 5 }), ref({ key: 'carbsG', kind: 'context' })]);
 
   it('should give a zero cell to a day with no meals rather than skipping it', () => {
-    const [iron] = buildNutrientWeather([], byId, days, targets, zero());
+    const [iron] = buildNutrientWeather([], byId, days, targets, zero(), later);
     expect(iron.cells).toHaveLength(7);
-    expect(iron.cells.every((c) => c.amount === 0 && c.band === 'low')).toBe(true);
+    expect(iron.cells.every((c) => c.amount === 0 && c.band === 'low' && !c.logged)).toBe(true);
   });
 
   it('should place each meal on its own day', () => {
-    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero());
+    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero(), later);
     expect(iron.cells[2].amount).toBeCloseTo(4.5, 6);
     expect(iron.cells[2].band).toBe('met');
     expect(iron.cells[1].amount).toBe(0);
   });
 
   it('should ignore events outside the requested days', () => {
-    const [iron] = buildNutrientWeather([meal(20, 'liver', 50)], byId, days, targets, zero());
+    const [iron] = buildNutrientWeather([meal(20, 'liver', 50)], byId, days, targets, zero(), later);
     expect(iron.cells.every((c) => c.amount === 0)).toBe(true);
   });
 
   it('should ignore events that are not meals', () => {
     const feeding = { id: 'f', type: 'feeding', timestamp: Timestamp.fromDate(day(3)) } as BabyEvent;
-    const [iron] = buildNutrientWeather([feeding], byId, days, targets, zero());
+    const [iron] = buildNutrientWeather([feeding], byId, days, targets, zero(), later);
     expect(iron.cells.every((c) => c.amount === 0)).toBe(true);
   });
 
-  it('should average the window, not sum it', () => {
-    // One 50 g serving of liver in seven days: 4.5 mg spread over a 5 mg/day target.
-    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero());
-    expect(iron.ratio).toBeCloseTo(4.5 / 7 / 5, 6);
+  it('should average the logged days, not sum them', () => {
+    // 4.5 mg and 2.25 mg on two logged days against 5 mg/day; the five empty days do not count.
+    const meals = [meal(3, 'liver', 50), meal(5, 'liver', 25)];
+    const [iron] = buildNutrientWeather(meals, byId, days, targets, zero(), later);
+    expect(iron.perDay).toBeCloseTo(3.375, 6);
+    expect(iron.ratio).toBeCloseTo(3.375 / 5, 6);
   });
 
   it('should leave a context row ungraded', () => {
-    const rows = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero());
+    const rows = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero(), later);
     const carbs = rows.find((r) => r.key === 'carbsG')!;
     expect(carbs.ratio).toBeNull();
     expect(carbs.cells.every((c) => c.band === null)).toBe(true);
   });
 
   it('should report a falling trend when the later days are leaner', () => {
-    const early = [meal(1, 'liver', 50), meal(2, 'liver', 50)];
-    const [iron] = buildNutrientWeather(early, byId, days, targets, zero());
+    const early = [1, 2, 3].map((n) => meal(n, 'liver', 50)).concat([4, 5, 6].map((n) => meal(n, 'kabocha', 10)));
+    const [iron] = buildNutrientWeather(early, byId, days, targets, zero(), later);
     expect(iron.trend).toBe('down');
   });
 
   it('should report a rising trend when the later days are richer', () => {
-    const late = [meal(6, 'liver', 50), meal(7, 'liver', 50)];
-    const [iron] = buildNutrientWeather(late, byId, days, targets, zero());
+    const late = [1, 2, 3].map((n) => meal(n, 'kabocha', 10)).concat([4, 5, 6].map((n) => meal(n, 'liver', 50)));
+    const [iron] = buildNutrientWeather(late, byId, days, targets, zero(), later);
     expect(iron.trend).toBe('up');
   });
 });
@@ -185,32 +190,34 @@ describe('upper limits', () => {
   const targets = dailyTargets([ref({ key: 'vitaminAUgRae', amount: 400, ceiling: 600 }), ref({ key: 'ironMg', amount: 4.5 })]);
 
   it('should flag the day a limit was passed', () => {
-    const [vitA] = buildNutrientWeather([meal(3, 'liver', 10)], byId, days, targets, zero());
+    const [vitA] = buildNutrientWeather([meal(3, 'liver', 10)], byId, days, targets, zero(), later);
     expect(vitA.cells[2].overCeiling).toBe(true);
     expect(vitA.cells[1].overCeiling).toBe(false);
   });
 
   it('should flag the window when the average is over, not just one day', () => {
     const daily = days.map((_, i) => meal(i + 1, 'liver', 10));
-    const [vitA] = buildNutrientWeather(daily, byId, days, targets, zero());
+    const [vitA] = buildNutrientWeather(daily, byId, days, targets, zero(), later);
     expect(vitA.overCeiling).toBe(true);
   });
 
   it('should not call a single big day an over-limit week', () => {
-    const [vitA] = buildNutrientWeather([meal(3, 'liver', 4)], byId, days, targets, zero());
+    // 1400 ugRAE on one day, 33 on two more: the logged-day mean is 489, under 600.
+    const meals = [meal(3, 'liver', 10), meal(4, 'kabocha', 10), meal(5, 'kabocha', 10)];
+    const [vitA] = buildNutrientWeather(meals, byId, days, targets, zero(), later);
     expect(vitA.overCeiling).toBe(false);
   });
 
   it('should leave a nutrient with no published limit unflagged', () => {
     const daily = days.map((_, i) => meal(i + 1, 'liver', 50));
-    const iron = buildNutrientWeather(daily, byId, days, targets, zero())[1];
+    const iron = buildNutrientWeather(daily, byId, days, targets, zero(), later)[1];
     expect(iron.overCeiling).toBe(false);
   });
 
   it('should count milk toward an upper limit, not only food', () => {
     const milk = { ...zero(), vitaminAUgRae: 700 };
     const t = dailyTargets([ref({ key: 'vitaminAUgRae', amount: 400, ceiling: 600 })]);
-    const [vitA] = buildNutrientWeather([], byId, days, t, milk);
+    const [vitA] = buildNutrientWeather([meal(3, 'kabocha', 10)], byId, days, t, milk, later);
     expect(vitA.overCeiling).toBe(true);
   });
 });
@@ -226,20 +233,25 @@ describe('nutrientGaps', () => {
   it('should name the short nutrients worst first', () => {
     // Kabocha is generous with vitamin A and thin on iron, so iron is the worse gap.
     const rows = buildNutrientWeather(
-      days.map((_, i) => meal(i + 1, 'kabocha', 40)), byId, days, targets, zero(),
+      days.map((_, i) => meal(i + 1, 'kabocha', 40)), byId, days, targets, zero(), later,
     );
     expect(nutrientGaps(rows)).toEqual(['ironMg', 'vitaminAUgRae']);
   });
 
   it('should not name a nutrient that is already met', () => {
     const rows = buildNutrientWeather(
-      days.map((_, i) => meal(i + 1, 'liver', 50)), byId, days, targets, zero(),
+      days.map((_, i) => meal(i + 1, 'liver', 50)), byId, days, targets, zero(), later,
     );
     expect(nutrientGaps(rows)).not.toContain('ironMg');
   });
 
   it('should never name a limit or a context nutrient', () => {
-    const rows = buildNutrientWeather([], byId, days, targets, zero());
+    // Kabocha has no sodium, so the limit row sits at 0 % and would lead the gaps if kind were ignored.
+    const rows = buildNutrientWeather(
+      days.map((_, i) => meal(i + 1, 'kabocha', 40)), byId, days, targets, zero(), later,
+    );
+    expect(rows.find((r) => r.key === 'sodiumMg')!.ratio).toBe(0);
+    expect(nutrientGaps(rows)).toContain('ironMg');
     expect(nutrientGaps(rows)).not.toContain('sodiumMg');
     expect(nutrientGaps(rows)).not.toContain('carbsG');
   });
@@ -249,8 +261,8 @@ describe('perDay', () => {
   const targets = dailyTargets([ref({ key: 'ironMg', kind: 'context' })]);
 
   it('should carry the daily average, so an ungraded row still has a number to show', () => {
-    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero());
-    expect(iron.perDay).toBeCloseTo(4.5 / 7, 6);
+    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero(), later);
+    expect(iron.perDay).toBeCloseTo(4.5, 6);
   });
 });
 
@@ -259,18 +271,18 @@ describe('milk in the total', () => {
   const milk = { ...zero(), ironMg: 0.3 };
 
   it('should count milk on every day, including days with no meal', () => {
-    const [iron] = buildNutrientWeather([], byId, days, targets, milk);
+    const [iron] = buildNutrientWeather([], byId, days, targets, milk, later);
     expect(iron.cells.every((c) => c.amount === 0.3)).toBe(true);
   });
 
   it('should add the food on top of the milk', () => {
-    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, milk);
+    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, milk, later);
     expect(iron.cells[2].amount).toBeCloseTo(4.8, 6);
   });
 
   it('should let milk alone carry a nutrient to its target', () => {
     const t = dailyTargets([ref({ key: 'calciumMg', amount: 200 })]);
-    const [calcium] = buildNutrientWeather([], byId, days, t, { ...zero(), calciumMg: 210 });
+    const [calcium] = buildNutrientWeather([meal(3, 'water', 10)], byId, days, t, { ...zero(), calciumMg: 210 }, later);
     expect(calcium.ratio).toBeCloseTo(1.05, 6);
     expect(calcium.cells[0].band).toBe('met');
   });
@@ -281,13 +293,13 @@ describe('food apart from milk', () => {
   const milk = { ...zero(), ironMg: 0.3 };
 
   it('should keep what the meals brought, separately from the total', () => {
-    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, milk);
+    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, milk, later);
     expect(iron.cells[2].fromFood).toBeCloseTo(4.5, 6);
     expect(iron.cells[2].amount).toBeCloseTo(4.8, 6);
   });
 
   it('should report no food on a day milk alone carried the nutrient', () => {
-    const [iron] = buildNutrientWeather([], byId, days, targets, milk);
+    const [iron] = buildNutrientWeather([], byId, days, targets, milk, later);
     expect(iron.cells.every((c) => c.fromFood === 0 && c.amount === 0.3)).toBe(true);
   });
 });
@@ -295,8 +307,74 @@ describe('food apart from milk', () => {
 describe('unbanded rows', () => {
   it('should work out the share but refuse to colour it', () => {
     const targets = dailyTargets([ref({ key: 'ironMg', amount: 0.5, unbanded: true })]);
-    const [iron] = buildNutrientWeather([], byId, days, targets, { ...zero(), ironMg: 0.31 });
+    const [iron] = buildNutrientWeather([meal(3, 'water', 10)], byId, days, targets, { ...zero(), ironMg: 0.31 }, later);
     expect(iron.ratio).toBeCloseTo(0.62, 2);
     expect(iron.cells.every((c) => c.band === null)).toBe(true);
+  });
+});
+
+describe('only logged past days count', () => {
+  const targets = dailyTargets([ref({ key: 'ironMg', amount: 5 }), ref({ key: 'carbsG', kind: 'context' })]);
+  /** Seven days ending on `today`, the way the page builds them. */
+  const today = day(7);
+
+  it('should leave today and unlogged days out of the verdict', () => {
+    // Liver on days 2, 4 and 6 (4.5 mg each), and a bigger serving today.
+    const meals = [2, 4, 6].map((n) => meal(n, 'liver', 50)).concat(meal(7, 'liver', 100));
+    const [iron] = buildNutrientWeather(meals, byId, days, targets, zero(), today);
+    expect(iron.days).toBe(3);
+    expect(iron.perDay).toBeCloseTo(4.5, 6);
+    expect(iron.ratio).toBeCloseTo(0.9, 6);
+  });
+
+  it('should still draw today with what it has so far', () => {
+    const [iron] = buildNutrientWeather([meal(7, 'liver', 100)], byId, days, targets, zero(), today);
+    expect(iron.cells[6].amount).toBeCloseTo(9, 6);
+    expect(iron.cells[6].band).toBe('met');
+    expect(iron.cells[6].logged).toBe(true);
+  });
+
+  it('should flag which days have a meal', () => {
+    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero(), today);
+    expect(iron.cells.map((c) => c.logged)).toEqual([false, false, true, false, false, false, false]);
+  });
+
+  it('should count a day whose only meal was refused as a real zero', () => {
+    const refused = {
+      ...meal(2, 'liver', 50),
+      items: [{ foodId: 'liver', name: 'liver', quantity: 50, unit: 'g', acceptance: 'refused' }],
+    } as MealEvent;
+    const [iron] = buildNutrientWeather([refused, meal(3, 'liver', 50)], byId, days, targets, zero(), today);
+    expect(iron.cells[1].logged).toBe(true);
+    expect(iron.days).toBe(2);
+    expect(iron.perDay).toBeCloseTo(2.25, 6);
+  });
+
+  it('should not count a day that has only a non-meal event', () => {
+    const feeding = { id: 'f', type: 'feeding', timestamp: Timestamp.fromDate(day(2)) } as BabyEvent;
+    const [iron] = buildNutrientWeather([feeding, meal(3, 'liver', 50)], byId, days, targets, zero(), today);
+    expect(iron.cells[1].logged).toBe(false);
+    expect(iron.days).toBe(1);
+  });
+
+  it('should grade nothing when only today has meals', () => {
+    const rows = buildNutrientWeather([meal(7, 'liver', 50)], byId, days, targets, zero(), today);
+    const [iron] = rows;
+    expect(iron).toMatchObject({ days: 0, ratio: null, trend: null, perDay: 0, overCeiling: false, foodPerDay: 0 });
+    expect(nutrientGaps(rows)).toEqual([]);
+  });
+
+  it('should not read unlogged days as a falling trend', () => {
+    const meals = [1, 2, 3].map((n) => meal(n, 'liver', 50));
+    const [iron] = buildNutrientWeather(meals, byId, days, targets, zero(), day(8));
+    expect(iron.trend).toBe('flat');
+  });
+
+  it('should average the food alone over the counted days', () => {
+    const milk = { ...zero(), ironMg: 0.3 };
+    const meals = [meal(2, 'liver', 50), meal(4, 'liver', 10), meal(7, 'liver', 100)];
+    const [iron] = buildNutrientWeather(meals, byId, days, targets, milk, today);
+    expect(iron.foodPerDay).toBeCloseTo((4.5 + 0.9) / 2, 6);
+    expect(iron.perDay).toBeCloseTo((4.5 + 0.9) / 2 + 0.3, 6);
   });
 });

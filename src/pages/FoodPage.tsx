@@ -138,8 +138,8 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   );
 
   const weatherRows = useMemo(
-    () => (targets.length > 0 ? buildNutrientWeather(events, foodById, days, targets, milk) : []),
-    [events, foodById, days, targets, milk],
+    () => (targets.length > 0 ? buildNutrientWeather(events, foodById, days, targets, milk, today) : []),
+    [events, foodById, days, targets, milk, today],
   );
 
   /** What the last range actually came up short of, which steers the suggestions. */
@@ -160,9 +160,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   const iron = useMemo(() => {
     if (!progress || weatherRows.length === 0) return null;
     const row = weatherRows.find((r) => r.key === 'ironMg');
-    const fromFood = row
-      ? row.cells.reduce((sum, c) => sum + c.fromFood, 0) / (row.cells.length || 1)
-      : 0;
+    const fromFood = row && row.days > 0 ? row.foodPerDay : null;
     return ironOutlook({
       ageMonths: progress.ageMonths,
       sex: baby?.sex,

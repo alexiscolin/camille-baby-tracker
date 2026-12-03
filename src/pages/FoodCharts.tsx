@@ -72,7 +72,7 @@ const VIEW_NOTES: Record<ChartView, string> = {
   groups: 'Grams eaten per food group, per day.',
   variety: 'Distinct foods tried so far, counted once each.',
   started: 'All time, not the selected range: the day each nutrient first entered the diet, and the food that brought it.',
-  weather: 'The whole diet, milk included, against what she needs at her age. The verdict is the whole range, not any one day.',
+  weather: 'The whole diet, milk included, against what she needs at her age. The verdict is the average of the logged days, not any one day.',
 };
 
 const AXIS_TICK = { fontSize: 11, fill: 'var(--color-text-muted)' };
