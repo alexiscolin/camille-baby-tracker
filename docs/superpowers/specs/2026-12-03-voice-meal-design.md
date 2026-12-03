@@ -104,17 +104,21 @@ recording is well under 1 MB.
 
 - The audio, or the typed text (capped at 1 000 characters).
 - Fixed instructions (English), in substance:
-  - extract one meal; match each food to an id from the list, or say none fits;
+  - extract one meal and list every food said; match each food to an id from
+    the list only when the words name that same food, or say none fits: a
+    similar but different food (turkey for chicken, a biscuit for tamago bolo,
+    Emmental for parmesan) gets no id, a new name and the closest list foods
+    as alternatives;
   - the speech is mostly French, with food names often said in Japanese
     (« okayu », « shirasu », « nattō », « kabocha ») or translated into
     French (« bouillie de riz » is okayu, « potiron » is kabocha); match on
     meaning across French, English and Japanese, never on sound alone;
   - when the speech names the variant (« tofu soyeux », « silken tofu »,
     « kinu », « tofu ferme », « jaune d'œuf », « okayu 7 pour 1 », a
-    Japanese variant name), return no alternatives; alternatives are only for
-    words that do not name one variant ("du tofu", "de l'œuf",
-    "bouillie de riz"): then choose the variant the family uses most (see the
-    list) and return the other plausible variants as alternatives. Egg follows
+    Japanese variant name), return no alternatives; for words that do not
+    name one variant ("du tofu", "de l'œuf", "bouillie de riz"), choose the
+    variant the family uses most (see the list) and return the other
+    plausible variants as alternatives. Egg follows
     the same rule (« œuf » alone → the other eggs; « jaune », « blanc »,
     « œuf entier » → none);
   - convert stated amounts to the app's units (tsp = 小さじ = 5 ml,
@@ -127,7 +131,8 @@ recording is well under 1 MB.
     « collation » → snack; « soir », « dîner » → dinner (and the English and
     Japanese equivalents);
   - report the day **as said, without computing a date** (the model is not
-    told today's date): `daysAgo` for « aujourd'hui / ce midi » (0),
+    told today's date): `daysAgo` for « aujourd'hui / ce matin / ce midi »,
+    今朝 (0),
     « hier » (1), « avant-hier » (2), « il y a 3 jours » (3); `weekday` for
     « mercredi »; `dayOfMonth` + `month` for « le 2 (décembre) »; `dayVague`
     for « l'autre jour », « la semaine dernière »; all empty if no day was
@@ -169,7 +174,8 @@ Structured output (`responseMimeType: "application/json"` + `responseSchema`
 built with `Schema` from `firebase/ai`; in the Firebase SDKs every field is
 required unless listed in `optionalProperties`). Supported schema keywords:
 `enum`, `items`, `maxItems`, `nullable`, `properties`, `required`
-(`maxItems: 12` on `items`).
+(`maxItems: 20` on `items`: more than the 12 a meal holds, so the draft
+sees what is past its capacity and says it was dropped).
 
 ### Validation — app code, pure and unit-tested
 
@@ -181,34 +187,48 @@ questions sit in the list at the place of their food and must be answered.
   (state **Error**), never a partial fill.
 - **Unknown food** — `foodId` null or not in the list sent → question
   *« kabocha maison » isn't in your list*: the list foods the model named in
-  `alternatives` (if any), then *Add as new*, then *Remove*. A new food is
+  `alternatives` (if any), then *Add “Kabocha maison”* (the button names the
+  food it creates), then *Remove*. A new food is
   named from `newFoodName` (or `heard`), trimmed to `MAX_FOOD_NAME_LENGTH`,
   id from `slugify`, created on Save by the existing free-typed-food path.
-- **Which variant** — `alternatives` filtered to known ids, the chosen id
+- **Which variant** — `alternatives` filtered to known ids (an unknown id is
+  first read as the one catalog id starting with `id-`, « soba » →
+  `soba-boiled`; several matches are not guessed), the chosen id
   and repeats removed, then capped at 3. It becomes a question *« de l'œuf »
   — which one?* (chosen + alternatives, the family's most used first, **none
   preselected**, plus *Remove*) when alternatives remain **and** either the
   chosen food carries an allergen, or the family has not used it
   (`usageCount` 0), or uses an alternative more. A generic "tofu" that lands
   on the family's usual tofu is a ready row; any ambiguous egg, wheat, milk,
-  soy… food is always a question. Exception: when the words said are exactly
-  the chosen food's name or Japanese name (compared lower-case, without
+  soy… food is always a question. An alternative id still unknown means the
+  model hesitated: an allergen food is then asked too (itself plus the known
+  alternatives). Exception: when the family already uses the chosen food, the
+  words said are found in the transcript (`heard` is model output), and they
+  are exactly the chosen food's name or Japanese name (compared lower-case, without
   accents, extra spaces, surrounding punctuation or a leading « du / de la /
   de l' / des / un / une ») and no alternative's name or Japanese name
   contains them, there is no variant question, whatever the model listed
   (« silken tofu »). A generic word (« tofu »), or one inside a more specific
   variant's name (« もやし » in 大豆もやし), is still asked.
+- **First introduction** — an allergen food this family has never logged
+  (`usageCount` 0) is never a silent row: it is always this variant question,
+  with *Add “heard”* (the unknown-food choice, created the same way on Save)
+  before *Remove*; a missing amount is asked once the food is picked. Cost:
+  one tap per first introduction, where a wrong row records a false first
+  exposure.
 - **How much** — `unit` must be one of the four units; `quantity` finite,
   > 0 and below a per-unit ceiling. Missing, vague or rejected → question
-  *« un peu de carotte » — how much?*: ½ · 1 · 2 · 3 tsp. None
+  *« un peu de carotte » — how much?*: ½ · 1 · 2 · 3 tsp; when only the
+  number was rejected, in the unit said (ml: 50 · 100 · 150 · 200; piece:
+  1 · 2 · 3 · 4; grams have no set and stay tsp). None
   preselected. No *Other…* option: once answered, the row is editable as
   today, and any other food goes through the Foods input.
 - **Duplicates** — a food said twice, or already in the form, is skipped
   with a hint. A variant question is decided first: its choices are the
   chosen food and its alternatives minus every food already settled (in the
   form, a ready row or an amount question, including one said later); one or
-  more left is still asked, none left is a duplicate. A duplicate never
-  holds one of the 12 slots.
+  more left is still asked, none left is a duplicate (an *Add* choice alone
+  does not keep it). A duplicate never holds one of the 12 slots.
 - A food can carry a variant and an amount question at once; both show on
   that food, variant first.
 - `acceptance` must be one of the five values, else unset ("Not recorded",
@@ -216,7 +236,10 @@ questions sit in the list at the place of their food and must be answered.
 - `name` on the row is the catalog/seed name (denormalised, as today).
 - **Day, slot and time** apply only in add and copy mode, never in edit mode
   (an edit only gains rows). Never a question.
-  - Day: the app computes the date from the device's clock, never the model:
+  - Day: the app computes the date from the device's clock, never the model,
+    counting from when the words were complete (recording stopped, Analyse
+    tapped; kept for Retry), not from the answer, which can come after
+    midnight; the answer time only serves the "later than now" checks:
     `daysAgo` → today minus N; `weekday` → its most recent occurrence, today
     included; `dayOfMonth` (+ `month`, else the current month) → the most
     recent such date not after today. When several are given they must agree
@@ -275,7 +298,7 @@ Foods                                   [🎤 Dictate]
   ? « de l'œuf » — which one?
                         [Egg yolk] [Whole egg] [Egg white] [Remove]
   ? « kabocha maison » — not in your list
-                        [Kabocha] [Add as new] [Remove]
+                        [Kabocha] [Add “Kabocha maison”] [Remove]
   ⓘ You mentioned a reaction — use "Log a reaction" below.
 
                                       [ Save · 3 to answer ]
@@ -301,16 +324,21 @@ States:
 - **Error** — "Couldn't analyse. Try again, or add foods by hand." with
   Retry (the recording is kept in memory for the retry, discarded after).
   When nothing was recorded (the mic was busy, refused or taken away), Retry
-  records again. Distinct messages for: mic refused, offline, rate limit or
-  cap reached (Retry kept: 429 is also the per-minute limit), App Check or
-  sign-in failure, and an app updated mid-session (the AI chunk can no longer
-  load). No Retry for no microphone, the 401 failure and the outdated app;
-  no reload button either, since a reload would lose the form. The manual
-  inputs are never blocked.
+  records again. Distinct messages for: mic refused, offline, no answer
+  while online (*No connection or too slow.*: a dropped request or the SDK's
+  30 s timeout), rate limit or cap reached (Retry kept: 429 is also the
+  per-minute limit), App Check or sign-in failure (an `appCheck/` error from
+  the SDK, or a 401), and an app updated mid-session (the AI chunk can no
+  longer load). Without `AbortSignal.any` (iOS before 17.4, which the AI SDK
+  needs on every request): *Dictation needs iOS 17.4 or later. Add foods by
+  hand.*, checked before anything starts, so App Check never loads. No Retry
+  for no microphone, the App Check or 401 failure, the outdated app and iOS
+  before 17.4; no reload button either, since a reload would lose the form.
+  The manual inputs are never blocked.
 - **Type instead** link → a text box + Analyse, same pipeline, same review.
   Works with the iPhone keyboard's own dictation as a fallback. Opening it
-  starts the same warm-up as Dictate. Disabled with Dictate while the food
-  catalog loads.
+  starts the same warm-up as Dictate. Disabled with Dictate (and Retry,
+  Analyse) while the food catalog loads or the meal saves.
 
 Available wherever the meal form shows (add, copy, edit); in edit mode it
 only appends rows.
