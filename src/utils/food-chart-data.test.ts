@@ -41,6 +41,13 @@ const drinksMeal = (date: Date, foodIds: string[]): BabyEvent => ({
   items: foodIds.map((id) => ({ foodId: id, name: id, quantity: 50, unit: 'ml' as const })),
 }) as BabyEvent;
 
+const acceptedMeal = (
+  date: Date, foodId: string, acceptance: 'all' | 'half' | 'refused',
+): BabyEvent => ({
+  ...meal(date, [foodId]),
+  items: [{ foodId, name: foodId, quantity: 50, unit: 'g' as const, acceptance }],
+}) as BabyEvent;
+
 const pee = (date: Date): BabyEvent => ({
   id: `p-${date.toISOString()}`, babyId: 'b1', type: 'pee',
   timestamp: Timestamp.fromDate(date), createdBy: 'u1',
@@ -52,6 +59,11 @@ describe('buildGroupIntake', () => {
     const rows = buildGroupIntake([meal(D1, ['kabocha', 'cod'])], byId, days);
     expect(rows[0].vegetable).toBeCloseTo(20, 5); // 4 tsp x 5 g
     expect(rows[0].protein).toBeCloseTo(20, 5);
+  });
+
+  it('should count what was eaten, not what was served', () => {
+    expect(buildGroupIntake([acceptedMeal(D1, 'cod', 'refused')], byId, days)[0].protein).toBe(0);
+    expect(buildGroupIntake([acceptedMeal(D1, 'cod', 'half')], byId, days)[0].protein).toBe(25);
   });
 
   it('should emit a zero row for a day with no meals', () => {
@@ -87,6 +99,12 @@ describe('buildVarietyCurve', () => {
     const curve = buildVarietyCurve(
       [meal(D1, ['kabocha']), meal(D2, ['kabocha'])], days);
     expect(curve.map((c) => c.total)).toEqual([1, 1]);
+  });
+
+  it('should not count a refused food as eaten', () => {
+    const curve = buildVarietyCurve(
+      [acceptedMeal(D1, 'cod', 'refused'), acceptedMeal(D2, 'cod', 'half')], days);
+    expect(curve.map((c) => c.total)).toEqual([0, 1]);
   });
 
   it('should ignore non-meal events', () => {

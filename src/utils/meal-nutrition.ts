@@ -1,6 +1,6 @@
 import { NUTRIENT_KEYS } from '../types/food';
 import { novelFoodIds } from './food-status';
-import type { Food, MealItem, Nutrients, Reaction } from '../types/food';
+import type { Acceptance, Food, MealItem, Nutrients, Reaction } from '../types/food';
 
 /** 小さじ = 5 ml. firestore.rules rejects gramsPerTsp <= 0, so never default it to 0. */
 export const DEFAULT_GRAMS_PER_TSP = 5;
@@ -19,6 +19,31 @@ export function toGrams(item: MealItem, food?: Pick<Food, 'gramsPerTsp' | 'grams
     default:
       return item.quantity;
   }
+}
+
+/** The share of the served amount the baby ate. No acceptance recorded means all of it. */
+export const ACCEPTANCE_FACTOR: Record<Acceptance, number> = {
+  all: 1,
+  most: 0.75,
+  half: 0.5,
+  taste: 0.1,
+  refused: 0,
+};
+
+/** Grams the baby ate: the served amount scaled by acceptance. */
+export function eatenGrams(item: MealItem, food?: Pick<Food, 'gramsPerTsp' | 'gramsPerPiece'>): number {
+  return toGrams(item, food) * (item.acceptance ? ACCEPTANCE_FACTOR[item.acceptance] : 1);
+}
+
+/** An item the baby ate at least a taste of: anything but refused. */
+export function isEaten(item: MealItem): boolean {
+  return item.acceptance !== 'refused';
+}
+
+/** True when the meal serves the food and every item of it was refused: served, but never eaten. */
+export function isRefusedOnly(items: MealItem[], foodId: string): boolean {
+  const own = items.filter((i) => i.foodId === foodId);
+  return own.length > 0 && own.every((i) => !isEaten(i));
 }
 
 /**
@@ -63,13 +88,13 @@ export function emptyNutrients(): Nutrients {
   return Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, 0])) as unknown as Nutrients;
 }
 
-/** Sums per-100 g nutrients scaled to what was actually eaten. */
+/** Sums per-100 g nutrients scaled to what was eaten: the served amount times its acceptance. */
 export function mealNutrients(items: MealItem[], byId: Map<string, Food>): Nutrients {
   const total = emptyNutrients();
   for (const item of items) {
     const food = byId.get(item.foodId);
     if (!food?.nutrients) continue;
-    const factor = toGrams(item, food) / 100;
+    const factor = eatenGrams(item, food) / 100;
     for (const key of NUTRIENT_KEYS) {
       total[key] += food.nutrients[key] * factor;
     }

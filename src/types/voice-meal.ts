@@ -8,7 +8,7 @@ export const MAX_VOICE_TEXT_LENGTH = 1000;
  * `unit`: counted or poured, from the seed (absent: spooned); `gramsPerPiece` sets its piece ceiling.
  * `seed`: the food has a seed row, so a count of it without a piece weight is asked, not taken at 30 g.
  */
-export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true }
+export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null }
 export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[] }

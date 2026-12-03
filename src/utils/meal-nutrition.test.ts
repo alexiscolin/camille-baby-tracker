@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
-import { toGrams, mealNutrients, markFirstTry, buildReactionPayload } from './meal-nutrition';
+import {
+  toGrams, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
+} from './meal-nutrition';
 import type { Food, MealItem, Nutrients, Reaction } from '../types/food';
 
 const zero = (): Nutrients => ({
@@ -45,6 +47,43 @@ describe('toGrams', () => {
   });
 });
 
+describe('eatenGrams', () => {
+  it('should scale the served amount by acceptance', () => {
+    const served = (acceptance: MealItem['acceptance']) =>
+      eatenGrams(item({ quantity: 4, unit: 'tsp', acceptance }), kabocha);
+    expect(served('all')).toBe(20);
+    expect(served('most')).toBe(15);
+    expect(served('half')).toBe(10);
+    expect(served('taste')).toBe(2);
+    expect(served('refused')).toBe(0);
+  });
+
+  it('should count the whole served amount when acceptance is not given', () => {
+    const served = item({ quantity: 4, unit: 'tsp' });
+    expect(eatenGrams(served, kabocha)).toBe(toGrams(served, kabocha));
+  });
+});
+
+describe('isRefusedOnly', () => {
+  const liver = (acceptance: MealItem['acceptance']) => item({ foodId: 'liver', acceptance });
+
+  it('should be true when every item of the food was refused', () => {
+    expect(isRefusedOnly([liver('refused')], 'liver')).toBe(true);
+  });
+
+  it('should be false when the food was also eaten in another item', () => {
+    expect(isRefusedOnly([liver('refused'), liver('half')], 'liver')).toBe(false);
+  });
+
+  it('should be false for a food that is not in the meal', () => {
+    expect(isRefusedOnly([liver('refused')], 'kabocha')).toBe(false);
+  });
+
+  it('should be false for a taste', () => {
+    expect(isRefusedOnly([liver('taste')], 'liver')).toBe(false);
+  });
+});
+
 describe('mealNutrients', () => {
   const byId = new Map([['kabocha', kabocha]]);
 
@@ -67,6 +106,11 @@ describe('mealNutrients', () => {
   it('should skip items whose food has no nutrients', () => {
     const result = mealNutrients([item({ foodId: 'unknown' })], new Map());
     expect(result.energyKcal).toBe(0);
+  });
+
+  it('should give no nutrients for a refused item', () => {
+    const result = mealNutrients([item({ quantity: 4, unit: 'tsp', acceptance: 'refused' })], byId);
+    expect(result).toEqual(zero());
   });
 
   it('should return an all-zero object for an empty meal', () => {

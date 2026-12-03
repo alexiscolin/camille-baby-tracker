@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp, increment } from 'firebase/firestore';
 import { EventModal } from './EventModal';
 import { VisibleEventTypesProvider } from './VisibleEventTypesProvider';
 import type {
@@ -1265,5 +1265,126 @@ describe('EventModal — dictating a meal', () => {
     ]);
     expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'kabocha' }));
     expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'kabocha', expect.anything());
+  });
+});
+
+describe('EventModal — acceptance and exposure', () => {
+  const addMeal = { ...baseProps, mode: 'add' as const, initialType: 'meal' as const };
+  const liver = (acceptance: MealItem['acceptance']): MealItem =>
+    ({ foodId: 'liver', name: 'Liver', quantity: 1, unit: 'tsp', acceptance });
+  /** The counters written for one food, across every updateFood call. */
+  const updatesFor = (foodId: string) =>
+    mockUpdateFood.mock.calls.filter((c) => c[1] === foodId).map((c) => c[2] as Record<string, unknown>);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockUseVoiceMeal.mockImplementation(() => voiceState());
+    mockAddEvent.mockResolvedValue({ id: 'meal-1' });
+    mockUpdateEvent.mockResolvedValue(undefined);
+    mockUpsertFood.mockResolvedValue(undefined);
+    mockUpdateFood.mockResolvedValue(undefined);
+  });
+
+  it('should count only usage for a food the baby refused', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    dictate({ ready: [liver('refused')] });
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    const updates = updatesFor('liver');
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toEqual({ usageCount: increment(1) });
+  });
+
+  it('should count a food eaten in one item and refused in another as an exposure', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    dictate({ ready: [liver('refused'), liver('half')] });
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(updatesFor('liver')[0]).toEqual(expect.objectContaining({
+      usageCount: expect.anything(), exposureCount: expect.anything(),
+      lastTriedAt: expect.anything(), firstTriedAt: expect.anything(),
+    }));
+  });
+
+  it('should count a tasted food as an exposure', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    dictate({ ready: [liver('taste')] });
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(updatesFor('liver')[0]).toHaveProperty('exposureCount');
+  });
+
+  it('should count only usage for a refused food added on edit', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    dictate({ ready: [liver('refused')] });
+    await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+    // The meal carries a reaction, so attribution writes liver's status too: look at the counters only.
+    const updates = updatesFor('liver');
+    expect(updates.some((u) => 'usageCount' in u)).toBe(true);
+    for (const u of updates) {
+      expect(u).not.toHaveProperty('exposureCount');
+      expect(u).not.toHaveProperty('lastTriedAt');
+      expect(u).not.toHaveProperty('firstTriedAt');
+    }
+  });
+
+  describe('correcting a refusal on a saved meal', () => {
+    const storedMeal = (acceptance: MealItem['acceptance']): MealEvent => ({
+      ...makeMealEvent(),
+      reaction: undefined,
+      items: [{ foodId: 'liver', name: 'Liver', quantity: 1, unit: 'tsp', acceptance }],
+    });
+    const exposureWrites = () => updatesFor('liver').filter((u) => 'exposureCount' in u);
+
+    it('should count the exposure once when a refused food turns out eaten', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
+      dictate({ ready: [liver('all')] });
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      const writes = exposureWrites();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toHaveProperty('firstTriedAt');
+      // Already counted as used when it was refused.
+      expect(writes[0]).not.toHaveProperty('usageCount');
+    });
+
+    it('should count the exposure once when the acceptance select of a refused row is changed to all', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Liver' }));
+      await user.selectOptions(screen.getByLabelText('Acceptance'), 'all');
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      const writes = updatesFor('liver');
+      expect(writes.filter((u) => 'exposureCount' in u)).toHaveLength(1);
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toEqual(expect.objectContaining({
+        exposureCount: expect.anything(), lastTriedAt: expect.anything(), firstTriedAt: expect.anything(),
+      }));
+      for (const u of writes) expect(u).not.toHaveProperty('usageCount');
+    });
+
+    it('should not count again when a meal that was eaten is saved unchanged', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('all')} />);
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      expect(updatesFor('liver')).toEqual([]);
+    });
+
+    it('should not count an exposure when a refused meal is saved unchanged', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      expect(updatesFor('liver')).toEqual([]);
+    });
   });
 });

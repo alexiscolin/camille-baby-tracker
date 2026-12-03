@@ -3,6 +3,7 @@ import type { BabyEvent, EventType, FeedingEvent, MilestoneEvent } from '../type
 import { MEAL_SLOTS, MEAL_SLOT_LABELS } from '../types/food';
 import type { MealEvent, MealSlot } from '../types/food';
 import { getNextSide } from './feeding-helpers';
+import { isEaten } from './meal-nutrition';
 import { getDayKey } from './date';
 
 export interface TimeSinceLast {
@@ -114,7 +115,7 @@ export function getNewFoodsCount(
   const seen = new Set<string>();
   for (const meal of mealsSince(events, days, now)) {
     for (const item of meal.items) {
-      if (item.firstTry) seen.add(item.foodId);
+      if (item.firstTry && isEaten(item)) seen.add(item.foodId);
     }
   }
   return seen.size;

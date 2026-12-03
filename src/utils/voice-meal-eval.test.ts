@@ -8,16 +8,16 @@ import type { CatalogEntry, VoiceDraft, VoiceMealResponse, VoiceQuestion } from 
 import type { MealItem } from '../types/food';
 
 const catalog: CatalogEntry[] = [
-  { id: 'okayu-7x', name: 'Okayu 7:1', usageCount: 0, allergens: [] },
-  { id: 'okayu-5x', name: 'Okayu 5:1', usageCount: 0, allergens: [] },
-  { id: 'egg-yolk', name: 'Egg yolk', usageCount: 0, allergens: ['egg'] },
-  { id: 'egg-whole-boiled', name: 'Egg, whole, boiled', usageCount: 0, allergens: ['egg'] },
-  { id: 'carrot-boiled', name: 'Carrot, boiled', usageCount: 0, allergens: [] },
-  { id: 'tofu-silken', name: 'Silken tofu', usageCount: 0, allergens: ['soy'] },
-  { id: 'green-beans-boiled', name: 'Green beans, boiled', usageCount: 0, allergens: [] },
-  { id: 'green-peas-boiled', name: 'Green peas, boiled', usageCount: 0, allergens: [] },
-  { id: 'turnip-boiled', name: 'Turnip, boiled', usageCount: 0, allergens: [] },
-  { id: 'turnip-greens-boiled', name: 'Turnip greens, boiled', usageCount: 0, allergens: [] },
+  { id: 'okayu-7x', name: 'Okayu 7:1', usageCount: 0, introduced: false, allergens: [] },
+  { id: 'okayu-5x', name: 'Okayu 5:1', usageCount: 0, introduced: false, allergens: [] },
+  { id: 'egg-yolk', name: 'Egg yolk', usageCount: 0, introduced: false, allergens: ['egg'] },
+  { id: 'egg-whole-boiled', name: 'Egg, whole, boiled', usageCount: 0, introduced: false, allergens: ['egg'] },
+  { id: 'carrot-boiled', name: 'Carrot, boiled', usageCount: 0, introduced: false, allergens: [] },
+  { id: 'tofu-silken', name: 'Silken tofu', usageCount: 0, introduced: false, allergens: ['soy'] },
+  { id: 'green-beans-boiled', name: 'Green beans, boiled', usageCount: 0, introduced: false, allergens: [] },
+  { id: 'green-peas-boiled', name: 'Green peas, boiled', usageCount: 0, introduced: false, allergens: [] },
+  { id: 'turnip-boiled', name: 'Turnip, boiled', usageCount: 0, introduced: false, allergens: [] },
+  { id: 'turnip-greens-boiled', name: 'Turnip greens, boiled', usageCount: 0, introduced: false, allergens: [] },
 ];
 
 const row = (foodId: string, extra: Partial<MealItem> = {}): MealItem => ({
