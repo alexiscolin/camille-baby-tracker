@@ -98,4 +98,16 @@ describe('IronOutlookCard', () => {
     render(<IronOutlookCard {...props} outlook={outlook({ caution: 'a 15 g serving is past the daily vitamin A limit' })} />);
     expect(screen.getByText(/vitamin a limit/i)).toBeInTheDocument();
   });
+
+  it('should say the shortfall is an average, not today', () => {
+    render(<IronOutlookCard {...props} outlook={outlook({ shortBy: 1.2 })} />);
+    expect(screen.getByText(/On average her meals are 1\.2 mg short\./)).toBeInTheDocument();
+    expect(screen.queryByText(/today/i)).not.toBeInTheDocument();
+  });
+
+  it('should say nothing about a shortfall when no day was counted', () => {
+    render(<IronOutlookCard {...props} outlook={outlook({ shortBy: null })} />);
+    expect(screen.queryByText(/short\./)).not.toBeInTheDocument();
+    expect(screen.queryByText(/her meals are there/i)).not.toBeInTheDocument();
+  });
 });

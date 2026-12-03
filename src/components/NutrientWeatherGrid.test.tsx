@@ -16,7 +16,10 @@ const row = (over: Partial<WeatherRow> = {}): WeatherRow => ({
     ratio: 1,
     band: 'met' as const,
     overCeiling: false,
+    logged: true,
   })),
+  days: 3,
+  foodPerDay: 4.5,
   perDay: 4.5,
   ratio: 1,
   trend: 'flat',
@@ -153,5 +156,52 @@ describe('NutrientWeatherGrid', () => {
   it('should not draw an arrow when nothing is moving', () => {
     render(<NutrientWeatherGrid rows={[row({ trend: 'flat' })]} days={days} />);
     expect(screen.queryByLabelText(/falling|rising/i)).not.toBeInTheDocument();
+  });
+
+  describe('days not logged', () => {
+    const week = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ date: new Date(2026, 8, n), label: `d${n}` }));
+    const withUnlogged = () => row({
+      cells: row().cells.map((c, i) => (i === 1 ? { ...c, logged: false, amount: 0, band: 'low' as const } : c)),
+    });
+
+    it('should draw an unlogged day as its own state, never as little', () => {
+      render(<NutrientWeatherGrid rows={[withUnlogged()]} days={days} />);
+      expect(cellsOf(/iron/i)[1]).toHaveAttribute('data-band', 'unlogged');
+    });
+
+    it('should say not logged in words', () => {
+      render(<NutrientWeatherGrid rows={[withUnlogged()]} days={days} />);
+      expect(cellsOf(/iron/i)[1]).toHaveAccessibleName(/— not logged$/);
+    });
+
+    it('should draw an unlogged day on an ungraded row as not logged too', () => {
+      const cells = withUnlogged().cells.map((c) => ({ ...c, band: null }));
+      render(<NutrientWeatherGrid rows={[row({ key: 'carbsG', kind: 'context', cells, ratio: null, trend: null })]} days={days} />);
+      expect(cellsOf(/carbs/i)[1]).toHaveAttribute('data-band', 'unlogged');
+    });
+
+    it('should head the verdict with how many days were counted', () => {
+      render(<NutrientWeatherGrid rows={[row({ days: 3 })]} days={week} />);
+      expect(screen.getByRole('columnheader', { name: '3 of 7 days' })).toBeInTheDocument();
+    });
+
+    it('should show a dash when no day was counted', () => {
+      render(<NutrientWeatherGrid rows={[row({ days: 0, ratio: null, trend: null, perDay: 0 })]} days={days} />);
+      expect(within(screen.getByRole('row', { name: /iron/i })).getByText('—')).toBeInTheDocument();
+    });
+
+    it('should explain the averaging under the grid', () => {
+      render(<NutrientWeatherGrid rows={[row()]} days={days} />);
+      expect(screen.getByText('Averaged over the days with a meal logged; today counts once it is over.'))
+        .toBeInTheDocument();
+    });
+
+    it('should list not logged in the legend, graded or not', () => {
+      const { unmount } = render(<NutrientWeatherGrid rows={[row()]} days={days} />);
+      expect(within(screen.getByRole('list', { name: /what the dots mean/i })).getByText('not logged')).toBeInTheDocument();
+      unmount();
+      render(<NutrientWeatherGrid rows={[row({ key: 'carbsG', kind: 'context', ratio: null, trend: null })]} days={days} />);
+      expect(within(screen.getByRole('list', { name: /what the dots mean/i })).getByText('not logged')).toBeInTheDocument();
+    });
   });
 });

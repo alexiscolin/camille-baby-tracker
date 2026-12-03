@@ -90,6 +90,9 @@ export interface WeatherCell {
   /** Past the upper limit on this day. Independent of `band`: a nutrient can be
    *  short of its target on the week and still blow the limit on one day. */
   overCeiling: boolean;
+  /** At least one meal was logged this day, even one the baby refused. A day
+   *  with none is not a day of zero intake: nobody said what she ate. */
+  logged: boolean;
 }
 
 export interface WeatherRow {
@@ -98,12 +101,17 @@ export interface WeatherRow {
   /** The daily target this row was graded against, for the tooltip. */
   target: number;
   cells: WeatherCell[];
-  /** Mean daily intake over the window, in the nutrient's own unit. */
+  /** How many days the verdict averages: logged days before today. */
+  days: number;
+  /** Mean of what the meals alone brought over those days. 0 when none count. */
+  foodPerDay: number;
+  /** Mean daily intake over the counted days, in the nutrient's own unit. */
   perDay: number;
-  /** Mean daily intake over the window, as a share of the target. */
+  /** Mean daily intake over the counted days, as a share of the target. Null
+   *  when no day counts. */
   ratio: number | null;
   trend: Trend | null;
-  /** The window average is past the upper limit — a habit, not a one-off day. */
+  /** The counted-day average is past the upper limit — a habit, not a one-off day. */
   overCeiling: boolean;
   /** Why this nutrient is shown as an amount instead of graded. */
   note?: string;
@@ -192,10 +200,12 @@ function trendOf(amounts: number[], kind: NutrientKind): Trend | null {
 }
 
 /**
- * One row per target, one cell per day. Days without meals are zero rows, not
- * holes: "nothing went in" is the answer the grid exists to show.
+ * One row per target, one cell per day. Every day gets a cell, but only days
+ * with a meal logged, and before `today`, count toward the verdict: a day nobody
+ * logged is not a day she ate nothing, and today is unfinished until it ends.
+ * Today's cell is still drawn with whatever it has so far.
  *
- * The verdict is the window mean rather than any single day. One meal of liver
+ * The verdict is the mean over those days rather than any single day. One meal of liver
  * covers several days of iron, so a per-day pass mark would report which
  * vegetable was cooked, not whether the baby is short.
  */
@@ -206,7 +216,9 @@ export function buildNutrientWeather(
   targets: NutrientTarget[],
   /** What milk brings in a day, added to every day including days with no meal. */
   milk: Nutrients,
+  today: Date,
 ): WeatherRow[] {
+  const loggedDays = new Set<string>();
   const totalsByDay = new Map<string, Nutrients>();
   for (const day of days) totalsByDay.set(format(day.date, DAY_FORMAT), emptyNutrients());
 
@@ -214,11 +226,16 @@ export function buildNutrientWeather(
     if (event.type !== 'meal') continue;
     const totals = totalsByDay.get(format(event.timestamp.toDate(), DAY_FORMAT));
     if (!totals) continue;
+    loggedDays.add(format(event.timestamp.toDate(), DAY_FORMAT));
     const eaten = mealNutrients(event.items, byId);
     for (const key of NUTRIENT_KEYS) totals[key] += eaten[key];
   }
 
   const dayKeys = days.map((day) => format(day.date, DAY_FORMAT));
+  const todayKey = format(today, DAY_FORMAT);
+  // Day keys sort as dates, so "before today" is a string comparison.
+  const counted = dayKeys.map((dayKey) => loggedDays.has(dayKey) && dayKey < todayKey);
+  const onlyCounted = (xs: number[]) => xs.filter((_, i) => counted[i]);
 
   const over = (amount: number, ceiling?: number) => ceiling !== undefined && amount > ceiling;
 
@@ -236,19 +253,24 @@ export function buildNutrientWeather(
         ratio,
         band: unbanded ? null : bandOf(ratio, kind),
         overCeiling: over(amounts[i], ceiling),
+        logged: loggedDays.has(date),
       };
     });
 
-    const perDay = mean(amounts);
+    const countedAmounts = onlyCounted(amounts);
+    const perDay = mean(countedAmounts);
+    const hasDays = countedAmounts.length > 0;
 
     return {
       key,
       kind,
       target: amount,
       cells,
+      days: countedAmounts.length,
+      foodPerDay: mean(onlyCounted(fromFood)),
       perDay,
-      ratio: kind === 'context' ? null : ratioOf(perDay, amount),
-      trend: trendOf(amounts, kind),
+      ratio: kind === 'context' || !hasDays ? null : ratioOf(perDay, amount),
+      trend: trendOf(countedAmounts, kind),
       overCeiling: over(perDay, ceiling),
       ...(note === undefined ? {} : { note }),
     };

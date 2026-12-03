@@ -35,8 +35,9 @@ export interface IronOutlook {
   fromMilk: number;
   /** What the meals have to bring: the requirement less the milk. */
   needFromFood: number;
-  /** How far the meals still are from that, today. */
-  shortBy: number;
+  /** How far the meals still are from that, on average. Null when no logged
+   *  day is counted yet, so there is nothing to compare. */
+  shortBy: number | null;
   /** The job has not started: the requirement rises ninefold at six months. */
   startsAtSixMonths: boolean;
   /** Iron-rich foods she can be served now, most iron per serving first. */
@@ -81,8 +82,8 @@ export function ironOutlook(input: {
   sex?: BabySex;
   source: MilkSource;
   mlPerDay: number;
-  /** Iron the meals currently bring per day, averaged over the range shown. */
-  fromFood: number;
+  /** Iron the meals bring per day, averaged over the logged past days. Null when none count. */
+  fromFood: number | null;
   byId: ReadonlyMap<string, SeedFood>;
   /** Foods she can be served now; see `ironPool`. */
   pool: readonly SeedFood[];
@@ -98,7 +99,7 @@ export function ironOutlook(input: {
 
   const fromMilk = milkNutrients(source, mlPerDay, byId).ironMg;
   const needFromFood = Math.max(0, need - fromMilk);
-  const shortBy = Math.max(0, needFromFood - fromFood);
+  const shortBy = fromFood === null ? null : Math.max(0, needFromFood - fromFood);
 
   // Nothing to suggest when milk already covers it: pushing liver at a
   // formula-fed baby would be advice for a problem she does not have.

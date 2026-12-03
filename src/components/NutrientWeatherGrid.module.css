@@ -90,6 +90,13 @@
 }
 
 /* Ungraded rows have no verdict, but "some" versus "none" still reads. */
+.cell[data-band='unlogged'] .dot {
+  /* Hollow like "little", but dashed and fainter: not logged is not a verdict. */
+  background: transparent;
+  border: 1.5px dashed var(--color-border-light);
+  opacity: 0.6;
+}
+
 .cell[data-band='some'] .dot {
   background: var(--color-text-muted);
   opacity: 0.45;

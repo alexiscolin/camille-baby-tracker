@@ -57,7 +57,7 @@ export function IronOutlookCard({
           <p className={styles.detail}>
             {capitalise(MILK_NAME[source])} brings {mg(fromMilk)} of the {mg(need)} she needs
             {source === 'none' ? '' : ` at ${mlPerDay} ml a day`}.
-            {!startsAtSixMonths && shortBy > 0 && ` Today her meals are ${mg(shortBy)} short.`}
+            {!startsAtSixMonths && shortBy !== null && shortBy > 0 && ` On average her meals are ${mg(shortBy)} short.`}
             {!startsAtSixMonths && shortBy === 0 && ' Her meals are there.'}
           </p>
         </>

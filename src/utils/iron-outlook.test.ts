@@ -21,6 +21,11 @@ describe('ironOutlook', () => {
     expect(at().needFromFood).toBeCloseTo(4.26, 2);
   });
 
+  it('should not say how short the meals are when no day was counted', () => {
+    expect(at({ fromFood: null }).shortBy).toBeNull();
+    expect(at({ fromFood: null }).needFromFood).toBeCloseTo(4.26, 2);
+  });
+
   it('should not ask the meals for iron that formula already brings', () => {
     expect(at({ source: 'formula' }).needFromFood).toBe(0);
   });

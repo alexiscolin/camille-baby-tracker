@@ -40,16 +40,20 @@ function LegendDot({ band, over, children }: {
   );
 }
 
+const NOT_LOGGED = { band: 'unlogged', text: 'not logged' };
+
 const GRADED_LEGEND: { band: string; over?: boolean; text: string }[] = [
   { band: 'met', text: 'on target' },
   { band: 'partial', text: 'part way' },
   { band: 'low', text: 'little' },
   { band: 'met', over: true, text: 'over the daily limit' },
+  NOT_LOGGED,
 ];
 
 const UNGRADED_LEGEND: { band: string; over?: boolean; text: string }[] = [
   { band: 'some', text: 'something that day' },
   { band: 'none', text: 'nothing that day' },
+  NOT_LOGGED,
 ];
 
 export const NutrientWeatherGrid = memo(function NutrientWeatherGrid({
@@ -84,7 +88,10 @@ export const NutrientWeatherGrid = memo(function NutrientWeatherGrid({
               {format(day.date, 'd')}
             </th>
           ))}
-          <th scope="col" className={styles.verdictHead}>{days.length} days</th>
+          <th scope="col" className={styles.verdictHead}>
+            {/* Every row counts the same days; the first row speaks for the grid. */}
+            {rows[0]?.days ?? 0} of {days.length} days
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -107,15 +114,18 @@ export const NutrientWeatherGrid = memo(function NutrientWeatherGrid({
                   // is still worth seeing. It reads the food alone: milk is the
                   // same every day, so counting it would fill every dot for
                   // every nutrient milk carries and say nothing at all.
-                  data-band={cell.band ?? (cell.fromFood > 0 ? 'some' : 'none')}
-                  data-over={cell.overCeiling}
+                  data-band={cell.logged
+                    ? (cell.band ?? (cell.fromFood > 0 ? 'some' : 'none'))
+                    : 'unlogged'}
+                  data-over={cell.logged && cell.overCeiling}
                   // The dot is decoration; this is the cell's actual content.
                   aria-label={[
                     name,
                     days[i]?.label,
-                    formatAmount(cell.amount),
-                    cell.band ? `— ${BAND_WORD[cell.band]}` : '',
-                    cell.overCeiling ? '— over the daily limit' : '',
+                    cell.logged ? formatAmount(cell.amount) : '',
+                    cell.logged && cell.band ? `— ${BAND_WORD[cell.band]}` : '',
+                    cell.logged && cell.overCeiling ? '— over the daily limit' : '',
+                    cell.logged ? '' : '— not logged',
                   ].filter(Boolean).join(' ')}
                 >
                   <span className={styles.dot} aria-hidden="true" />
@@ -123,7 +133,9 @@ export const NutrientWeatherGrid = memo(function NutrientWeatherGrid({
               ))}
 
               <td className={styles.verdict}>
-                {row.ratio === null ? (
+                {row.days === 0 ? (
+                  <span className={styles.ungraded}>—</span>
+                ) : row.ratio === null ? (
                   <span className={styles.ungraded}>
                     {formatAmount(row.perDay)} {NUTRIENT_UNIT[row.key]}
                     <span className={styles.perDayNote}> /day</span>
@@ -144,6 +156,10 @@ export const NutrientWeatherGrid = memo(function NutrientWeatherGrid({
         })}
       </tbody>
     </table>
+
+    <p className={styles.notes}>
+      Averaged over the days with a meal logged; today counts once it is over.
+    </p>
 
     {footnotes.length > 0 && (
       <ul className={styles.notes} aria-label="About these rows">
