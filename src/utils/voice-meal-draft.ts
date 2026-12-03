@@ -72,7 +72,7 @@ function readAlternatives(item: VoiceMealResponseItem, catalog: Map<string, Cata
 }
 
 /** A French article said before a food: « du », « de la », « de l' », « des », « un », « une ». */
-const LEADING_ARTICLE = /^(?:de l['’]\s*|(?:du|de la|des|une|un)\s+)/;
+const LEADING_ARTICLE = /^(?:de l['’]\s*|(?:du|de la|des|une|un)\s+)/i;
 /** Spaces, punctuation and symbols around the words: quotes, a final full stop. */
 const SURROUNDING_PUNCTUATION = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
 
@@ -125,10 +125,12 @@ function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]
 /**
  * The catalog foods offered, then the catalog food the new name would collide with, else a button
  * that names the food it creates (« Add “Crepe” »), so a name the model wrote is seen before the
- * tap. The new food is named from newFoodName, else the words heard, and created on Save.
+ * tap. The new food is named from newFoodName, else the words heard without their article
+ * (« de la dinde » → « dinde »), and created on Save.
  */
 function withNewFood(item: VoiceMealResponseItem, entries: CatalogEntry[], catalog: Map<string, CatalogEntry>): FoodChoice[] {
-  const name = (item.newFoodName?.trim() || item.heard.trim()).slice(0, MAX_FOOD_NAME_LENGTH).trim();
+  const name = (item.newFoodName?.trim() || item.heard.trim().replace(LEADING_ARTICLE, ''))
+    .slice(0, MAX_FOOD_NAME_LENGTH).trim();
   const sameId = name ? slugify(name) : '';
   const existing = catalog.get(sameId);
   const choices = toChoices(existing && !entries.includes(existing) ? [...entries, existing] : entries);

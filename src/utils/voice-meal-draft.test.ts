@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { comparable, toVoiceDraft } from './voice-meal-draft';
+import { slugify } from './slugify';
 import { parseVoiceMealResponse } from './voice-meal-response';
 import { buildCatalog } from './voice-meal-catalog';
 import { FOOD_SEED } from '../data/food-seed';
@@ -86,6 +87,16 @@ describe('toVoiceDraft', () => {
       expect(d.questions[0].pick?.choices).toEqual([
         { isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add “kabocha”' },
       ]);
+    });
+    it.each([
+      ['de la purée maison', 'purée maison'],
+      ['Du potimarron', 'potimarron'],
+      ["de l'okara", 'okara'],
+      ['des galettes', 'galettes'],
+      ['une compote', 'compote'],
+    ])('should name the new food « %s » without its article when the model gave no name', (heard, name) => {
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: null })] }), ctx());
+      expect(d.questions[0].pick?.choices.at(-1)).toMatchObject({ isNew: true, name, foodId: slugify(name) });
     });
     it('should fall back to heard when newFoodName is blank', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: 'kabocha', foodId: null, newFoodName: '   ' })] }), ctx());
@@ -239,8 +250,8 @@ describe('toVoiceDraft', () => {
       expect(q.pick?.kind).toBe('variant');
       expect(q.pick?.choices).toEqual([
         { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast' },
-        // The same choice the unknown-food question offers: Save creates « de la dinde » as a new food.
-        { isNew: true, foodId: 'de-la-dinde', name: 'de la dinde', label: 'Add “de la dinde”' },
+        // The same choice the unknown-food question offers: Save creates « dinde » as a new food.
+        { isNew: true, foodId: 'dinde', name: 'dinde', label: 'Add “dinde”' },
       ]);
       expect(q).toMatchObject({ amountOpen: false, quantity: 2, unit: 'tsp' });
       expect(q.food).toBeUndefined();
@@ -267,7 +278,7 @@ describe('toVoiceDraft', () => {
       const choices = d.questions[0].pick?.choices ?? [];
       expect(choices.filter((c) => !c.isNew).map((c) => c.foodId).sort())
         .toEqual(['egg-white-boiled', 'egg-whole-boiled', 'egg-yolk']);
-      expect(choices.at(-1)).toMatchObject({ isNew: true, name: "de l'œuf" });
+      expect(choices.at(-1)).toMatchObject({ isNew: true, name: 'œuf' });
     });
     it('should ask even when the words are the food\'s exact name', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: 'silken tofu', foodId: 'silken-tofu', alternatives: [] })] }),
