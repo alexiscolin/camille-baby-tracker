@@ -101,6 +101,25 @@ export function comparable(words: string): string {
 const comparableNames = (food: CatalogEntry) =>
   [food.name, food.nameJa].filter((name): name is string => name !== undefined).map(comparable);
 
+/** Fewest characters the words heard need to look up other foods by name: « ail » is in "quail egg". */
+const MIN_SIBLING_WORDS = 4;
+/** Words that name more foods than one question shows (« tofu », « rice ») are too generic to offer any. */
+const MAX_SIBLING_MATCHES = MAX_ALTERNATIVES + 1;
+
+/**
+ * The catalog foods offered with the ones the model named: the other foods whose name or Japanese
+ * name holds the words heard (« senbei » → the baby senbei and the shoyu one), most used first, up
+ * to the alternatives cap. Only ever added to a question asked anyway.
+ */
+function withSiblings(heard: string, named: CatalogEntry[], alternatives: CatalogEntry[], catalog: Map<string, CatalogEntry>) {
+  const said = comparable(heard);
+  if ([...said].length < MIN_SIBLING_WORDS) return alternatives;
+  const matches = [...catalog.values()].filter((food) => comparableNames(food).some((name) => name.includes(said)));
+  if (matches.length > MAX_SIBLING_MATCHES) return alternatives;
+  const siblings = matches.filter((food) => !named.includes(food) && !alternatives.includes(food)).sort(byUsageThenName);
+  return [...alternatives, ...siblings].slice(0, MAX_ALTERNATIVES);
+}
+
 /**
  * The words said are exactly the chosen food's name or Japanese name (« silken tofu ») and no
  * alternative's name contains them: no variant to ask. Words inside a more specific variant's
@@ -189,7 +208,8 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    const entries = named ? [named, ...alternatives.filter((a) => a !== named)] : alternatives;
+    const offered = withSiblings(item.heard, named ? [named] : [], alternatives.filter((a) => a !== named), catalog);
+    const entries = named ? [named, ...offered] : offered;
     question.pick = { kind: 'unknown', choices: withNewFood(item, entries, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
   }
@@ -200,7 +220,7 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   if (firstIntroduction
     || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {
     const question = baseQuestion(item, amount);
-    const entries = [chosen, ...alternatives].sort(byUsageThenName);
+    const entries = [chosen, ...withSiblings(item.heard, [chosen], alternatives, catalog)].sort(byUsageThenName);
     const choices = firstIntroduction ? withNewFood(item, entries, catalog, escapeLabel) : toChoices(entries);
     question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
