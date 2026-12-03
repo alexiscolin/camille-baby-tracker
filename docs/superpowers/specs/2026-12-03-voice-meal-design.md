@@ -112,7 +112,7 @@ recording is well under 1 MB.
   - when the speech names the variant (« tofu soyeux », « silken tofu »,
     « kinu », « tofu ferme », « jaune d'œuf », « okayu 7 pour 1 », a
     Japanese variant name), return no alternatives; alternatives are only for
-    words that could equally mean several foods ("du tofu", "de l'œuf",
+    words that do not name one variant ("du tofu", "de l'œuf",
     "bouillie de riz"): then choose the variant the family uses most (see the
     list) and return the other plausible variants as alternatives. Egg follows
     the same rule (« œuf » alone → the other eggs; « jaune », « blanc »,
@@ -492,6 +492,9 @@ TDD per `CLAUDE.md`.
 - **No real API calls in the test suite.**
 - **Eval before shipping**: about 25 real recordings by the user, each with
   the expected meal, including generic "œuf", "tofu", "bouillie" phrases,
+  one generic family the prompt's examples do not name, with an allergen
+  variant (« des nouilles »: udon or soba, buckwheat, expected as a
+  question),
   the same foods said in Japanese and in French (« okayu » / « bouillie de
   riz »), amounts, refusals, a mentioned reaction, and days and times
   (« hier soir », « avant-hier midi », « mercredi », « à 11 h 30 »). Run by hand through the exact

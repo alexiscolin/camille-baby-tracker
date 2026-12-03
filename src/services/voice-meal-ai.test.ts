@@ -317,8 +317,11 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     for (const named of ['« tofu soyeux »', '« silken tofu »', '« kinu »', '« tofu ferme »', "« jaune d'œuf »", '« okayu 7 pour 1 »', '« momen »']) {
       expect(text).toContain(named);
     }
-    // Alternatives are kept for words that could equally mean several foods.
-    expect(text).toMatch(/Alternatives are only for words that could equally mean several foods/);
+    // Alternatives list every other variant the words could mean, even a less used one: they feed
+    // the allergen check, so the family's habit must not empty them.
+    expect(text).toMatch(/alternatives: other ids from the food list that could also be what was meant/);
+    expect(text).not.toMatch(/could equally/);
+    expect(text).toMatch(/Alternatives are only for words that do not name one variant/);
     expect(text).toMatch(/« du tofu », « de l'œuf », « bouillie de riz »/);
     // The egg rule is the same rule, not an exception that always asks.
     expect(text).not.toMatch(/always put the other egg variants/);
