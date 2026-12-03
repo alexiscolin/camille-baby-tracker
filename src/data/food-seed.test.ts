@@ -306,7 +306,7 @@ describe('food seed guidance fields', () => {
   });
 
   it.each([
-    ['honey', 12],
+    ['honey', 12], ['dried-shrimp', 24], ['hojicha', 19],
     ['sencha', 19], ['eringi-boiled', 19], ['tarako', 19], ['unagi-kabayaki', 19],
     ['shrimp-boiled', 24], ['crab-boiled', 24], ['oyster-cooked', 24], ['scallop-boiled', 24],
     ['konnyaku', 19],
@@ -314,6 +314,33 @@ describe('food seed guidance fields', () => {
     ['abalone-boiled', 72],
   ] as const)('should not suggest %s before %i months', (id, months) => {
     expect(get(id).minAgeMonths).toBe(months);
+  });
+
+  it('should pin the phase 0 safety notes and the sesame paste group', () => {
+    const shrimpOrCrab = 'Packs often warn that shrimp or crab may be mixed in.';
+    const exact: Record<string, string> = {
+      honey: 'Never before 12 months: risk of infant botulism, even cooked.',
+      'milk-low-fat': 'Whole-fat is advised under 3 (France).',
+      'yoghurt-low-fat': 'Whole-fat is advised under 3 (France).',
+      'swordfish-boiled': 'France: avoid before 3 (mercury); Japan sets no limit for children.',
+      'nori-tsukudani': 'Very salty: a pinch at most.',
+      hojicha: 'Contains caffeine. Japanese practice: from about 19 months; France: no tea before 3. Mugicha is caffeine-free.',
+      'beef-mince-cooked': 'Cook through: no pink in the middle.',
+      'pork-mince-cooked': 'Cook through: no pink in the middle.',
+      'chicken-mince-cooked': 'Cook through: no pink in the middle.',
+      'niboshi-powder': shrimpOrCrab,
+      'aosa-dried': shrimpOrCrab,
+      'soymilk-unsweetened': 'For cooking; not a substitute for milk or formula.',
+    };
+    for (const [id, note] of Object.entries(exact)) expect(get(id).note, id).toBe(note);
+    for (const id of ['shirasu', 'shirasuboshi', 'aonori-dried']) {
+      expect(get(id).note, id).toContain(shrimpOrCrab);
+    }
+    for (const id of ['ham-roast', 'wiener-sausage']) {
+      expect(get(id).note, id).toContain('Check the label: often egg, milk or soy.');
+    }
+    expect(get('tamago-bolo').note).toContain('Some brands add milk: check the label.');
+    expect(get('sesame-paste').group).toBe('protein');
   });
 
   it('should never suggest drinks, seasonings, oils or porridge textures', () => {
@@ -325,6 +352,9 @@ describe('food seed guidance fields', () => {
       'wheat-flour-soft', 'panko', 'gelatin-powder', 'kanten-powder', 'skim-milk-powder',
       'salt', 'sugar-white', 'soy-sauce-koikuchi', 'soy-sauce-usukuchi', 'miso-red', 'miso-white-sweet',
       'ketchup', 'curry-powder', 'lemon-juice', 'yuzu-juice', 'honey', 'kizami-kombu', 'matsutake',
+      'apple-juice', 'orange-juice', 'vegetable-juice', 'drinking-yoghurt', 'amazake',
+      'milk-low-fat', 'yoghurt-low-fat', 'swordfish-boiled', 'nori-tsukudani',
+      'rolled-oats-dry', 'udon-dried', 'hijiki-dried', 'shiitake-dried',
     ];
     for (const id of unsuggested) expect(get(id).suggest, id).toBe(false);
     for (const food of FOOD_SEED.filter((f) => f.group === 'fat' && f.id !== 'sesame-paste')) {
