@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import { toGrams } from './meal-nutrition';
+import { NON_SOLID_IDS } from './weaning-rules';
 import { NUTRIENT_KEYS, FOOD_GROUPS } from '../types/food';
 import type { BabyEvent } from '../types/events';
 import type { Food, FoodGroup, MealEvent, NutrientKey } from '../types/food';
@@ -16,7 +17,10 @@ function mealEvents(events: BabyEvent[]): MealEvent[] {
   return events.filter((event): event is MealEvent => event.type === 'meal');
 }
 
-/** Grams eaten per food group per day, with a zero row for days without meals. */
+/**
+ * Grams eaten per food group per day, with a zero row for days without meals. Water, teas, ORS,
+ * formula and breast milk are not food eaten: left out (cow milk stays, in dairy).
+ */
 export function buildGroupIntake(
   events: BabyEvent[],
   byId: Map<string, Food>,
@@ -33,7 +37,7 @@ export function buildGroupIntake(
     if (!totals) continue;
     for (const item of event.items) {
       const food = byId.get(item.foodId);
-      if (!food) continue;
+      if (!food || NON_SOLID_IDS.has(item.foodId)) continue;
       totals[food.group] += toGrams(item, food);
     }
   }
@@ -44,7 +48,7 @@ export function buildGroupIntake(
   });
 }
 
-/** Cumulative count of distinct foods ever eaten, up to and including each day. */
+/** Cumulative count of distinct foods ever eaten, up to and including each day, drinks left out as above. */
 export function buildVarietyCurve(
   events: BabyEvent[],
   days: { date: Date; label: string }[],
@@ -58,7 +62,9 @@ export function buildVarietyCurve(
     const key = format(event.timestamp.toDate(), DAY_FORMAT);
     const eaten = eatenByDay.get(key);
     if (!eaten) continue;
-    for (const item of event.items) eaten.add(item.foodId);
+    for (const item of event.items) {
+      if (!NON_SOLID_IDS.has(item.foodId)) eaten.add(item.foodId);
+    }
   }
 
   const seen = new Set<string>();

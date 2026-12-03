@@ -36,6 +36,11 @@ const meal = (date: Date, foodIds: string[]): BabyEvent => ({
   })),
 }) as BabyEvent;
 
+const drinksMeal = (date: Date, foodIds: string[]): BabyEvent => ({
+  ...meal(date, foodIds),
+  items: foodIds.map((id) => ({ foodId: id, name: id, quantity: 50, unit: 'ml' as const })),
+}) as BabyEvent;
+
 const pee = (date: Date): BabyEvent => ({
   id: `p-${date.toISOString()}`, babyId: 'b1', type: 'pee',
   timestamp: Timestamp.fromDate(date), createdBy: 'u1',
@@ -59,6 +64,16 @@ describe('buildGroupIntake', () => {
     const rows = buildGroupIntake([pee(D1)], byId, days);
     expect(rows[0].vegetable).toBe(0);
   });
+
+  // Logged at 50 ml by default, water added 50 g to Other on every log.
+  it('should leave out drinks that are not food, and keep cow milk', () => {
+    const water = { id: 'water', name: 'Water', group: 'other', gramsPerTsp: 5, unit: 'ml' } as Food;
+    const milk = { id: 'milk-whole', name: 'Cow milk', group: 'dairy', gramsPerTsp: 5, unit: 'ml' } as Food;
+    const drinks = new Map([...byId, ['water', water], ['milk-whole', milk]]);
+    const rows = buildGroupIntake([drinksMeal(D1, ['water', 'milk-whole'])], drinks, days);
+    expect(rows[0].other).toBe(0);
+    expect(rows[0].dairy).toBe(50);
+  });
 });
 
 describe('buildVarietyCurve', () => {
@@ -76,6 +91,11 @@ describe('buildVarietyCurve', () => {
 
   it('should ignore non-meal events', () => {
     expect(buildVarietyCurve([pee(D1)], days).map((c) => c.total)).toEqual([0, 0]);
+  });
+
+  it('should not count water, tea or formula as a new food, and count cow milk', () => {
+    const curve = buildVarietyCurve([drinksMeal(D1, ['water', 'barley-tea', 'formula-prepared', 'milk-whole'])], days);
+    expect(curve.map((c) => c.total)).toEqual([1, 1]);
   });
 });
 
