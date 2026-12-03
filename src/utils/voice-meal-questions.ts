@@ -1,5 +1,6 @@
 import type { FoodUnit, MealItem } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
+import { fitsFood, type AmountFood } from './voice-meal-amount';
 
 /**
  * Amounts offered when one must be asked: in the unit said when only its number was off (over the
@@ -14,6 +15,14 @@ export const AMOUNT_OPTIONS = {
 export type AmountUnit = keyof typeof AMOUNT_OPTIONS;
 
 export const isAmountUnit = (unit: FoodUnit): unit is AmountUnit => unit in AMOUNT_OPTIONS;
+
+/**
+ * The unit to ask an open amount in: the unit said when it fits the food (only its number was off:
+ * « 400 ml »), else the food's natural unit. None: teaspoons, see amountUnit.
+ */
+export function askedUnit(said: FoodUnit | undefined, food: AmountFood | undefined): FoodUnit | undefined {
+  return said && isAmountUnit(said) && fitsFood(said, food) ? said : food?.unit;
+}
 
 /** The unit an open amount is asked in, and saved in. */
 export const amountUnit = (q: VoiceQuestion): AmountUnit => (q.unit && isAmountUnit(q.unit) ? q.unit : 'tsp');

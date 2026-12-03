@@ -711,7 +711,8 @@ describe('toVoiceDraft', () => {
       const units = ctx({
         catalog: [
           ...CATALOG, fromSeed('yasai-haihain', 4), fromSeed('strawberry', 2), fromSeed('blueberry', 2),
-          fromSeed('milk-whole', 3), counted('three-grams', 3), counted('over-three-grams', 3.1),
+          fromSeed('milk-whole', 3), fromSeed('tamago-bolo', 3), fromSeed('raisin', 2),
+          counted('three-grams', 3), counted('over-three-grams', 3.1),
         ],
       });
 
@@ -751,6 +752,38 @@ describe('toVoiceDraft', () => {
       ] as const)('should cap pieces of %s at 40 only when a piece weighs 3 g or less (%s × %i)', (_label, foodId, quantity, ready) => {
         const d = toVoiceDraft(res({ items: [item({ heard: foodId, foodId, quantity, unit: 'piece' })] }), units);
         expect(d.ready.length, `${foodId} × ${quantity}`).toBe(ready ? 1 : 0);
+      });
+
+      it.each([
+        ['« un biberon de lait »: pieces of a drink', 'milk-whole', 1, 'piece', 'ml'],
+        ['« deux fraises »: millilitres of a counted food', 'strawberry', 2, 'ml', 'piece'],
+      ] as const)('should ask in the natural unit when the unit said does not fit the food, %s', (_label, foodId, quantity, unit, asked) => {
+        const d = toVoiceDraft(res({ items: [item({ heard: foodId, foodId, quantity, unit })] }), units);
+        expect(d.ready).toEqual([]);
+        expect(d.questions[0]).toMatchObject({ amountOpen: true, unit: asked, food: { foodId } });
+        expect(d.questions[0].quantity).toBeUndefined();
+      });
+
+      // Without a piece weight a count would silently become 30 g a piece: 10 raisins, 300 g and 6.9 mg of iron.
+      it.each([
+        ['« 10 bolos »', 'tamago-bolo'],
+        ['« 10 raisins secs »', 'raisin'],
+      ])('should ask a count of a seed food that has no piece weight, %s, in teaspoons', (heard, foodId) => {
+        const d = toVoiceDraft(res({ items: [item({ heard, foodId, quantity: 10, unit: 'piece' })] }), units);
+        expect(d.ready).toEqual([]);
+        expect(d.questions[0]).toMatchObject({ amountOpen: true, food: { foodId } });
+        expect(d.questions[0].unit).toBeUndefined();
+        expect(amountUnit(d.questions[0])).toBe('tsp');
+      });
+
+      it('should keep a count of a custom food, which a piece weighs 30 g for', () => {
+        const d = toVoiceDraft(res({ items: [item({ heard: 'deux crêpes', foodId: 'carrot', quantity: 2, unit: 'piece' })] }), units);
+        expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'piece' }]);
+      });
+
+      it('should keep a count of a seed food that has a piece weight', () => {
+        const d = toVoiceDraft(res({ items: [item({ heard: 'deux fraises', foodId: 'strawberry', quantity: 2, unit: 'piece' })] }), units);
+        expect(d.ready).toEqual([{ foodId: 'strawberry', name: expect.any(String), quantity: 2, unit: 'piece' }]);
       });
 
       it('should ask the amount in the picked food natural unit', () => {

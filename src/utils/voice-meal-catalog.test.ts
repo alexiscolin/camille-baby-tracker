@@ -52,6 +52,17 @@ describe('buildCatalog', () => {
     expect(catalog.find((e) => e.id === 'okayu-7x')).not.toHaveProperty('unit');
   });
 
+  // A seed food without a piece weight has no 30 g fallback in dictation: its counts are asked.
+  it('should mark the foods that have a seed row, whether the family has used them or not', () => {
+    const catalog = buildCatalog(
+      [food({ id: 'okayu-7x', name: 'Okayu', usageCount: 3 }), food({ id: 'kabocha-maison', name: 'Kabocha maison', usageCount: 2 })],
+      FOOD_SEED,
+    );
+    expect(catalog.find((e) => e.id === 'okayu-7x')?.seed).toBe(true);
+    expect(catalog.find((e) => e.id === 'tamago-bolo')?.seed).toBe(true);
+    expect(catalog.find((e) => e.id === 'kabocha-maison')).not.toHaveProperty('seed');
+  });
+
   it('should take allergens from the catalog row, or the seed row when seed-only', () => {
     const withAllergen = FOOD_SEED.find((s) => s.allergens.length > 0)!;
     const catalog = buildCatalog(

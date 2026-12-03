@@ -1,39 +1,17 @@
 import { format } from 'date-fns';
 import { slugify } from './slugify';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
-import type { FoodUnit, MealItem } from '../types/food';
+import type { MealItem } from '../types/food';
 import type {
   CatalogEntry, DraftContext, FoodChoice, VoiceDraft, VoiceHint, VoiceMealResponse,
   VoiceMealResponseItem, VoiceQuestion,
 } from '../types/voice-meal';
 import { MAX_ALTERNATIVES, shortLabels } from './voice-meal-response';
 import { resolveSpokenDay } from './spoken-day';
-import { isAmountUnit } from './voice-meal-questions';
+import { askedUnit } from './voice-meal-questions';
+import { validAmount, type Amount } from './voice-meal-amount';
 
-/** Per-unit ceilings: above these the amount is a mis-heard number, not a real one. */
-const MAX_QUANTITY: Record<FoodUnit, number> = { tsp: 30, g: 300, ml: 300, piece: 10 };
-/**
- * Tiny pieces are eaten by the handful: up to 40 of a food whose piece weighs 3 g or less (the
- * 1.7 g baby senbei, the 2.1 g blueberry). Only a food with a known piece weight qualifies.
- */
-const MAX_SMALL_PIECES = 40;
-const SMALL_PIECE_GRAMS = 3;
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-type Amount = { quantity: number; unit: FoodUnit };
-
-function maxQuantity(unit: FoodUnit, food: CatalogEntry | undefined): number {
-  const small = unit === 'piece' && food?.gramsPerPiece !== undefined && food.gramsPerPiece <= SMALL_PIECE_GRAMS;
-  return small ? MAX_SMALL_PIECES : MAX_QUANTITY[unit];
-}
-
-/** The amount when it is usable, null when it must be asked. `food`: the catalog food it is for, if any. */
-function validAmount(item: VoiceMealResponseItem, food: CatalogEntry | undefined): Amount | null {
-  const { quantity, unit } = item;
-  if (quantity === null || unit === null) return null;
-  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > maxQuantity(unit, food)) return null;
-  return { quantity, unit };
-}
 
 const byUsageThenName = (a: CatalogEntry, b: CatalogEntry) =>
   b.usageCount - a.usageCount || a.name.localeCompare(b.name);
@@ -177,18 +155,17 @@ function withNewFood(
 
 /**
  * Question fields shared by every kind: what was heard, what is still open, what was understood.
- * `food`: the settled food, whose natural unit an open amount is asked in unless one was said.
+ * `food`: the settled food. An open amount is asked in the unit said with its number when it fits
+ * that food (only the number was off: « 400 ml »), else in the food's natural unit.
  */
 function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?: CatalogEntry): VoiceQuestion {
   const question: VoiceQuestion = { id: crypto.randomUUID(), heard: item.heard, amountOpen: amount === null };
   if (amount) {
     question.quantity = amount.quantity;
     question.unit = amount.unit;
-  } else if (item.quantity !== null && item.unit !== null && isAmountUnit(item.unit)) {
-    // Only the number was off (« 400 ml »): the amount is asked in the unit said.
-    question.unit = item.unit;
-  } else if (food?.unit) {
-    question.unit = food.unit;
+  } else {
+    const unit = askedUnit(item.quantity === null ? undefined : item.unit ?? undefined, food);
+    if (unit) question.unit = unit;
   }
   if (item.acceptance) question.acceptance = item.acceptance;
   return question;
@@ -207,7 +184,7 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
   const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
-  const amount = validAmount(item, named);
+  const amount = validAmount(item.quantity, item.unit, named);
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);

@@ -17,11 +17,12 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
   const catalogIds = new Set(foods.map((f) => f.id));
 
   const fromCatalog = foods.map((f): CatalogEntry => {
-    const nameJa = seedById.get(f.id)?.nameJa;
+    const seedRow = seedById.get(f.id);
     return {
       id: f.id,
       name: f.name,
-      ...(nameJa ? { nameJa } : {}),
+      ...(seedRow?.nameJa ? { nameJa: seedRow.nameJa } : {}),
+      ...(seedRow ? { seed: true } : {}),
       usageCount: f.usageCount,
       allergens: f.allergens,
       ...units(f),
@@ -37,6 +38,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       usageCount: 0,
       allergens: s.allergens,
       ...units(s),
+      seed: true,
     }));
 
   return [...fromCatalog, ...fromSeed].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

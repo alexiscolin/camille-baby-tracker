@@ -155,7 +155,8 @@ export interface SeedFood {
   unit?: SeedUnit;
   /**
    * Edible weight in grams of one piece as it is usually given or sold: one senbei, one slice of
-   * bread, one egg. Absent: a piece counts as 30 g. A food can have one while it is spooned.
+   * bread, one egg. Absent: a piece counts as 30 g, and a dictated count of it is asked instead.
+   * A food can have one while it is spooned.
    */
   gramsPerPiece?: number;
   nutrients: Nutrients;
