@@ -1,0 +1,283 @@
+/*
+ * Dictate control. The toolbar sits on the Foods label's row; the panel wraps
+ * under it at full width (flex-basis 100% in a wrapping row, a plain block
+ * anywhere else). Every tap target is at least 44px tall.
+ *
+ * Indigo text on --color-primary-bg: primary-dark in light mode (5.6:1), but
+ * primary-light in dark mode, where primary-dark falls under 3:1.
+ */
+.toolbar {
+  --voice-action: var(--color-primary-dark);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  margin-left: auto;
+}
+
+.panel {
+  --voice-action: var(--color-primary-dark);
+  flex: 1 0 100%;
+  min-width: 0;
+  outline: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .toolbar,
+  .panel {
+    --voice-action: var(--color-primary-light);
+  }
+}
+
+/* ─── Buttons ─── */
+
+.dictateBtn,
+.solidBtn,
+.softBtn,
+.ghostBtn,
+.linkBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-height: 44px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.dictateBtn:disabled,
+.solidBtn:disabled,
+.softBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Inviting but not loud: the manual inputs stay the main path. */
+.dictateBtn {
+  padding: 0 var(--space-md);
+  background: var(--color-primary-bg);
+  color: var(--voice-action);
+  font-weight: 600;
+}
+
+/* The one filled button per state: Stop while recording, Analyse in the text box.
+   primary-dark, not primary: white on primary is 4.47:1, just under AA. */
+.solidBtn {
+  padding: 0 var(--space-md);
+  background: var(--color-primary-dark);
+  color: white;
+  font-weight: 600;
+}
+
+.softBtn {
+  padding: 0 var(--space-md);
+  background: var(--color-border-light);
+  color: var(--color-text);
+}
+
+.ghostBtn {
+  padding: 0 var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.linkBtn {
+  padding: 0 var(--space-sm);
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .dictateBtn:hover:not(:disabled),
+  .softBtn:hover:not(:disabled) {
+    background: var(--color-border);
+  }
+
+  .solidBtn:hover:not(:disabled) {
+    background: var(--color-primary);
+  }
+
+  .ghostBtn:hover,
+  .linkBtn:hover {
+    color: var(--color-text);
+  }
+}
+
+.offline {
+  padding: 0 var(--space-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* ─── Recording ─── */
+
+.recording {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+/* Red dot plus the word "Recording": the state never rests on colour alone. */
+.recDot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+/* Never fades below 0.4: the dot must stay visible on the dark surface. */
+@keyframes breathe {
+  50% { opacity: 0.4; }
+}
+
+.recTime {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Analysing ─── */
+
+.analysing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-left: var(--space-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.analysingText {
+  flex: 1;
+}
+
+.spinner {
+  flex-shrink: 0;
+  color: var(--voice-action);
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ─── Typed text ─── */
+
+.textBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.textLabel {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+/* Inherits the 16px input size: anything smaller makes iOS zoom on focus. */
+.textarea {
+  resize: vertical;
+  min-height: 5.5rem;
+  line-height: 1.5;
+}
+
+.textActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+/* ─── Done ─── */
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.heard {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.heardLabel {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+/* One quiet box for all hints: three stacked boxes weighed more than the rows. */
+.hints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-border-light);
+  list-style: none;
+}
+
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.hintIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ─── Error ─── */
+
+/* Calm on purpose: the red wash belongs to the emergency note in the reaction
+   block. Here the icon and the words carry it. */
+.error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.errorText {
+  flex: 1 1 12rem;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.errorIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-danger-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recDot,
+  .spinner {
+    animation: none;
+  }
+}

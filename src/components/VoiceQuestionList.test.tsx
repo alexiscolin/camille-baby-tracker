@@ -1,0 +1,109 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { VoiceQuestionList } from './VoiceQuestionList';
+import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
+
+const yolk: FoodChoice = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk' };
+const whole: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' };
+const white: FoodChoice = { foodId: 'egg-white', name: 'Egg white (boiled)', label: 'Egg white' };
+const kabocha: FoodChoice = { foodId: 'kabocha', name: 'Kabocha', label: 'Kabocha' };
+const newKabocha: FoodChoice = { foodId: 'kabocha-maison', name: 'Kabocha maison', label: 'Add as new', isNew: true };
+const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot' };
+
+const egg: VoiceQuestion = {
+  id: 'q-egg', heard: "de l'œuf", amountOpen: true,
+  pick: { kind: 'variant', choices: [yolk, whole, white] },
+};
+const homemade: VoiceQuestion = {
+  id: 'q-kabocha', heard: 'kabocha maison', amountOpen: false, quantity: 2, unit: 'tsp',
+  pick: { kind: 'unknown', choices: [kabocha, newKabocha] },
+};
+const someCarrot: VoiceQuestion = { id: 'q-carrot', heard: 'un peu de carotte', food: carrot, amountOpen: true };
+
+const EGG_LINE = "« de l'œuf » — which one?";
+const KABOCHA_LINE = '« kabocha maison » — not in your list';
+const CARROT_LINE = '« un peu de carotte » — how much?';
+
+describe('VoiceQuestionList', () => {
+  it('should render each question with its options and nothing pressed', () => {
+    render(<VoiceQuestionList questions={[egg, homemade, someCarrot]} onAnswer={vi.fn()} />);
+
+    const expected: [string, string[]][] = [
+      [EGG_LINE, ['Egg yolk', 'Whole egg', 'Egg white', 'Remove']],
+      [KABOCHA_LINE, ['Kabocha', 'Add as new', 'Remove']],
+      [CARROT_LINE, ['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Remove']],
+    ];
+    for (const [line, options] of expected) {
+      expect(screen.getByText(line)).toBeInTheDocument();
+      const group = screen.getByRole('group', { name: line });
+      const buttons = within(group).getAllByRole('button');
+      expect(buttons.map((b) => b.textContent)).toEqual(options);
+      for (const button of buttons) {
+        expect(button).not.toHaveAttribute('aria-pressed', 'true');
+        expect(button).toBeEnabled();
+      }
+    }
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('should call onAnswer with the choice, the amount, or remove', async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    render(<VoiceQuestionList questions={[egg, homemade, someCarrot]} onAnswer={onAnswer} />);
+
+    await user.click(within(screen.getByRole('group', { name: EGG_LINE })).getByRole('button', { name: 'Whole egg' }));
+    expect(onAnswer).toHaveBeenLastCalledWith('q-egg', { type: 'food', choice: whole });
+
+    await user.click(within(screen.getByRole('group', { name: KABOCHA_LINE })).getByRole('button', { name: 'Add as new' }));
+    expect(onAnswer).toHaveBeenLastCalledWith('q-kabocha', { type: 'food', choice: newKabocha });
+
+    const carrotGroup = within(screen.getByRole('group', { name: CARROT_LINE }));
+    for (const [label, quantity] of [['½ tsp', 0.5], ['1 tsp', 1], ['2 tsp', 2], ['3 tsp', 3]] as const) {
+      await user.click(carrotGroup.getByRole('button', { name: label }));
+      expect(onAnswer).toHaveBeenLastCalledWith('q-carrot', { type: 'amount', quantity });
+    }
+
+    await user.click(within(screen.getByRole('group', { name: KABOCHA_LINE })).getByRole('button', { name: 'Remove' }));
+    expect(onAnswer).toHaveBeenLastCalledWith('q-kabocha', { type: 'remove' });
+    expect(onAnswer).toHaveBeenCalledTimes(7);
+  });
+
+  it('should show the amount options after the food is answered', () => {
+    const { rerender } = render(<VoiceQuestionList questions={[egg]} onAnswer={vi.fn()} />);
+    const answered: VoiceQuestion = { id: 'q-egg', heard: "de l'œuf", food: yolk, amountOpen: true };
+    rerender(<VoiceQuestionList questions={[answered]} onAnswer={vi.fn()} />);
+
+    const group = screen.getByRole('group', { name: "« de l'œuf » — how much?" });
+    expect(within(group).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Remove']);
+    expect(screen.queryByRole('button', { name: 'Whole egg' })).not.toBeInTheDocument();
+  });
+
+  it('should render nothing without questions', () => {
+    const { container } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('should keep each question bound to its id when one above is removed', () => {
+    const { rerender } = render(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={vi.fn()} />);
+    const carrotGroup = screen.getByRole('group', { name: CARROT_LINE });
+    rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={vi.fn()} />);
+    expect(screen.getByRole('group', { name: CARROT_LINE })).toBe(carrotGroup);
+  });
+
+  it('should move focus to the next question once one is answered', async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const { rerender } = render(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={onAnswer} />);
+    await user.click(screen.getByRole('button', { name: 'Whole egg' }));
+    rerender(<VoiceQuestionList questions={[{ ...egg, pick: undefined, food: whole }, someCarrot]} onAnswer={onAnswer} />);
+    // Same question, now asking the amount: focus stays on it.
+    expect(screen.getByRole('group', { name: "« de l'œuf » — how much?" })).toHaveFocus();
+
+    await user.click(within(screen.getByRole('group', { name: "« de l'œuf » — how much?" })).getByRole('button', { name: '1 tsp' }));
+    rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={onAnswer} />);
+    expect(screen.getByRole('group', { name: CARROT_LINE })).toHaveFocus();
+  });
+});
