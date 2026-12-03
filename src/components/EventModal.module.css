@@ -152,6 +152,15 @@
   color: var(--color-text-secondary);
 }
 
+/* The Foods label and the Dictate control share a row; the control's state
+   panel (flex-basis 100%) wraps under them at full width. */
+.foodsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
 .segmented {
   display: flex;
   gap: 0;
