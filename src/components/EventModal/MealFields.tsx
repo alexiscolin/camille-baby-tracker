@@ -3,6 +3,8 @@ import { FoodTagInput } from '../FoodTagInput';
 import { SegmentedControl } from '../SegmentedControl';
 import { VoiceMealInput } from '../VoiceMealInput';
 import { VoiceQuestionList } from '../VoiceQuestionList';
+import { FOOD_SEED } from '../../data/food-seed';
+import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
 import { MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
@@ -63,6 +65,8 @@ const EMERGENCY_REMINDER =
   'Some of these symptoms can be systemic. If you are worried about your baby, '
   + 'contact emergency services (119 in Japan, 15 or 112 in France) or your pediatrician now.';
 
+const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
+
 const NEW_FOOD_HINT = 'New food. Best in the morning, alone, then wait 3 days.';
 
 interface MealFieldsProps {
@@ -80,6 +84,8 @@ interface MealFieldsProps {
   /** True while a dictation is recording or analysing: saving then would drop it. */
   onVoiceBusyChange: (busy: boolean) => void;
   /** `disabled`: the catalog is loading or the meal is saving. */
+  /** Baby's age in whole months at the meal's date. Unknown without a birth date. */
+  ageMonths?: number;
   voice: { allowSlotTime: boolean; formDay: string; formTime: string; disabled: boolean };
 }
 
@@ -95,6 +101,7 @@ export function MealFields({
   onAnswerQuestion,
   onVoiceDraft,
   onVoiceBusyChange,
+  ageMonths,
   voice,
 }: MealFieldsProps) {
   const baseId = useId();
@@ -223,6 +230,11 @@ export function MealFields({
                   {item.acceptance ? ` · ${ACCEPTANCE_LABELS[item.acceptance]}` : ''}
                 </span>
               </button>
+
+              {(() => {
+                const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
+                return hint ? <p className={styles.foodHint}>{hint}</p> : null;
+              })()}
 
               {expandedItem === index && (
                 <div className={styles.itemPanel}>
