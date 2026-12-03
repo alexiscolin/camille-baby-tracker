@@ -91,7 +91,10 @@ function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]
     || alternatives.some((a) => a.usageCount > chosen.usageCount);
 }
 
-/** Listed alternatives, then the catalog food the new name would collide with, else Add as new. */
+/**
+ * Listed alternatives, then the catalog food the new name would collide with, else a button that
+ * names the food it creates (« Add “Crepe” »), so a name the model wrote is seen before the tap.
+ */
 function unknownFoodChoices(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): FoodChoice[] {
   const entries = knownAlternatives(item, catalog);
   const name = (item.newFoodName?.trim() || item.heard.trim()).slice(0, MAX_FOOD_NAME_LENGTH).trim();
@@ -99,7 +102,7 @@ function unknownFoodChoices(item: VoiceMealResponseItem, catalog: Map<string, Ca
   const existing = catalog.get(sameId);
   if (existing && !entries.includes(existing)) entries.push(existing);
   const choices = toChoices(entries);
-  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: 'Add as new' });
+  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: `Add “${name}”` });
   return choices;
 }
 

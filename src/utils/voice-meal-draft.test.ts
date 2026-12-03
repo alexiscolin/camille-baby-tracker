@@ -59,7 +59,7 @@ describe('toVoiceDraft', () => {
   });
 
   describe('unknown food', () => {
-    it('should ask when foodId is null, offering listed alternatives then Add as new', () => {
+    it('should ask when foodId is null, offering listed alternatives then Add with the name it creates', () => {
       const d = toVoiceDraft(res({
         items: [item({ heard: 'kabocha maison', foodId: null, newFoodName: 'Home kabocha', alternatives: ['pumpkin', 'nope', 'carrot'] })],
       }), ctx());
@@ -71,7 +71,7 @@ describe('toVoiceDraft', () => {
       expect(q.pick?.choices).toEqual([
         { foodId: 'pumpkin', name: 'Pumpkin', label: 'Pumpkin' },
         { foodId: 'carrot', name: 'Carrot', label: 'Carrot' },
-        { isNew: true, foodId: 'home-kabocha', name: 'Home kabocha', label: 'Add as new' },
+        { isNew: true, foodId: 'home-kabocha', name: 'Home kabocha', label: 'Add “Home kabocha”' },
       ]);
       expect(q.food).toBeUndefined();
       expect(q.amountOpen).toBe(false);
@@ -79,12 +79,12 @@ describe('toVoiceDraft', () => {
     it('should treat an id missing from the catalog as unknown and fall back to heard for the new name', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: '  kabocha  ', foodId: 'ghost' })] }), ctx());
       expect(d.questions[0].pick?.choices).toEqual([
-        { isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add as new' },
+        { isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add “kabocha”' },
       ]);
     });
     it('should fall back to heard when newFoodName is blank', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: 'kabocha', foodId: null, newFoodName: '   ' })] }), ctx());
-      expect(d.questions[0].pick?.choices).toEqual([{ isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add as new' }]);
+      expect(d.questions[0].pick?.choices).toEqual([{ isNew: true, foodId: 'kabocha', name: 'kabocha', label: 'Add “kabocha”' }]);
     });
     it('should offer the catalog entry instead of Add as new when the new name matches its id', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: 'pumpkin', foodId: null, newFoodName: 'Pumpkin' })] }), ctx());

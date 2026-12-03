@@ -10,7 +10,7 @@ const AMOUNTS = [
   { quantity: 3, label: '3 tsp' },
 ] as const;
 
-/** The settled food as the parent knows it: its short label, else its full name ("Add as new" is a button, not a name). */
+/** The settled food as the parent knows it: its short label, else its full name (« Add “…” » is a button, not a name). */
 const foodName = (food: FoodChoice) => (food.isNew ? food.name : food.label || food.name);
 
 /**

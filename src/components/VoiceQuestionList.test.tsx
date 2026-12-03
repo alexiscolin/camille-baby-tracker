@@ -8,7 +8,7 @@ const yolk: FoodChoice = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label:
 const whole: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' };
 const white: FoodChoice = { foodId: 'egg-white', name: 'Egg white (boiled)', label: 'Egg white' };
 const kabocha: FoodChoice = { foodId: 'kabocha', name: 'Kabocha', label: 'Kabocha' };
-const newKabocha: FoodChoice = { foodId: 'kabocha-maison', name: 'Kabocha maison', label: 'Add as new', isNew: true };
+const newKabocha: FoodChoice = { foodId: 'kabocha-maison', name: 'Kabocha maison', label: 'Add “Kabocha maison”', isNew: true };
 const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot' };
 
 const egg: VoiceQuestion = {
@@ -31,7 +31,7 @@ describe('VoiceQuestionList', () => {
 
     const expected: [string, string[]][] = [
       [EGG_LINE, ['Egg yolk', 'Whole egg', 'Egg white', 'Remove']],
-      [KABOCHA_LINE, ['Kabocha', 'Add as new', 'Remove']],
+      [KABOCHA_LINE, ['Kabocha', 'Add “Kabocha maison”', 'Remove']],
       [CARROT_LINE, ['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Remove']],
     ];
     for (const [line, options] of expected) {
@@ -56,7 +56,7 @@ describe('VoiceQuestionList', () => {
     await user.click(within(screen.getByRole('group', { name: EGG_LINE })).getByRole('button', { name: 'Whole egg' }));
     expect(onAnswer).toHaveBeenLastCalledWith('q-egg', { type: 'food', choice: whole });
 
-    await user.click(within(screen.getByRole('group', { name: KABOCHA_LINE })).getByRole('button', { name: 'Add as new' }));
+    await user.click(within(screen.getByRole('group', { name: KABOCHA_LINE })).getByRole('button', { name: 'Add “Kabocha maison”' }));
     expect(onAnswer).toHaveBeenLastCalledWith('q-kabocha', { type: 'food', choice: newKabocha });
 
     const carrotGroup = within(screen.getByRole('group', { name: CARROT_LINE }));

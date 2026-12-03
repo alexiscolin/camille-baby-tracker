@@ -1028,14 +1028,14 @@ describe('EventModal — dictating a meal', () => {
       amountOpen: true,
       pick: {
         kind: 'unknown',
-        choices: [{ foodId: 'kabocha-maison', name: 'Kabocha maison', label: 'Add as new', isNew: true }],
+        choices: [{ foodId: 'kabocha-maison', name: 'Kabocha maison', label: 'Add “Kabocha maison”', isNew: true }],
       },
     };
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
 
     dictate({ questions: [homemade] });
     const question = screen.getByRole('group', { name: '« kabocha maison » — not in your list' });
-    await user.click(within(question).getByRole('button', { name: 'Add as new' }));
+    await user.click(within(question).getByRole('button', { name: 'Add “Kabocha maison”' }));
     const amount = screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much?' });
     await user.click(within(amount).getByRole('button', { name: '1 tsp' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
