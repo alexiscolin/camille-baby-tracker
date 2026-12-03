@@ -12,9 +12,12 @@ import { isAmountUnit } from './voice-meal-questions';
 
 /** Per-unit ceilings: above these the amount is a mis-heard number, not a real one. */
 const MAX_QUANTITY: Record<FoodUnit, number> = { tsp: 30, g: 300, ml: 300, piece: 10 };
-/** Tiny pieces (bolo, baby senbei, berries, raisins) are eaten by the handful: up to 40. */
+/**
+ * Tiny pieces are eaten by the handful: up to 40 of a food whose piece weighs 3 g or less (the
+ * 1.7 g baby senbei, the 2.1 g blueberry). Only a food with a known piece weight qualifies.
+ */
 const MAX_SMALL_PIECES = 40;
-const SMALL_PIECE_GRAMS = 2;
+const SMALL_PIECE_GRAMS = 3;
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type Amount = { quantity: number; unit: FoodUnit };

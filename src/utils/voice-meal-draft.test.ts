@@ -701,11 +701,19 @@ describe('toVoiceDraft', () => {
       expect(d.questions[0].unit).toBeUndefined();
     });
     describe('in the food natural unit', () => {
-      const haihain: CatalogEntry = { id: 'yasai-haihain', name: 'Haihain', nameJa: '野菜ハイハイン', usageCount: 4, allergens: [], unit: 'piece', gramsPerPiece: 1.7 };
-      const strawberry: CatalogEntry = { id: 'strawberry', name: 'Strawberry', usageCount: 2, allergens: [], unit: 'piece', gramsPerPiece: 16.7 };
-      const twoGrams: CatalogEntry = { id: 'blueberry', name: 'Blueberry', usageCount: 2, allergens: [], unit: 'piece', gramsPerPiece: 2 };
-      const milk: CatalogEntry = { id: 'milk-whole', name: 'Cow milk', usageCount: 3, allergens: ['milk'], unit: 'ml' };
-      const units = ctx({ catalog: [...CATALOG, haihain, strawberry, twoGrams, milk] });
+      // The real seed rows, so the ceilings are tested at the weights the app uses.
+      const fromSeed = (id: string, usageCount: number): CatalogEntry => ({
+        ...buildCatalog([], FOOD_SEED).find((e) => e.id === id)!, usageCount,
+      });
+      const counted = (id: string, gramsPerPiece: number): CatalogEntry => ({
+        id, name: id, usageCount: 1, allergens: [], unit: 'piece', gramsPerPiece,
+      });
+      const units = ctx({
+        catalog: [
+          ...CATALOG, fromSeed('yasai-haihain', 4), fromSeed('strawberry', 2), fromSeed('blueberry', 2),
+          fromSeed('milk-whole', 3), counted('three-grams', 3), counted('over-three-grams', 3.1),
+        ],
+      });
 
       it('should ask a vague amount of a counted food as 1, 2, 3 or 4 pieces', () => {
         const d = toVoiceDraft(res({ items: [item({ heard: 'du senbei', foodId: 'yasai-haihain', quantity: null, unit: null })] }), units);
@@ -734,10 +742,13 @@ describe('toVoiceDraft', () => {
       it.each([
         ['a 1.7 g senbei', 'yasai-haihain', 40, true],
         ['a 1.7 g senbei', 'yasai-haihain', 41, false],
-        ['a 2 g berry', 'blueberry', 40, true],
+        ['a 2.1 g blueberry', 'blueberry', 40, true],
+        ['a 3 g piece', 'three-grams', 40, true],
+        ['a 3.1 g piece', 'over-three-grams', 10, true],
+        ['a 3.1 g piece', 'over-three-grams', 11, false],
         ['a 16.7 g strawberry', 'strawberry', 10, true],
         ['a 16.7 g strawberry', 'strawberry', 11, false],
-      ] as const)('should cap pieces of %s at 40 only when a piece weighs 2 g or less (%s × %i)', (_label, foodId, quantity, ready) => {
+      ] as const)('should cap pieces of %s at 40 only when a piece weighs 3 g or less (%s × %i)', (_label, foodId, quantity, ready) => {
         const d = toVoiceDraft(res({ items: [item({ heard: foodId, foodId, quantity, unit: 'piece' })] }), units);
         expect(d.ready.length, `${foodId} × ${quantity}`).toBe(ready ? 1 : 0);
       });
