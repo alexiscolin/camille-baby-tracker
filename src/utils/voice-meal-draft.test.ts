@@ -35,10 +35,14 @@ const item = (over: Partial<VoiceMealResponseItem> = {}): VoiceMealResponseItem 
   quantity: 2, unit: 'tsp', acceptance: null, ...over,
 });
 
-const res = (over: Partial<VoiceMealResponse> = {}): VoiceMealResponse => ({
-  transcript: 'x', mealSlot: null, time: null, daysAgo: null, weekday: null, dayOfMonth: null, month: null,
-  dayVague: false, multipleMeals: false, mentionsReaction: false, items: [item()], ...over,
-});
+/** As in a real answer, the transcript holds the words said for every food, unless a test sets it. */
+const res = (over: Partial<VoiceMealResponse> = {}): VoiceMealResponse => {
+  const items = over.items ?? [item()];
+  return {
+    transcript: items.map((i) => i.heard).join(', '), mealSlot: null, time: null, daysAgo: null, weekday: null,
+    dayOfMonth: null, month: null, dayVague: false, multipleMeals: false, mentionsReaction: false, items, ...over,
+  };
+};
 
 describe('toVoiceDraft', () => {
   describe('ready rows', () => {
@@ -307,9 +311,9 @@ describe('toVoiceDraft', () => {
       });
     it('should match a name said without its accents, after « des » or « de l\' »', () => {
       const catalog: CatalogEntry[] = [
-        { id: 'pates-ble', name: 'Pâtes de blé', usageCount: 0, allergens: ['wheat'] },
+        { id: 'pates-ble', name: 'Pâtes de blé', usageCount: 1, allergens: ['wheat'] },
         { id: 'pates-riz', name: 'Pâtes de riz', usageCount: 2, allergens: [] },
-        { id: 'avoine-entiere', name: 'Avoine entière', usageCount: 0, allergens: [] },
+        { id: 'avoine-entiere', name: 'Avoine entière', usageCount: 1, allergens: [] },
         { id: 'avoine-fine', name: 'Avoine fine', usageCount: 3, allergens: [] },
       ];
       const d = toVoiceDraft(res({
@@ -342,6 +346,24 @@ describe('toVoiceDraft', () => {
       expect(d.ready).toEqual([]);
       expect(d.questions[0].pick?.kind).toBe('variant');
       expect(d.questions[0].pick?.choices.map((c) => c.foodId).sort()).toEqual([chosen, alternative].sort());
+    });
+    it('should still ask « du raisin » when the family never used raisin: a French word can be an English name', () => {
+      // « raisin » is French for grapes, and the seed's English name of dried raisin.
+      const catalog = buildCatalog([], FOOD_SEED);
+      const d = toVoiceDraft(res({ items: [item({ heard: 'du raisin', foodId: 'raisin', alternatives: ['grape'] })] }), ctx({ catalog }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId).sort()).toEqual(['grape', 'raisin']);
+    });
+    it('should still ask when heard is a name the model wrote, not words of the transcript', () => {
+      const d = toVoiceDraft(res({ transcript: 'du tofu, deux cuillères', items: [silkenTofu({ heard: 'Silken tofu' })] }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+    it('should find the words inside a longer transcript, in any case or accent', () => {
+      const d = toVoiceDraft(res({ transcript: 'Ce midi, DU SILKEN TOFU, deux cuillères.', items: [silkenTofu({ heard: 'silken tofu' })] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
     });
     it('should still ask when the words are inside an alternative\'s English name', () => {
       const catalog: CatalogEntry[] = [

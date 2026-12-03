@@ -96,10 +96,14 @@ const comparableNames = (food: CatalogEntry) =>
  * The words said are exactly the chosen food's name or Japanese name (« silken tofu ») and no
  * alternative's name contains them: no variant to ask. Words inside a more specific variant's
  * name (« もやし » in 大豆もやし) are generic, so the model's hesitation is still asked.
+ * Only for a food the family already uses (« du raisin » is French for grapes, and the English
+ * name of dried raisins), and only for words found in the transcript: `heard` is the model's
+ * own writing, and a rewritten one must not override the alternatives it listed.
  */
-function namesOnlyChosen(heard: string, chosen: CatalogEntry, alternatives: CatalogEntry[]): boolean {
+function namesOnlyChosen(heard: string, transcript: string, chosen: CatalogEntry, alternatives: CatalogEntry[]): boolean {
+  if (chosen.usageCount === 0) return false;
   const said = comparable(heard);
-  if (said === '' || !comparableNames(chosen).includes(said)) return false;
+  if (said === '' || !comparable(transcript).includes(said) || !comparableNames(chosen).includes(said)) return false;
   return !alternatives.some((alternative) => comparableNames(alternative).some((name) => name.includes(said)));
 }
 
@@ -152,7 +156,7 @@ type Settled =
   | { kind: 'row'; settles: string; row: MealItem }
   | { kind: 'question'; settles: string | null; question: VoiceQuestion };
 
-function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): Settled {
+function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   const amount = validAmount(item);
   if (!chosen) {
@@ -162,7 +166,7 @@ function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEnt
   }
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   // Only an exact name that no alternative shares skips the question: « tofu » is still asked.
-  if (!namesOnlyChosen(item.heard, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown)) {
+  if (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown)) {
     const question = baseQuestion(item, amount);
     question.pick = { kind: 'variant', choices: toChoices([chosen, ...alternatives].sort(byUsageThenName)) };
     return { kind: 'question', settles: null, question };
@@ -206,7 +210,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   let asked: VoiceQuestion[] = [];
   for (const item of res.items) {
     // Decided first: a food question whose guess is already in the meal still offers the other variants.
-    const result = settleItem(item, catalog);
+    const result = settleItem(item, res.transcript, catalog);
     if (isDuplicate(result, settled)) {
       hints.add('duplicate');
       continue;
