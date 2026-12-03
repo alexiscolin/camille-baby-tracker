@@ -61,7 +61,7 @@ const SYMPTOMS = Object.keys(SYMPTOM_LABELS) as ReactionSymptom[];
  */
 const EMERGENCY_REMINDER =
   'Some of these symptoms can be systemic. If you are worried about your baby, '
-  + 'contact emergency services (119 in Japan) or your pediatrician now.';
+  + 'contact emergency services (119 in Japan, 15 or 112 in France) or your pediatrician now.';
 
 const NEW_FOOD_HINT = 'New food. Best in the morning, alone, then wait 3 days.';
 

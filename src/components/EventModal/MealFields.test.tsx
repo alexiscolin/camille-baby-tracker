@@ -93,6 +93,8 @@ describe('MealFields', () => {
     await user.click(screen.getByRole('button', { name: /log a reaction/i }));
     await user.click(await screen.findByRole('button', { name: /wheezing/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/emergency/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/119 in Japan/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/(15|112) in France/);
   });
 
   it('should not warn for a local rash alone', async () => {
