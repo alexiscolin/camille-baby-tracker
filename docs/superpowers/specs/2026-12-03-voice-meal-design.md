@@ -445,6 +445,14 @@ Also checked during the spike, on the installed iPhone app:
   after the tap (« hier soir… ») are captured.
 - With a call holding the mic, Dictate shows "unavailable"; after the call,
   Retry reopens the mic.
+- Whether the reCAPTCHA badge appears (bottom-right) after the first
+  dictation in the installed app. If it does, hide it with
+  `.grecaptcha-badge { visibility: hidden; }` (`visibility`, not `display`)
+  and show the attribution Google requires near Dictate instead: "This site
+  is protected by reCAPTCHA and the Google
+  [Privacy Policy](https://policies.google.com/privacy) and
+  [Terms of Service](https://policies.google.com/terms) apply." Spike
+  finding only: no code until then.
 
 **Hard stop after the spike** if (1) or (2) fails, or the first recordings
 look poor: report to the user before building on. If only (1) fails, the
