@@ -306,7 +306,7 @@ export function SettingsPage({ familyId, babyId, baby }: SettingsPageProps) {
             />
             {baby?.milkSource === 'cow' && ageMonths < 12 && (
               <p className={styles.hint}>
-                Cow&apos;s milk is usually introduced as a drink from 12 months.
+                Cow&apos;s milk as a main drink is advised from 12 months.
               </p>
             )}
           </div>

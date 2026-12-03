@@ -7,10 +7,15 @@ import type { Food, NutrientKey, Nutrients } from '../types/food';
 const DAY_FORMAT = 'yyyy-MM-dd';
 
 /**
- * Which seed row stands in for each milk. Both rows are held per 100 mL — the
- * 成分表 publishes 人乳 per 100 g and gives the conversion in its own 備考
- * (100 mL = 101.7 g), so the density is applied once, in the seed, instead of
- * being a factor every caller has to remember. Formula was already per 100 mL.
+ * Which seed row stands in for each milk. The human milk and formula rows are
+ * held per 100 mL — the 成分表 publishes 人乳 per 100 g and gives the
+ * conversion in its own 備考 (100 mL = 101.7 g), so the density is applied
+ * once, in the seed, instead of being a factor every caller has to remember.
+ * Formula was already per 100 mL.
+ *
+ * `milk-whole` is the exception: it stays per 100 g, and 100 mL weighs 103.2 g,
+ * so treating 100 mL as 100 g under-credits by 3 %. That is accepted: it is
+ * negligible on iron and errs toward suggesting iron.
  *
  * `mixed` deliberately uses human milk rather than a blend: formula is
  * iron-fortified at roughly twenty times the level, so assuming it would hide
@@ -26,9 +31,7 @@ export const MILK_FOOD_ID: Record<MilkSource, string | null> = {
 };
 
 /**
- * How each milk reads in a sentence. `cow` is credited with the whole-milk row
- * (per 100 g, so 100 mL is treated as 100 g: a 3 % under-credit that errs
- * toward suggesting iron), never formula's added iron.
+ * How each milk reads in a sentence.
  */
 export const MILK_NAME: Record<MilkSource, string> = {
   breast: 'breast milk',

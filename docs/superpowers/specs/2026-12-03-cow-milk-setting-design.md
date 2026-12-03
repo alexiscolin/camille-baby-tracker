@@ -18,7 +18,7 @@ This was found by the 2026-12-03 gap analysis (N2). The user approved this desig
 1. **The type.** `MilkSource` gains `'cow'`.
    - It maps to the seed row `milk-whole` in `MILK_FOOD_ID`.
    - Its assumed daily volume is the band's `milkMl`, which is 450 ml from 12 months. The parent can still edit it.
-2. **The setting.** The Settings label is "Cow's milk (12 m+)". It is offered at every age: the age is a hint, not a block (advisory rule).
+2. **The setting.** The segment label is `Cow`. Under 12 months, a hint reads "Cow's milk as a main drink is advised from 12 months." It is offered at every age: the age is a hint, not a block (advisory rule).
 3. **The rules.** `firestore.rules` accepts `'cow'` in `milkSource`.
    - **Deploy the rules before the app**: `firebase deploy --only firestore:rules`. CI deploys only hosting. The new rules are backward compatible, and an app shipped first would fail to save "Cow's milk".
 4. **Density.** `milk-whole` is per 100 g. Its 100 ml weighs 103.2 g, so treating 100 ml as 100 g under-credits by 3 %. That is accepted: the error is negligible on iron, and it errs toward suggesting iron.

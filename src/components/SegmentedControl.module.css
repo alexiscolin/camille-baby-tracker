@@ -23,8 +23,10 @@
 }
 
 /* Narrow phones: four options at 16px side padding need 295px and only get
-   266px inside the page gutters, so "Coverage" / "Snack" were cut off. */
-@media (max-width: 380px) {
+   266px inside the page gutters, so "Coverage" / "Snack" were cut off. The
+   milk picker has five: about 335px at 16px, against about 294px available at
+   390px. At 8px padding it needs about 255px, which fits. */
+@media (max-width: 440px) {
   .segmentBtn {
     padding-left: var(--space-sm);
     padding-right: var(--space-sm);

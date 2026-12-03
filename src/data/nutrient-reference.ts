@@ -226,7 +226,7 @@ function bandFor(ageMonths: number): Band | null {
  * reference values were derived against; formula uses the makers' own feeding
  * tables, which are much higher. Mixed takes the breast figure: it credits less
  * milk, which is the side that errs toward suggesting food rather than away
- * from it.
+ * from it. Cow's milk takes the band's `milkMl`.
  */
 export function ASSUMED_MILK_ML(ageMonths: number, source: MilkSource = 'breast'): number {
   if (source === 'none') return 0;

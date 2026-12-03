@@ -81,13 +81,25 @@ describe('SettingsPage', () => {
   it('should hint that cow\'s milk is a 12 months on drink for a younger baby', () => {
     render(<SettingsPage {...baseProps}
       baby={makeBaby({ milkSource: 'cow', birthDate: Timestamp.fromDate(subMonths(new Date(), 10)) })} />);
-    expect(screen.getByText(/cow's milk is usually introduced as a drink from 12 months/i)).toBeInTheDocument();
+    expect(screen.getByText(/cow's milk as a main drink is advised from 12 months/i)).toBeInTheDocument();
   });
 
   it('should not hint about cow\'s milk once she is past 12 months', () => {
     render(<SettingsPage {...baseProps}
       baby={makeBaby({ milkSource: 'cow', birthDate: Timestamp.fromDate(subMonths(new Date(), 14)) })} />);
-    expect(screen.queryByText(/cow's milk is usually introduced/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/cow's milk as a main drink/i)).not.toBeInTheDocument();
+  });
+
+  it('should not hint about cow\'s milk at exactly 12 months', () => {
+    render(<SettingsPage {...baseProps}
+      baby={makeBaby({ milkSource: 'cow', birthDate: Timestamp.fromDate(subMonths(new Date(), 12)) })} />);
+    expect(screen.queryByText(/cow's milk as a main drink/i)).not.toBeInTheDocument();
+  });
+
+  it('should not hint about cow\'s milk for a younger baby on formula', () => {
+    render(<SettingsPage {...baseProps}
+      baby={makeBaby({ milkSource: 'formula', birthDate: Timestamp.fromDate(subMonths(new Date(), 10)) })} />);
+    expect(screen.queryByText(/cow's milk as a main drink/i)).not.toBeInTheDocument();
   });
 
   it('should save the daily milk volume', () => {

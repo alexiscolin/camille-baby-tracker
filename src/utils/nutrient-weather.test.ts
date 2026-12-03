@@ -68,6 +68,8 @@ describe('milkNutrients', () => {
     const whole = FOOD_SEED.find((s) => s.id === 'milk-whole');
     const seedById = new Map(FOOD_SEED.map((s) => [s.id, s]));
     expect(milkNutrients('cow', 500, seedById).ironMg).toBeCloseTo((whole?.nutrients.ironMg ?? NaN) * 5, 6);
+    // Iron is 0 in this row, so calcium is what proves the row is found at all.
+    expect(milkNutrients('cow', 500, seedById).calciumMg).toBeCloseTo((whole?.nutrients.calciumMg ?? NaN) * 5, 6);
   });
 
   it('should scale linearly with volume', () => {

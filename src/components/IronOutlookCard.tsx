@@ -17,7 +17,6 @@ interface IronOutlookCardProps {
 /** One decimal is the precision the figures deserve; two would imply a scale we do not have. */
 const mg = (value: number) => `${value.toFixed(1)} mg`;
 
-
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
@@ -38,7 +37,7 @@ export function IronOutlookCard({
 
       {covered ? (
         <p className={styles.lead}>
-          Formula brings {mg(fromMilk)} a day at {mlPerDay} ml, which covers the {mg(need)} she
+          {capitalise(MILK_NAME[source])} brings {mg(fromMilk)} a day at {mlPerDay} ml, which covers the {mg(need)} she
           needs. No reason to push iron-rich foods for iron's sake.
         </p>
       ) : (
