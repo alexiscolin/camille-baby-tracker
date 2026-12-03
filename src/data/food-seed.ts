@@ -3797,7 +3797,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     id: 'sesame-paste',
     name: 'Sesame paste (neri goma)',
     nameJa: '練りごま',
-    group: 'protein',
+    group: 'fat',
     allergens: ['sesame'],
     gramsPerTsp: 4,
     minStage: 2,
@@ -4275,7 +4275,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     minStage: 4,
     minAgeMonths: 19,
     suggest: false,
-    note: 'Contains caffeine. Japanese practice: from about 19 months; France: no tea before 3. Mugicha is caffeine-free.',
+    note: 'Contains caffeine; France: no tea before 3. Mugicha is caffeine-free.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), hojicha, infusion; contains caffeine, so not a routine infant drink',
     nutrients: {
       energyKcal: 0, proteinG: 0, fatG: 0, carbsG: 0.1, fiberG: 0,

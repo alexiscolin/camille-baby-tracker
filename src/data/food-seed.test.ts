@@ -324,7 +324,7 @@ describe('food seed guidance fields', () => {
       'yoghurt-low-fat': 'Whole-fat is advised under 3 (France).',
       'swordfish-boiled': 'France: avoid before 3 (mercury); Japan sets no limit for children.',
       'nori-tsukudani': 'Very salty: a pinch at most.',
-      hojicha: 'Contains caffeine. Japanese practice: from about 19 months; France: no tea before 3. Mugicha is caffeine-free.',
+      hojicha: 'Contains caffeine; France: no tea before 3. Mugicha is caffeine-free.',
       'beef-mince-cooked': 'Cook through: no pink in the middle.',
       'pork-mince-cooked': 'Cook through: no pink in the middle.',
       'chicken-mince-cooked': 'Cook through: no pink in the middle.',
@@ -340,7 +340,8 @@ describe('food seed guidance fields', () => {
       expect(get(id).note, id).toContain('Check the label: often egg, milk or soy.');
     }
     expect(get('tamago-bolo').note).toContain('Some brands add milk: check the label.');
-    expect(get('sesame-paste').group).toBe('protein');
+    // The move to protein is deferred until servingGrams treats nut and seed pastes as teaspoon foods.
+    expect(get('sesame-paste').group).toBe('fat');
   });
 
   it('should never suggest drinks, seasonings, oils or porridge textures', () => {
