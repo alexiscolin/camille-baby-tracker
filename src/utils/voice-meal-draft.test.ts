@@ -67,7 +67,7 @@ describe('toVoiceDraft', () => {
   });
 
   describe('unknown food', () => {
-    it('should ask when foodId is null, offering listed alternatives then Add with the name it creates', () => {
+    it('should ask when foodId is null, offering listed alternatives, most used first, then Add with the name it creates', () => {
       const d = toVoiceDraft(res({
         items: [item({ heard: 'kabocha maison', foodId: null, newFoodName: 'Home kabocha', alternatives: ['pumpkin', 'nope', 'carrot'] })],
       }), ctx());
@@ -77,8 +77,8 @@ describe('toVoiceDraft', () => {
       expect(q.heard).toBe('kabocha maison');
       expect(q.pick?.kind).toBe('unknown');
       expect(q.pick?.choices).toEqual([
-        { foodId: 'pumpkin', name: 'Pumpkin', label: 'Pumpkin' },
         { foodId: 'carrot', name: 'Carrot', label: 'Carrot' },
+        { foodId: 'pumpkin', name: 'Pumpkin', label: 'Pumpkin' },
         { isNew: true, foodId: 'home-kabocha', name: 'Home kabocha', label: 'Add “Home kabocha”' },
       ]);
       expect(q.food).toBeUndefined();
@@ -362,7 +362,7 @@ describe('toVoiceDraft', () => {
       expect(ids(d)).toEqual([]);
     });
 
-    it('should offer the siblings after the alternatives the model named, within the alternatives cap', () => {
+    it('should offer the most used of the alternatives and siblings, within the alternatives cap', () => {
       const catalog: CatalogEntry[] = [
         { id: 'bolo', name: 'Biscuit bolo', usageCount: 0, allergens: ['egg'] },
         { id: 'biscuit-a', name: 'Biscuit A', usageCount: 1, allergens: [] },
@@ -371,8 +371,37 @@ describe('toVoiceDraft', () => {
         { id: 'carrot', name: 'Carrot', usageCount: 9, allergens: [] },
       ];
       const unknown = toVoiceDraft(res({ items: [item({ heard: 'biscuit', foodId: null, alternatives: ['carrot'] })] }), ctx({ catalog }));
-      // The model's own alternative first, then the most used siblings, three in all.
+      // Most used first, three in all.
       expect(ids(unknown)).toEqual(['carrot', 'biscuit-b', 'biscuit-c']);
+    });
+
+    // Capping before ordering cut the baby senbei the family uses for three foods it never logged.
+    it('should not let the model alternatives push out the sibling the family uses', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'senbei', foodId: 'senbei-shoyu', alternatives: ['tamago-bolo', 'okayu-10x', 'udon-boiled'] })],
+      }), ctx({ catalog: seed({ 'yasai-haihain': 6 }) }));
+      expect(ids(d)?.[0]).toBe('yasai-haihain');
+      expect(ids(d)).toContain('senbei-shoyu');
+      expect(ids(d)).toHaveLength(4);
+    });
+
+    it('should order the foods offered for an unknown food by family use', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'senbei', foodId: null, newFoodName: 'Senbei', alternatives: ['senbei-shoyu'] })],
+      }), ctx({ catalog: seed({ 'yasai-haihain': 6 }) }));
+      expect(d.questions[0].pick?.kind).toBe('unknown');
+      expect(ids(d)).toEqual(['yasai-haihain', 'senbei-shoyu']);
+    });
+
+    it('should keep the model alternatives before the siblings the family uses as much', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'biscuit-a', name: 'Biscuit A', usageCount: 2, allergens: [] },
+        { id: 'biscuit-b', name: 'Biscuit B', usageCount: 2, allergens: [] },
+        { id: 'pear', name: 'Pear', usageCount: 2, allergens: [] },
+        { id: 'apple', name: 'Apple', usageCount: 2, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({ items: [item({ heard: 'biscuit', foodId: null, alternatives: ['pear', 'apple'] })] }), ctx({ catalog }));
+      expect(ids(d)).toEqual(['pear', 'apple', 'biscuit-a']);
     });
 
     it('should offer no sibling once the words match more foods than a question shows', () => {

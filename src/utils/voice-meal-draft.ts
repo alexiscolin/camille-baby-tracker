@@ -92,18 +92,29 @@ const MIN_SIBLING_WORDS = 4;
 /** Words that name more foods than one question shows (« tofu », « rice ») are too generic to offer any. */
 const MAX_SIBLING_MATCHES = MAX_ALTERNATIVES + 1;
 
-/**
- * The catalog foods offered with the ones the model named: the other foods whose name or Japanese
- * name holds the words heard (« senbei » → the baby senbei and the shoyu one), most used first, up
- * to the alternatives cap. Only ever added to a question asked anyway.
- */
-function withSiblings(heard: string, named: CatalogEntry[], alternatives: CatalogEntry[], catalog: Map<string, CatalogEntry>) {
+/** Most used first; a tie keeps the order given (Array.prototype.sort is stable). */
+const byUsage = (a: CatalogEntry, b: CatalogEntry) => b.usageCount - a.usageCount;
+
+/** The other catalog foods whose name or Japanese name holds the words heard, most used first. */
+function siblingsOf(heard: string, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
   const said = comparable(heard);
-  if ([...said].length < MIN_SIBLING_WORDS) return alternatives;
+  if ([...said].length < MIN_SIBLING_WORDS) return [];
   const matches = [...catalog.values()].filter((food) => comparableNames(food).some((name) => name.includes(said)));
-  if (matches.length > MAX_SIBLING_MATCHES) return alternatives;
-  const siblings = matches.filter((food) => !named.includes(food) && !alternatives.includes(food)).sort(byUsageThenName);
-  return [...alternatives, ...siblings].slice(0, MAX_ALTERNATIVES);
+  return matches.length > MAX_SIBLING_MATCHES ? [] : matches.sort(byUsageThenName);
+}
+
+/**
+ * The catalog foods offered besides `named`, the model's own: its alternatives and the siblings
+ * (« senbei » → the baby senbei and the shoyu one), most used first so the food this family uses
+ * is never cut for one it never logged, then capped. On a tie the alternatives come first.
+ * Siblings are only ever added to a question asked anyway.
+ */
+function offeredWith(
+  heard: string, named: CatalogEntry | undefined, alternatives: CatalogEntry[], catalog: Map<string, CatalogEntry>,
+): CatalogEntry[] {
+  const fromModel = alternatives.filter((food) => food !== named);
+  const siblings = siblingsOf(heard, catalog).filter((food) => food !== named && !fromModel.includes(food));
+  return [...fromModel, ...siblings].sort(byUsage).slice(0, MAX_ALTERNATIVES);
 }
 
 /**
@@ -193,8 +204,8 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    const offered = withSiblings(item.heard, named ? [named] : [], alternatives.filter((a) => a !== named), catalog);
-    const entries = named ? [named, ...offered] : offered;
+    const offered = offeredWith(item.heard, named, alternatives, catalog);
+    const entries = (named ? [named, ...offered] : offered).sort(byUsage);
     question.pick = { kind: 'unknown', choices: withNewFood(item, entries, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
   }
@@ -205,7 +216,7 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   if (firstIntroduction
     || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {
     const question = baseQuestion(item, amount);
-    const entries = [chosen, ...withSiblings(item.heard, [chosen], alternatives, catalog)].sort(byUsageThenName);
+    const entries = [chosen, ...offeredWith(item.heard, chosen, alternatives, catalog)].sort(byUsageThenName);
     const choices = firstIntroduction ? withNewFood(item, entries, catalog, escapeLabel) : toChoices(entries);
     question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
