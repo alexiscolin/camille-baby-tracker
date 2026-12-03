@@ -35,13 +35,16 @@ const KEYWORDS: Record<string, string> = {
   'peanut butter': 'peanut-paste',
 };
 
+/** Plants whose "milk" and "yoghurt" are not dairy. */
+const PLANT_BASES = ['almond', 'cashew', 'coconut', 'hemp', 'macadamia', 'oat', 'pea', 'rice', 'soy', 'soya'];
+
 /**
- * Plant milks and creams: their "milk" or "cream" is not dairy. The plant itself still counts, from
- * its seed row or word: almond milk is almond, soya milk soy, cream of wheat wheat.
- * Breast milk is a seed name already, so its row holds the milk.
+ * Plant milks, yoghurts and creams: their "milk", "yoghurt" or "cream" is not dairy. The plant
+ * itself still counts, from its seed row or word: almond milk is almond, soya yogurt soy, cream of
+ * wheat wheat. Breast milk is a seed name already, so its row holds the milk.
  */
 const NOT_DAIRY = [
-  'almond milk', 'cashew milk', 'coconut milk', 'hemp milk', 'oat milk', 'rice milk', 'soy milk', 'soya milk',
+  ...PLANT_BASES.flatMap((base) => ['milk', 'yoghurt', 'yogurt'].map((dairy) => `${base} ${dairy}`)),
   'coconut cream', 'rice cream', 'cream of rice', 'chestnut cream', 'cream of wheat',
 ];
 

@@ -56,7 +56,8 @@ describe('inferCustomFood', () => {
     ['Cream', 'milk'], ['Ice cream', 'milk'],
     ['Prawn', 'shrimp'], ['Prawns', 'shrimp'],
     ['Buckwheat', 'buckwheat'], ['Buckwheat galette', 'buckwheat'],
-    ['Pistachio', 'pistachio'],
+    ['Pistachio', 'pistachio'], ['Macadamia', 'macadamia'],
+    ['Yoghurt', 'milk'], ['Greek yogurt', 'milk'],
   ] as const)('should read %s as %s', (name, allergen) => {
     expect(inferCustomFood(name).allergens).toContain(allergen);
   });
@@ -65,17 +66,22 @@ describe('inferCustomFood', () => {
     expect(inferCustomFood(name).allergens).not.toContain('milk');
   });
 
-  // Plant milks and creams: no dairy in them, but the plant keeps its own allergen. An extra milk
-  // on an eaten food would record a false first exposure to milk.
+  // Plant milks, yoghurts and creams: no dairy in them, but the plant keeps its own allergen. An
+  // extra milk on an eaten food would record a false first exposure to milk.
   it.each([
     ['Almond milk', ['almond']],
     ['Cashew milk', ['cashew']],
+    ['Macadamia milk', ['macadamia']],
     ['Soy milk', ['soy']],
     ['Soya milk', ['soy']],
     ['Hemp milk', []],
     ['Oat milk', []],
+    ['Pea milk', []],
     ['Rice milk', []],
     ['Coconut milk', []],
+    ['Coconut yoghurt', []],
+    ['Soy yoghurt', ['soy']],
+    ['Soya yogurt', ['soy']],
     ['Coconut cream', []],
     ['Rice cream', []],
     ['Cream of rice', []],
