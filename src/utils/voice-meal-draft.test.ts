@@ -439,6 +439,30 @@ describe('toVoiceDraft', () => {
       expect(ids(d)).toEqual([first, second]);
     });
 
+    // Two kana hide inside unrelated names: 鶏むね肉（皮なし）, すいか, えごま油, すもも. Each noise food is
+    // given the most use, the worst case: it would sort first and push out a food the model named.
+    it.each([
+      ['なし', 'nashi', ['chicken-breast-boiled', 'chicken-thigh-boiled', 'shimeji-boiled']],
+      ['いか', 'squid-boiled', ['watermelon']],
+      ['ごま', 'sesame-ground', ['perilla-oil']],
+      ['もも', 'peach', ['plum-sumomo', 'chicken-thigh-boiled', 'beef-thigh-lean-boiled']],
+    ])('should look up hiragana « %s » only at the start of a Japanese name', (heard, named, noise) => {
+      const usage = Object.fromEntries(noise.map((id) => [id, 8]));
+      const d = toVoiceDraft(res({ items: [item({ heard, foodId: null, alternatives: [named] })] }), ctx({ catalog: seed(usage) }));
+      expect(ids(d)).toContain(named);
+      for (const id of noise) expect(ids(d), id).not.toContain(id);
+    });
+
+    it('should still offer a hiragana prefix match: « ごま » finds ごま油', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'ごま', foodId: null, alternatives: ['sesame-ground'] })] }), ctx({ catalog: seed() }));
+      expect(ids(d)).toEqual(['sesame-ground', 'sesame-oil']);
+    });
+
+    it('should still look up katakana anywhere in a name: « パン » finds ロールパン', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'パン', foodId: null, alternatives: [] })] }), ctx({ catalog: seed({ 'roll-bread': 2 }) }));
+      expect(ids(d)?.[0]).toBe('roll-bread');
+    });
+
     it('should not look up a single Japanese character', () => {
       const catalog: CatalogEntry[] = [
         { id: 'egg-yolk', name: 'Egg yolk', nameJa: '卵黄', usageCount: 1, allergens: ['egg'] },

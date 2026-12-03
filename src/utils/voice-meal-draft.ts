@@ -94,6 +94,7 @@ const MIN_SIBLING_CHARS = 4;
 /** Two kana or kanji already name a food (豆腐, パン). */
 const MIN_SIBLING_CHARS_CJK = 2;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HIRAGANA_ONLY = /^\p{Script=Hiragana}+$/u;
 /** A count said before the food: « deux senbei », « 3 fraises ». */
 const LEADING_COUNT = /^(?:\d+(?:[.,]\d+)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+/;
 /** Words that name more foods than one question shows (« tofu », « rice ») are too generic to offer any. */
@@ -112,12 +113,23 @@ function siblingWords(heard: string): string[] {
   return [...new Set([said, said.replace(/[sx]$/, '')])].filter(longEnough);
 }
 
+/**
+ * Whether the food is named by the words. Hiragana alone are matched only at the start of the
+ * Japanese name: two kana hide inside unrelated names (« なし » in 鶏むね肉（皮なし）, « いか » in
+ * すいか, « ごま » in えごま油). Kanji, katakana and Latin words are matched anywhere in either name.
+ */
+function names(food: CatalogEntry, said: string): boolean {
+  if (HIRAGANA_ONLY.test(said.normalize('NFC'))) {
+    return food.nameJa !== undefined && comparable(food.nameJa).startsWith(said);
+  }
+  return comparableNames(food).some((name) => name.includes(said));
+}
+
 /** The other catalog foods whose name or Japanese name holds the words heard, most used first. */
 function siblingsOf(heard: string, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
   const words = siblingWords(heard);
   if (words.length === 0) return [];
-  const matches = [...catalog.values()]
-    .filter((food) => comparableNames(food).some((name) => words.some((said) => name.includes(said))));
+  const matches = [...catalog.values()].filter((food) => words.some((said) => names(food, said)));
   return matches.length > MAX_SIBLING_MATCHES ? [] : matches.sort(byUsageThenName);
 }
 
