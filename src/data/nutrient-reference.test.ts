@@ -118,6 +118,10 @@ describe('ASSUMED_MILK_ML', () => {
     expect(ASSUMED_MILK_ML(10, 'formula')).toBeGreaterThan(ASSUMED_MILK_ML(10, 'breast'));
   });
 
+  it('should assume the band volume for cow\'s milk', () => {
+    expect(ASSUMED_MILK_ML(14, 'cow')).toBe(450);
+  });
+
   it('should keep a bottle-fed baby clear of the volume where formula stops covering iron', () => {
     // Every Japanese formula clears 4.5 mg/day at 600 ml and none does at 450.
     expect(ASSUMED_MILK_ML(10, 'formula')).toBeGreaterThan(600);

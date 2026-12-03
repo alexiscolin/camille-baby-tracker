@@ -17,6 +17,11 @@ vi.mock('../components/EventModal', () => ({
   ),
 }));
 
+/** Stands in for the charts: the milk note is a prop, and the real grid needs logged meals to show it. */
+vi.mock('./FoodCharts', () => ({
+  FoodCharts: (p: { milkNote: string }) => <p>{p.milkNote}</p>,
+}));
+
 const { useFoods } = await import('../hooks/useFoods');
 const { useRangeEvents } = await import('../hooks/useRangeEvents');
 
@@ -58,6 +63,12 @@ describe('FoodPage', () => {
     render(<FoodPage {...props} />);
     expect(await screen.findByText(/try next/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log it/i })).toBeInTheDocument();
+  });
+
+  it('should name cow\'s milk in the milk estimate note', async () => {
+    withFoods([]);
+    render(<FoodPage {...props} baby={{ ...(baby as Baby), milkSource: 'cow', milkMlPerDay: 450 }} />);
+    expect(await screen.findByText(/of cow's milk a day/)).toBeInTheDocument();
   });
 
   it('should open an empty meal form from Log a meal', async () => {

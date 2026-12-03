@@ -136,7 +136,7 @@ service cloud.firestore {
       let data = request.resource.data;
       return (!('weaningStartedAt' in data) || data.weaningStartedAt is timestamp)
         && (!('eczema' in data) || data.eczema is bool)
-        && (!('milkSource' in data) || data.milkSource in ['breast', 'formula', 'mixed', 'none'])
+        && (!('milkSource' in data) || data.milkSource in ['breast', 'formula', 'mixed', 'cow', 'none'])
         // The nutrient targets are the reference intake less what this volume
         // supplies, so an absurd figure quietly zeroes every target and the
         // grid reports a diet it never checked. A baby tops out around 1000 ml

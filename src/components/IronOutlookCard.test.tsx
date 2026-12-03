@@ -33,6 +33,17 @@ describe('IronOutlookCard', () => {
     expect(screen.getByText(/breast milk brings/i)).toBeInTheDocument();
   });
 
+  it('should name cow\'s milk as the source', () => {
+    render(<IronOutlookCard {...props} source="cow" />);
+    expect(screen.getByText(/Cow's milk brings/)).toBeInTheDocument();
+  });
+
+  it('should name cow\'s milk when it already covers the need', () => {
+    render(<IronOutlookCard {...props} source="cow"
+      outlook={outlook({ fromMilk: 4.8, needFromFood: 0, shortBy: 0, suggestions: [] })} />);
+    expect(screen.getByText(/Cow's milk brings/)).toBeInTheDocument();
+  });
+
   it('should name the date the job starts while still under six months', () => {
     render(<IronOutlookCard {...props} outlook={outlook({ startsAtSixMonths: true })} />);
     expect(screen.getByText(/12 Oct/i)).toBeInTheDocument();

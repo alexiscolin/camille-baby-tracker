@@ -7,6 +7,7 @@ import {
   milkNutrients,
   nutrientGaps,
 } from './nutrient-weather';
+import { FOOD_SEED } from '../data/food-seed';
 import type { ReferenceValue } from './nutrient-weather';
 import type { BabyEvent } from '../types/events';
 import type { Food, MealEvent, Nutrients } from '../types/food';
@@ -61,6 +62,14 @@ describe('milkNutrients', () => {
 
   it('should treat mixed feeding as breast milk, so a real iron gap is not hidden', () => {
     expect(milkNutrients('mixed', 530, byId)).toEqual(milkNutrients('breast', 530, byId));
+  });
+
+  it('should credit cow\'s milk with the whole milk row, not formula iron', () => {
+    const whole = FOOD_SEED.find((s) => s.id === 'milk-whole');
+    const seedById = new Map(FOOD_SEED.map((s) => [s.id, s]));
+    expect(milkNutrients('cow', 500, seedById).ironMg).toBeCloseTo((whole?.nutrients.ironMg ?? NaN) * 5, 6);
+    // Iron is 0 in this row, so calcium is what proves the row is found at all.
+    expect(milkNutrients('cow', 500, seedById).calciumMg).toBeCloseTo((whole?.nutrients.calciumMg ?? NaN) * 5, 6);
   });
 
   it('should scale linearly with volume', () => {

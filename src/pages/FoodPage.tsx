@@ -6,7 +6,7 @@ import { useToday } from '../hooks/useToday';
 import { FOOD_SEED } from '../data/food-seed';
 import { ASSUMED_MILK_ML, referenceFor } from '../data/nutrient-reference';
 import {
-  buildNutrientWeather, dailyTargets, milkNutrients, nutrientGaps,
+  buildNutrientWeather, dailyTargets, milkNutrients, MILK_NAME, nutrientGaps,
 } from '../utils/nutrient-weather';
 import { useFoods } from '../hooks/useFoods';
 import { useRangeEvents } from '../hooks/useRangeEvents';
@@ -173,7 +173,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
    */
   const milkNote = milkSource === 'none'
     ? 'Meals only — no milk counted. Indicative, not medical advice.'
-    : `Includes an estimated ${milkMl} ml of ${milkSource === 'formula' ? 'formula' : 'breast milk'} a day, so these move with that estimate. Indicative, not medical advice.`;
+    : `Includes an estimated ${milkMl} ml of ${MILK_NAME[milkSource]} a day, so these move with that estimate. Indicative, not medical advice.`;
 
   const candidates = useMemo(
     () => (progress
