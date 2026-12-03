@@ -3329,7 +3329,6 @@ export const FOOD_SEED: readonly SeedFood[] = [
     unit: 'ml',
     minStage: 2,
     note: 'Cooking only before 12 months; as a drink from 12 months.',
-    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), ordinary milk (futsu gyunyu); Japanese guidance allows milk as a cooking ingredient from around 7-8 months but as a drink only after 12 months',
     nutrients: {
       energyKcal: 61, proteinG: 3.3, fatG: 3.8, carbsG: 4.8, fiberG: 0,

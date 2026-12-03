@@ -417,10 +417,15 @@ describe('milk rows', () => {
   });
 
   it('should never suggest a milk as a food to try', () => {
-    for (const id of Object.values(MILK_FOOD_ID)) {
-      if (id === null) continue;
+    for (const [source, id] of Object.entries(MILK_FOOD_ID)) {
+      // Cow's milk is also a cooking ingredient from stage 2, so it may be suggested.
+      if (id === null || source === 'cow') continue;
       expect(FOOD_SEED.find((f) => f.id === id)!.suggest, id).toBe(false);
     }
+  });
+
+  it('should keep cow milk suggestable as a cooking ingredient', () => {
+    expect(FOOD_SEED.find((f) => f.id === 'milk-whole')!.suggest).not.toBe(false);
   });
 });
 
