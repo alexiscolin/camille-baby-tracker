@@ -4466,6 +4466,8 @@ export const FOOD_SEED: readonly SeedFood[] = [
     // Not suggested: the iron suggestions rank by mg per 100 g, where this snack
     // (20 mg) would outrank liver and fish. Logging it still counts its iron.
     suggest: false,
+    unit: 'piece',
+    gramsPerPiece: 1.7,
     note: 'Melts in the mouth; 0.7 mg iron per 2-piece bag. A snack — it does not replace a meal.',
     sourceRef: 'Kameda Seika label, 野菜ハイハイン (2026): energy, protein, fat, carbohydrate, salt and iron (20 mg, iron pyrophosphate) per 100 g. None of the 28 allergens. Fibre, sugars and the other minerals are estimates for a rice-and-starch cracker; vitamins not declared, so 0.',
     nutrients: {

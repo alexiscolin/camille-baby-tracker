@@ -66,6 +66,14 @@ export type Acceptance = 'all' | 'most' | 'half' | 'taste' | 'refused';
 /** tsp is 小さじ = 5 ml, the unit Japanese weaning guidance is written in. */
 export type FoodUnit = 'tsp' | 'g' | 'ml' | 'piece';
 
+/**
+ * How a food is naturally given: spooned (tsp, the default), counted (piece) or poured (ml).
+ * A food starts at, and a vague amount is asked in, this unit. Never grams.
+ */
+export type NaturalUnit = 'tsp' | 'piece' | 'ml';
+/** A natural unit written in the seed: tsp is the default and is left out. */
+export type SeedUnit = Exclude<NaturalUnit, 'tsp'>;
+
 export type ReactionSymptom =
   | 'rash_local' | 'hives' | 'swelling' | 'vomiting'
   | 'diarrhea' | 'cough' | 'wheezing' | 'lethargy' | 'other';
@@ -119,6 +127,12 @@ export interface Food {
   nutrients?: Nutrients;
   nutrientSource: 'seed' | 'manual';
   sourceRef?: string;
+  /**
+   * Joined from the seed row by id when the catalog is read, in memory only: never written to
+   * Firestore, so a correction to the seed reaches every family and every past meal.
+   */
+  unit?: SeedUnit;
+  gramsPerPiece?: number;
 }
 
 /** One row of the committed reference table. */
@@ -137,6 +151,13 @@ export interface SeedFood {
   note?: string;
   /** `false` keeps the food loggable but never suggested (drinks, seasonings, oils, textures). */
   suggest?: false;
+  /** Counted (piece) or poured (ml). Absent: spooned, in tsp. */
+  unit?: SeedUnit;
+  /**
+   * Edible weight in grams of one piece as it is usually given or sold: one senbei, one slice of
+   * bread, one egg. Absent: a piece counts as 30 g. A food can have one while it is spooned.
+   */
+  gramsPerPiece?: number;
   nutrients: Nutrients;
   sourceRef: string;
 }

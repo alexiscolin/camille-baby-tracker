@@ -10,6 +10,9 @@ import { db } from './firebase';
 import { FOOD_GROUPS, FOOD_STATUSES } from '../types/food';
 import type { Food, SeedFood, FoodGroup, FoodStatus } from '../types/food';
 import { repairCustomFood } from '../utils/custom-food';
+import { FOOD_SEED } from '../data/food-seed';
+
+const seedById = new Map(FOOD_SEED.map((s) => [s.id, s]));
 
 const VALID_GROUPS = new Set<FoodGroup>(FOOD_GROUPS);
 const VALID_STATUSES = new Set<FoodStatus>(FOOD_STATUSES);
@@ -50,6 +53,21 @@ export function foodFromSeed(
     nutrients: seed.nutrients,
     nutrientSource: 'seed',
     sourceRef: truncateSourceRef(seed.sourceRef),
+  };
+}
+
+/**
+ * The seed row's natural unit and piece weight, joined by id on read. foodFromSeed leaves them
+ * out on purpose: they stay in the committed seed, so no rules change, no migration, and a
+ * corrected weight reaches every catalog and every past meal.
+ */
+function withSeedUnits(food: Food): Food {
+  const seed = seedById.get(food.id);
+  if (!seed) return food;
+  return {
+    ...food,
+    ...(seed.unit ? { unit: seed.unit } : {}),
+    ...(seed.gramsPerPiece ? { gramsPerPiece: seed.gramsPerPiece } : {}),
   };
 }
 
@@ -118,7 +136,7 @@ export function subscribeToFoods(
       for (const d of snapshot.docs) {
         const raw = d.data();
         if (!isValidFoodData(raw)) continue;
-        foods.push(repairCustomFood({ id: d.id, ...raw } as Food));
+        foods.push(withSeedUnits(repairCustomFood({ id: d.id, ...raw } as Food)));
       }
       callback({
         foods,

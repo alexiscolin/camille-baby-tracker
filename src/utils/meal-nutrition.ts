@@ -4,15 +4,16 @@ import type { Food, MealItem, Nutrients, Reaction } from '../types/food';
 
 /** 小さじ = 5 ml. firestore.rules rejects gramsPerTsp <= 0, so never default it to 0. */
 export const DEFAULT_GRAMS_PER_TSP = 5;
+/** A piece of a food without a seed piece weight: a custom food. */
 const DEFAULT_GRAMS_PER_PIECE = 30;
 
 /** Converts an eaten amount to grams. Millilitres are treated as grams. */
-export function toGrams(item: MealItem, food?: Pick<Food, 'gramsPerTsp'>): number {
+export function toGrams(item: MealItem, food?: Pick<Food, 'gramsPerTsp' | 'gramsPerPiece'>): number {
   switch (item.unit) {
     case 'tsp':
       return item.quantity * (food?.gramsPerTsp ?? DEFAULT_GRAMS_PER_TSP);
     case 'piece':
-      return item.quantity * DEFAULT_GRAMS_PER_PIECE;
+      return item.quantity * (food?.gramsPerPiece ?? DEFAULT_GRAMS_PER_PIECE);
     case 'g':
     case 'ml':
     default:
