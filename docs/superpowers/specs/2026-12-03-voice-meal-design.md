@@ -136,7 +136,7 @@ recording is well under 1 MB.
   row with the same id but **keeps the seed's Japanese name** (`Food` has no
   `nameJa`). `N` is the catalog's `usageCount` (0 for seed-only rows).
   ≈ 300 lines, ≈ 5–6k tokens.
-- Nothing else: no baby name, birth date, family data or history.
+- Nothing else: no baby name and no dates. The catalog does include the family's own custom food names and how often each food was used.
 
 ### What the model returns (shape; exact schema left to the builder)
 
@@ -314,15 +314,16 @@ checklists.
   key are public identifiers; the Gemini key is held by Firebase and never
   appears in code.
 - The App Check **debug token** is used only in development builds, read from
-  an untracked `.env.local` (`.env.*` is already gitignored), and the debug
+  an untracked `.env.development.local` (loaded by Vite in dev only; `.env.*` is already gitignored), and the debug
   provider can never be enabled in a production build (guarded by
   `import.meta.env.DEV`, checked by a test). `localhost` is never added to the
   reCAPTCHA key.
 
 **Data**
 
-- Sent: the audio or text and the catalog list. Nothing else (no name, birth
-  date, family or history). Nothing is stored: no audio, no transcript.
+- Sent: the audio or text and the catalog list. Nothing else: no baby name
+  and no dates. The catalog does include the family's own custom food names and
+  how often each food was used. Nothing is stored: no audio, no transcript.
 - Paid tier: Google does not use the prompts to improve its products.
 - AI monitoring is enabled for metrics; whether traces keep prompt content is
   checked at setup, and content logging stays off if it is optional.

@@ -45,10 +45,10 @@ For family use (2-3 users), these limits will never be reached.
 - `firebase/ai` and `firebase/app-check` are imported only by the lazily loaded `voice-meal-ai` chunk (`src/services/voice-meal-ai.ts`, `src/services/ai-client.ts`). The entry chunk never contains them; the chunk is fetched on first dictation.
 - App Check (reCAPTCHA Enterprise, auto-refresh) is initialised on first dictation (warmed up when recording starts), before `getAI`, with limited-use tokens (`useLimitedUseAppCheckTokens: true`).
 - The model id lives in one constant, `VOICE_MODEL`. Audio is sent inline, never stored; the transcript is never stored.
-- Sent to the model: instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name, no dates, no family data.
+- Sent to the model: instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name and no dates. The catalog does include the family's own custom food names and how often each food was used.
 - The model output is untrusted: it is validated field by field, uncertain foods become questions, and nothing is saved until the parent presses Save.
 - Build configuration: `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` must be set at build time (`.env` locally, GitHub secret of the same name in both Hosting workflows). Without it App Check is tree-shaken away and dictation reports "unavailable".
-- Cost: about $0.003 per meal (about 6k tokens in, 700 out); price note and pricing source in the `VOICE_MODEL` comment (input $0.30 per 1M tokens, text and audio; output $2.50 per 1M).
+- Cost (estimate as of 2026-12-03, not measured): about $0.003 per meal (about 6k tokens in, 700 out); price note and pricing source in the `VOICE_MODEL` comment (input $0.30 per 1M tokens, text and audio; output $2.50 per 1M).
 - Design: [docs/superpowers/specs/2026-12-03-voice-meal-design.md](../docs/superpowers/specs/2026-12-03-voice-meal-design.md).
 
 ## Project Structure

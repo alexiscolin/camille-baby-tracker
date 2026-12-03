@@ -48,13 +48,16 @@ Voice meal logging calls Gemini through Firebase AI Logic (Gemini Developer API 
 - **If App Check enforcement is ever turned on for Firestore or Auth, App Check initialisation must move to app startup.** Today those services are not enforced, so the lazy init is safe; once enforced, every Firestore or Auth request would be rejected until the AI chunk had loaded.
 
 ### Console-side controls (outside the code)
-- **Authenticated-users mode** on: requests without valid Firebase Auth credentials get `401`.
-- **API key restrictions** on the web key: HTTP-referrer restriction to the app's domains and an API allowlist (Firebase services in use plus `firebasevertexai.googleapis.com`).
-- **Per-user rate limit** lowered from 100 RPM to 10 RPM.
-- **AI monitoring** on.
-- **Spend cap** on AI Logic (Preview feature, not a hard cap: enforcement can lag and overages are billed).
-- **Gemini prepaid balance, auto-reload off**: the hard stop.
-- **Project budget alert** (alert only, pauses nothing).
+
+Required configuration checklist: these must be configured before dictation ships. They are not enforced by the code and are not all in place yet.
+
+- [ ] **Authenticated-users mode** on: requests without valid Firebase Auth credentials get `401`.
+- [ ] **API key restrictions** on the web key: HTTP-referrer restriction to the app's domains and an API allowlist (Firebase services in use plus `firebasevertexai.googleapis.com`).
+- [ ] **Per-user rate limit** lowered from 100 RPM to 10 RPM.
+- [ ] **AI monitoring** on.
+- [ ] **Spend cap** on AI Logic (Preview feature, not a hard cap: enforcement can lag and overages are billed).
+- [ ] **Gemini prepaid balance, auto-reload off**: the hard stop.
+- [ ] **Project budget alert** (alert only, pauses nothing).
 
 ### Keys and tokens
 - The reCAPTCHA site key is public (like the Firebase config). It lives in `.env` locally and in the GitHub secret `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` for CI builds. A build without it tree-shakes App Check away and dictation fails with "unavailable".
@@ -62,14 +65,14 @@ Voice meal logging calls Gemini through Firebase AI Logic (Gemini Developer API 
 - No secret exists in the client; the Gemini key is held by Firebase.
 
 ### Data sent to the model
-- Instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name, no dates, no family data.
+- Instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name and no dates. The catalog does include the family's own custom food names and how often each food was used.
 - Audio is sent inline and never stored; the transcript is never stored.
 
 ### Model output and prompt injection
 - The model output is untrusted. It has no tools and no data access, its output is validated field by field, uncertain foods become questions, and nothing is saved without the parent pressing Save. Worst case of an injected or wrong answer: wrong rows in a form the parent reviews.
 
 ### Residual risk
-Any Google account can sign in, so any signed-in user could call the AI endpoint. Family data stays protected by Firestore rules; the exposure is money only, bounded by the 10 RPM per-user rate limit and the prepaid balance.
+Any Google account can sign in, so any signed-in user could call the AI endpoint. Family data stays protected by Firestore rules; the exposure is money only, bounded, once the checklist above is configured, by the 10 RPM per-user rate limit and the prepaid balance.
 
 ## Best Practices
 
