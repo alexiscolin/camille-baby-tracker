@@ -5,6 +5,15 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+// The AI and App Check SDKs belong to the lazily loaded voice chunk only. A static import
+// anywhere else pulls them (and App Check's hold on Firestore and Auth) into the app.
+const VOICE_SDK_FILES = [
+  'src/services/ai-client.ts',
+  'src/services/ai-client.test.ts',
+  'src/services/voice-meal-ai.ts',
+  'src/services/voice-meal-ai.test.ts',
+]
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
@@ -19,5 +28,20 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: [
+            'firebase/ai', 'firebase/ai/*', '@firebase/ai', '@firebase/ai/*',
+            'firebase/app-check', 'firebase/app-check/*', '@firebase/app-check', '@firebase/app-check/*',
+          ],
+          message: 'firebase/ai and firebase/app-check must stay in the lazy voice chunk: import them only in src/services/ai-client.ts or src/services/voice-meal-ai.ts (loaded with `await import()`).',
+        }],
+      }],
+    },
+  },
+  {
+    files: VOICE_SDK_FILES,
+    rules: { 'no-restricted-imports': 'off' },
   },
 ])
