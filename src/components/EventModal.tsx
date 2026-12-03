@@ -2,14 +2,14 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Check, AlertCircle, Trash2, X, Copy } from 'lucide-react';
 import { Timestamp, deleteField, increment } from 'firebase/firestore';
 import { differenceInMonths, format } from 'date-fns';
-import { addEvent, updateEvent, deleteEvent } from '../services/events';
+import { addEvent, updateEvent, deleteEvent, deleteMeal } from '../services/events';
 import { upsertFood, updateFood, foodFromSeed } from '../services/food-catalog';
 import { inferCustomFood } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
 import { triedDates } from '../utils/tried-dates';
 import { useFoods } from '../hooks/useFoods';
 import { FOOD_SEED } from '../data/food-seed';
-import { applyReaction, withdrawReaction } from '../utils/food-status';
+import { applyReaction, withdrawReaction, changedFoods } from '../utils/food-status';
 import { EVENT_CONFIG } from '../utils/event-config';
 import { useVisibleEventTypes } from '../hooks/useVisibleEventTypes';
 import { getStoolColorWarning, type StoolColorId } from '../utils/stool-color';
@@ -400,18 +400,13 @@ export function EventModal(props: EventModalProps) {
     }));
   }
 
-  /**
-   * Writes back only the foods whose status actually moved. Both applyReaction
-   * and withdrawReaction return the same object for an untouched food, so
-   * identity is the change check.
-   */
+  /** Writes back only the foods whose status actually moved. */
   async function persistFoodChanges(
     foodList: Food[],
     stamp: Timestamp,
     catalog: Map<string, Food>,
   ) {
-    for (const food of foodList) {
-      if (food === catalog.get(food.id)) continue;
+    for (const food of changedFoods(foodList, catalog)) {
       await updateFood(familyId, food.id, {
         status: food.status,
         reactionEventIds: food.reactionEventIds,
@@ -655,9 +650,22 @@ export function EventModal(props: EventModalProps) {
 
   async function handleDelete() {
     if (!editEvent) return;
+    const isMeal = editEvent.type === 'meal';
+    // Without the catalog the foods this meal flagged would stay suspected.
+    if (isMeal && foodsLoading) {
+      setError('Still loading foods. Try again in a moment.');
+      return;
+    }
     setDeleting(true);
     try {
-      await deleteEvent(familyId, editEvent.id);
+      if (isMeal) {
+        // The meal and the release of its foods land together or not at all.
+        const catalog = new Map(foodById);
+        const cleared = withdrawReaction([...catalog.values()], editEvent.id);
+        await deleteMeal(familyId, editEvent.id, changedFoods(cleared, catalog), Timestamp.now());
+      } else {
+        await deleteEvent(familyId, editEvent.id);
+      }
       onClose();
     } catch (err) {
       setError(

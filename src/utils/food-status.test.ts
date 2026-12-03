@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
-import { deriveStatus, novelFoodIds, applyReaction, withdrawReaction, statusLabel, isManualStatus, isFlagged } from './food-status';
+import { deriveStatus, novelFoodIds, applyReaction, withdrawReaction, changedFoods, statusLabel, isManualStatus, isFlagged } from './food-status';
 import type { Food, FoodStatus, MealEvent, MealItem } from '../types/food';
 
 const food = (
@@ -236,5 +236,16 @@ describe('isFlagged', () => {
   it('should be false for untried and safe', () => {
     expect(isFlagged('untried')).toBe(false);
     expect(isFlagged('safe')).toBe(false);
+  });
+});
+
+describe('changedFoods', () => {
+  it('should keep only the foods that are not the catalog entry itself', () => {
+    const egg = makeFood('egg', { status: 'suspected', reactionEventIds: ['m1'] });
+    const rice = makeFood('rice');
+    const catalog = new Map([[egg.id, egg], [rice.id, rice]]);
+    const next = withdrawReaction([egg, rice], 'm1');
+
+    expect(changedFoods(next, catalog)).toEqual([next[0]]);
   });
 });

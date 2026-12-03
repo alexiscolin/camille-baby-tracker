@@ -81,6 +81,15 @@ export function withdrawReaction(foods: Food[], mealId: string): Food[] {
   });
 }
 
+/**
+ * The foods a pass (applyReaction, withdrawReaction) actually changed. Both
+ * return the same object for an untouched food, so identity against the
+ * catalog entry is the change check. Shared by every write-back of such a pass.
+ */
+export function changedFoods(foods: Food[], catalog: Map<string, Food>): Food[] {
+  return foods.filter((food) => food !== catalog.get(food.id));
+}
+
 const LABELS: Record<Exclude<FoodStatus, 'safe'>, string> = {
   untried: 'Not introduced',
   watch: 'Watch',

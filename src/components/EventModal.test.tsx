@@ -53,11 +53,13 @@ vi.mock('../hooks/useVoiceMeal', () => ({
 const mockAddEvent = vi.fn();
 const mockUpdateEvent = vi.fn();
 const mockDeleteEvent = vi.fn();
+const mockDeleteMeal = vi.fn();
 
 vi.mock('../services/events', () => ({
   addEvent: (...args: unknown[]) => mockAddEvent(...args),
   updateEvent: (...args: unknown[]) => mockUpdateEvent(...args),
   deleteEvent: (...args: unknown[]) => mockDeleteEvent(...args),
+  deleteMeal: (...args: unknown[]) => mockDeleteMeal(...args),
 }));
 
 function makePeeEvent(): PeeEvent {
@@ -255,6 +257,7 @@ describe('EventModal', () => {
       await user.click(screen.getByText('Yes, delete'));
 
       expect(mockDeleteEvent).toHaveBeenCalledWith('fam-1', 'evt-1');
+      expect(mockDeleteMeal).not.toHaveBeenCalled();
     });
 
     it('should compute duration from start and end time when saving feeding', async () => {
@@ -1583,5 +1586,75 @@ describe('EventModal — food age hint', () => {
     expect(screen.getByText(/^From 12 months\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(mockAddEvent).toHaveBeenCalledOnce();
+  });
+});
+
+describe('EventModal — deleting a meal withdraws its reaction', () => {
+  const stored: MealEvent = { ...makeMealEvent(), id: 'meal-1' };
+  const food = (id: string, over: Partial<Food> = {}): Food => ({
+    id, name: id, group: 'protein', allergens: [], gramsPerTsp: 5, minStage: 1,
+    status: 'untried', usageCount: 1, exposureCount: 1, reactionEventIds: [],
+    nutrientSource: 'seed', ...over,
+  });
+
+  async function confirmDelete() {
+    const user = userEvent.setup();
+    render(<EventModal {...baseProps} mode="edit" event={stored} />);
+    await user.click(screen.getByText('Delete'));
+    await user.click(screen.getByText('Yes, delete'));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockFoods.list = [];
+    mockDeleteMeal.mockResolvedValue(undefined);
+    mockDeleteEvent.mockResolvedValue(undefined);
+  });
+
+  it('should send the meal and the withdrawn food in one deleteMeal call', async () => {
+    mockFoods.list = [food('egg', { status: 'suspected', reactionEventIds: ['meal-1'] })];
+    await confirmDelete();
+
+    expect(mockDeleteMeal).toHaveBeenCalledWith(
+      'fam-1', 'meal-1',
+      [expect.objectContaining({ id: 'egg', status: 'untried', reactionEventIds: [] })],
+      expect.any(Timestamp),
+    );
+    expect(mockDeleteEvent).not.toHaveBeenCalled();
+  });
+
+  it('should keep a food suspected by another meal', async () => {
+    mockFoods.list = [food('tofu', { status: 'suspected', reactionEventIds: ['meal-1', 'meal-0'] })];
+    await confirmDelete();
+
+    expect(mockDeleteMeal).toHaveBeenCalledWith(
+      'fam-1', 'meal-1',
+      [expect.objectContaining({ id: 'tofu', status: 'suspected', reactionEventIds: ['meal-0'] })],
+      expect.any(Timestamp),
+    );
+  });
+
+  it('should never write a food the parent locked', async () => {
+    mockFoods.list = [food('peanut', { status: 'confirmed_allergy', reactionEventIds: ['meal-1'] })];
+    await confirmDelete();
+
+    expect(mockDeleteMeal).toHaveBeenCalledWith('fam-1', 'meal-1', [], expect.any(Timestamp));
+  });
+
+  it('should write nothing while the foods are loading', async () => {
+    mockFoods.loading = true;
+    await confirmDelete();
+
+    expect(screen.getByText('Still loading foods. Try again in a moment.')).toBeInTheDocument();
+    expect(mockDeleteMeal).not.toHaveBeenCalled();
+    expect(mockDeleteEvent).not.toHaveBeenCalled();
+  });
+
+  it('should show the reason when the batch is rejected', async () => {
+    mockDeleteMeal.mockRejectedValue(new Error('denied'));
+    await confirmDelete();
+
+    expect(await screen.findByText('Could not delete — denied')).toBeInTheDocument();
   });
 });

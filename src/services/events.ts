@@ -9,12 +9,13 @@ import {
   deleteDoc,
   doc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import type { BabyEvent, FeedingEvent, PeeEvent, PoopEvent, MedicationEvent, BathEvent,
   MilestoneEvent,
 } from '../types/events';
-import type { MealEvent } from '../types/food';
+import type { Food, MealEvent } from '../types/food';
 import { normalizeFeedingEvent } from '../utils/feeding-helpers';
 import { EVENT_TYPES } from '../utils/event-config';
 
@@ -64,6 +65,28 @@ export function updateEvent(
 
 export function deleteEvent(familyId: string, eventId: string) {
   return deleteDoc(doc(db, 'families', familyId, 'events', eventId));
+}
+
+/**
+ * Deletes a meal and writes back the foods its reaction had flagged in one
+ * atomic batch: either the meal is gone and its foods are released, or neither.
+ */
+export function deleteMeal(
+  familyId: string,
+  mealId: string,
+  changed: Food[],
+  stamp: Timestamp,
+) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'families', familyId, 'events', mealId));
+  for (const food of changed) {
+    batch.update(doc(db, 'families', familyId, 'foods', food.id), {
+      status: food.status,
+      reactionEventIds: food.reactionEventIds,
+      statusUpdatedAt: stamp,
+    });
+  }
+  return batch.commit();
 }
 
 export interface SubscriptionResult {
