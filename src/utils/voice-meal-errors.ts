@@ -59,7 +59,7 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
 const MIC_DENIED = ['NotAllowedError', 'SecurityError'];
 const MIC_UNSUPPORTED = ['NotFoundError', 'NotSupportedError', 'OverconstrainedError'];
 
-/** firebase/ai AIError.code is bare ('fetch-error') in 2.10; accept the 'AI/' prefixed form too. */
+/** firebase/ai AIError.code is bare ('fetch-error') in @firebase/ai 2.13 (firebase ~12.14.0); accept the 'AI/' prefixed form too. */
 const bareCode = (code: unknown): string | undefined =>
   typeof code === 'string' ? code.replace(/^AI\//, '') : undefined;
 
