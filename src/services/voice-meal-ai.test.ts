@@ -387,6 +387,16 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     expect(text).toMatch(/A bottle, cup or glass is not a piece/);
   });
 
+  // A spooned food can still be counted whole, but a cut bit of one is not a piece of it.
+  it('should count a whole food in pieces, but not a cut bit of one, except a slice of bread', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).not.toMatch(/any other food is given by the spoon/);
+    expect(text).toMatch(/Any other food is usually spooned, but a counted amount of a whole one is in pieces: « une banane » → 1 piece, « un œuf » → 1 piece, 「バナナ1本」 → 1 piece\./);
+    expect(text).toMatch(/A cut bit is not a piece: « un morceau », « un bout », 「ひとかけ」 or 「ひと切れ」 of a food → quantity and unit null\./);
+    expect(text).toMatch(/A slice of bread is one piece: « une tranche de pain de mie » → 1 piece, 「食パン1枚」 → 1 piece\./);
+  });
+
   it('should prefer the food this family uses when the words fit several', async () => {
     const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
 
