@@ -9,7 +9,8 @@ import {
   deleteDoc,
   doc,
   updateDoc,
-  writeBatch,
+  getDocs,
+  runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import type { BabyEvent, FeedingEvent, PeeEvent, PoopEvent, MedicationEvent, BathEvent,
@@ -17,6 +18,8 @@ import type { BabyEvent, FeedingEvent, PeeEvent, PoopEvent, MedicationEvent, Bat
 } from '../types/events';
 import type { Food, MealEvent } from '../types/food';
 import { normalizeFeedingEvent } from '../utils/feeding-helpers';
+import { isValidFoodData } from './food-catalog';
+import { changedFoods, withdrawReaction, reactionUpdate } from '../utils/food-status';
 import { EVENT_TYPES } from '../utils/event-config';
 
 type NewEvent =
@@ -68,25 +71,42 @@ export function deleteEvent(familyId: string, eventId: string) {
 }
 
 /**
- * Deletes a meal and writes back the foods its reaction had flagged in one
- * atomic batch: either the meal is gone and its foods are released, or neither.
+ * Deletes a meal and releases the foods its reaction had flagged, computed on
+ * server state: a screen's snapshot can be stale (another parent may have
+ * locked the food since), and a web batch has no preconditions.
+ *
+ * Nothing flagged -> a plain delete, which keeps working offline. Otherwise one
+ * transaction: every read first, then the writes.
  */
-export function deleteMeal(
-  familyId: string,
-  mealId: string,
-  changed: Food[],
-  stamp: Timestamp,
-) {
-  const batch = writeBatch(db);
-  batch.delete(doc(db, 'families', familyId, 'events', mealId));
-  for (const food of changed) {
-    batch.update(doc(db, 'families', familyId, 'foods', food.id), {
-      status: food.status,
-      reactionEventIds: food.reactionEventIds,
-      statusUpdatedAt: stamp,
-    });
+export async function deleteMeal(familyId: string, mealId: string): Promise<void> {
+  const eventRef = doc(db, 'families', familyId, 'events', mealId);
+  const flagged = await getDocs(query(
+    collection(db, 'families', familyId, 'foods'),
+    where('reactionEventIds', 'array-contains', mealId),
+  ));
+  if (flagged.empty) {
+    await deleteDoc(eventRef);
+    return;
   }
-  return batch.commit();
+  await runTransaction(db, async (tx) => {
+    const snaps = [];
+    for (const d of flagged.docs) snaps.push(await tx.get(d.ref));
+    const fresh: Food[] = [];
+    for (const snap of snaps) {
+      const data = snap.data();
+      if (!snap.exists() || !data || !isValidFoodData(data)) continue;
+      fresh.push({ id: snap.id, ...data } as Food);
+    }
+    const catalog = new Map(fresh.map((f) => [f.id, f]));
+    const stamp = Timestamp.now();
+    for (const food of changedFoods(withdrawReaction(fresh, mealId), catalog)) {
+      tx.update(
+        doc(db, 'families', familyId, 'foods', food.id),
+        reactionUpdate(food, stamp),
+      );
+    }
+    tx.delete(eventRef);
+  });
 }
 
 export interface SubscriptionResult {

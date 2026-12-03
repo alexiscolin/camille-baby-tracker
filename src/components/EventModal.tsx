@@ -9,7 +9,7 @@ import { runAll } from '../utils/run-all';
 import { triedDates } from '../utils/tried-dates';
 import { useFoods } from '../hooks/useFoods';
 import { FOOD_SEED } from '../data/food-seed';
-import { applyReaction, withdrawReaction, changedFoods } from '../utils/food-status';
+import { applyReaction, withdrawReaction, changedFoods, reactionUpdate } from '../utils/food-status';
 import { EVENT_CONFIG } from '../utils/event-config';
 import { useVisibleEventTypes } from '../hooks/useVisibleEventTypes';
 import { getStoolColorWarning, type StoolColorId } from '../utils/stool-color';
@@ -407,11 +407,7 @@ export function EventModal(props: EventModalProps) {
     catalog: Map<string, Food>,
   ) {
     for (const food of changedFoods(foodList, catalog)) {
-      await updateFood(familyId, food.id, {
-        status: food.status,
-        reactionEventIds: food.reactionEventIds,
-        statusUpdatedAt: stamp,
-      });
+      await updateFood(familyId, food.id, reactionUpdate(food, stamp));
     }
   }
 
@@ -650,19 +646,11 @@ export function EventModal(props: EventModalProps) {
 
   async function handleDelete() {
     if (!editEvent) return;
-    const isMeal = editEvent.type === 'meal';
-    // Without the catalog the foods this meal flagged would stay suspected.
-    if (isMeal && foodsLoading) {
-      setError('Still loading foods. Try again in a moment.');
-      return;
-    }
     setDeleting(true);
     try {
-      if (isMeal) {
-        // The meal and the release of its foods land together or not at all.
-        const catalog = new Map(foodById);
-        const cleared = withdrawReaction([...catalog.values()], editEvent.id);
-        await deleteMeal(familyId, editEvent.id, changedFoods(cleared, catalog), Timestamp.now());
+      if (editEvent.type === 'meal') {
+        // Releases the meal's flagged foods on server state, not on this screen's snapshot.
+        await deleteMeal(familyId, editEvent.id);
       } else {
         await deleteEvent(familyId, editEvent.id);
       }
