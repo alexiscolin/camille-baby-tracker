@@ -53,11 +53,13 @@ vi.mock('../hooks/useVoiceMeal', () => ({
 const mockAddEvent = vi.fn();
 const mockUpdateEvent = vi.fn();
 const mockDeleteEvent = vi.fn();
+const mockDeleteMeal = vi.fn();
 
 vi.mock('../services/events', () => ({
   addEvent: (...args: unknown[]) => mockAddEvent(...args),
   updateEvent: (...args: unknown[]) => mockUpdateEvent(...args),
   deleteEvent: (...args: unknown[]) => mockDeleteEvent(...args),
+  deleteMeal: (...args: unknown[]) => mockDeleteMeal(...args),
 }));
 
 function makePeeEvent(): PeeEvent {
@@ -255,6 +257,7 @@ describe('EventModal', () => {
       await user.click(screen.getByText('Yes, delete'));
 
       expect(mockDeleteEvent).toHaveBeenCalledWith('fam-1', 'evt-1');
+      expect(mockDeleteMeal).not.toHaveBeenCalled();
     });
 
     it('should compute duration from start and end time when saving feeding', async () => {
@@ -1583,5 +1586,45 @@ describe('EventModal — food age hint', () => {
     expect(screen.getByText(/^From 12 months\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(mockAddEvent).toHaveBeenCalledOnce();
+  });
+});
+
+describe('EventModal — deleting a meal', () => {
+  const stored: MealEvent = { ...makeMealEvent(), id: 'meal-1' };
+
+  async function confirmDelete() {
+    const user = userEvent.setup();
+    render(<EventModal {...baseProps} mode="edit" event={stored} />);
+    await user.click(screen.getByText('Delete'));
+    await user.click(screen.getByText('Yes, delete'));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockFoods.list = [];
+    mockDeleteMeal.mockResolvedValue(undefined);
+    mockDeleteEvent.mockResolvedValue(undefined);
+  });
+
+  it('should hand the meal to deleteMeal, which releases its foods', async () => {
+    await confirmDelete();
+
+    expect(mockDeleteMeal).toHaveBeenCalledWith('fam-1', 'meal-1');
+    expect(mockDeleteEvent).not.toHaveBeenCalled();
+  });
+
+  it('should not depend on the on-screen catalog having loaded', async () => {
+    mockFoods.loading = true;
+    await confirmDelete();
+
+    expect(mockDeleteMeal).toHaveBeenCalledWith('fam-1', 'meal-1');
+  });
+
+  it('should show the reason when the delete is rejected', async () => {
+    mockDeleteMeal.mockRejectedValue(new Error('denied'));
+    await confirmDelete();
+
+    expect(await screen.findByText('Could not delete — denied')).toBeInTheDocument();
   });
 });

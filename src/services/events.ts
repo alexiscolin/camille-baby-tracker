@@ -9,13 +9,17 @@ import {
   deleteDoc,
   doc,
   updateDoc,
+  getDocs,
+  runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import type { BabyEvent, FeedingEvent, PeeEvent, PoopEvent, MedicationEvent, BathEvent,
   MilestoneEvent,
 } from '../types/events';
-import type { MealEvent } from '../types/food';
+import type { Food, MealEvent } from '../types/food';
 import { normalizeFeedingEvent } from '../utils/feeding-helpers';
+import { isValidFoodData } from './food-catalog';
+import { changedFoods, withdrawReaction, reactionUpdate } from '../utils/food-status';
 import { EVENT_TYPES } from '../utils/event-config';
 
 type NewEvent =
@@ -64,6 +68,45 @@ export function updateEvent(
 
 export function deleteEvent(familyId: string, eventId: string) {
   return deleteDoc(doc(db, 'families', familyId, 'events', eventId));
+}
+
+/**
+ * Deletes a meal and releases the foods its reaction had flagged, computed on
+ * server state: a screen's snapshot can be stale (another parent may have
+ * locked the food since), and a web batch has no preconditions.
+ *
+ * Nothing flagged -> a plain delete, which keeps working offline. Otherwise one
+ * transaction: every read first, then the writes.
+ */
+export async function deleteMeal(familyId: string, mealId: string): Promise<void> {
+  const eventRef = doc(db, 'families', familyId, 'events', mealId);
+  const flagged = await getDocs(query(
+    collection(db, 'families', familyId, 'foods'),
+    where('reactionEventIds', 'array-contains', mealId),
+  ));
+  if (flagged.empty) {
+    await deleteDoc(eventRef);
+    return;
+  }
+  await runTransaction(db, async (tx) => {
+    const snaps = [];
+    for (const d of flagged.docs) snaps.push(await tx.get(d.ref));
+    const fresh: Food[] = [];
+    for (const snap of snaps) {
+      const data = snap.data();
+      if (!snap.exists() || !data || !isValidFoodData(data)) continue;
+      fresh.push({ id: snap.id, ...data } as Food);
+    }
+    const catalog = new Map(fresh.map((f) => [f.id, f]));
+    const stamp = Timestamp.now();
+    for (const food of changedFoods(withdrawReaction(fresh, mealId), catalog)) {
+      tx.update(
+        doc(db, 'families', familyId, 'foods', food.id),
+        reactionUpdate(food, stamp),
+      );
+    }
+    tx.delete(eventRef);
+  });
 }
 
 export interface SubscriptionResult {

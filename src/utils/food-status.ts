@@ -1,3 +1,4 @@
+import type { Timestamp } from 'firebase/firestore';
 import type { Food, FoodStatus, MealEvent, MealItem } from '../types/food';
 
 const CLEAN_EXPOSURES_FOR_SAFE = 3;
@@ -79,6 +80,24 @@ export function withdrawReaction(foods: Food[], mealId: string): Food[] {
       status: deriveStatus({ ...food, reactionEventIds }, 0),
     };
   });
+}
+
+/**
+ * The foods a pass (applyReaction, withdrawReaction) actually changed. Both
+ * return the same object for an untouched food, so identity against the
+ * catalog entry is the change check. Shared by every write-back of such a pass.
+ */
+export function changedFoods(foods: Food[], catalog: Map<string, Food>): Food[] {
+  return foods.filter((food) => food !== catalog.get(food.id));
+}
+
+/** The fields a reaction pass writes back for one food. */
+export function reactionUpdate(food: Food, stamp: Timestamp) {
+  return {
+    status: food.status,
+    reactionEventIds: food.reactionEventIds,
+    statusUpdatedAt: stamp,
+  };
 }
 
 const LABELS: Record<Exclude<FoodStatus, 'safe'>, string> = {
