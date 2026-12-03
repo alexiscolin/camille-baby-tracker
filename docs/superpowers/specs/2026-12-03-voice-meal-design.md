@@ -109,10 +109,14 @@ recording is well under 1 MB.
     (« okayu », « shirasu », « nattō », « kabocha ») or translated into
     French (« bouillie de riz » is okayu, « potiron » is kabocha); match on
     meaning across French, English and Japanese, never on sound alone;
-  - when the speech does not name the variant ("du tofu", "de l'œuf",
-    "bouillie de riz"), choose the variant the family uses most (see the list)
-    and return the other plausible variants as alternatives; for egg, always
-    return the other egg variants unless yolk / white / whole was said;
+  - when the speech names the variant (« tofu soyeux », « silken tofu »,
+    « kinu », « tofu ferme », « jaune d'œuf », « okayu 7 pour 1 », a
+    Japanese variant name), return no alternatives; alternatives are only for
+    words that could equally mean several foods ("du tofu", "de l'œuf",
+    "bouillie de riz"): then choose the variant the family uses most (see the
+    list) and return the other plausible variants as alternatives. Egg follows
+    the same rule (« œuf » alone → the other eggs; « jaune », « blanc »,
+    « œuf entier » → none);
   - convert stated amounts to the app's units (tsp = 小さじ = 5 ml,
     tablespoon = 3 tsp, grams, ml, pieces); a bare "cuillère" is a teaspoon
     (see Assumptions); vague amounts ("un peu", "une bouchée", "quelques
@@ -181,20 +185,27 @@ questions sit in the list at the place of their food and must be answered.
   named from `newFoodName` (or `heard`), trimmed to `MAX_FOOD_NAME_LENGTH`,
   id from `slugify`, created on Save by the existing free-typed-food path.
 - **Which variant** — `alternatives` filtered to known ids, the chosen id
-  removed. It becomes a question *« de l'œuf » — which one?* (chosen +
-  alternatives, the family's most used first, **none preselected**, plus
-  *Remove*) when alternatives remain **and** either the chosen food carries
-  an allergen, or the family has not used it (`usageCount` 0), or uses an
-  alternative more. A generic "tofu" that lands on the family's usual tofu
-  is a ready row; any ambiguous egg, wheat, milk, soy… food is always a
-  question.
+  and repeats removed, then capped at 3. It becomes a question *« de l'œuf »
+  — which one?* (chosen + alternatives, the family's most used first, **none
+  preselected**, plus *Remove*) when alternatives remain **and** either the
+  chosen food carries an allergen, or the family has not used it
+  (`usageCount` 0), or uses an alternative more. A generic "tofu" that lands
+  on the family's usual tofu is a ready row; any ambiguous egg, wheat, milk,
+  soy… food is always a question. Exception: when the words said are exactly
+  the chosen food's name or Japanese name (compared lower-case, without
+  accents, extra spaces, surrounding punctuation or a leading « du / de la /
+  de l' / des / un / une »), there is no variant question, whatever the
+  model listed (« silken tofu »). A generic word (« tofu ») is still asked.
 - **How much** — `unit` must be one of the four units; `quantity` finite,
   > 0 and below a per-unit ceiling. Missing, vague or rejected → question
   *« un peu de carotte » — how much?*: ½ · 1 · 2 · 3 tsp. None
   preselected. No *Other…* option: once answered, the row is editable as
   today, and any other food goes through the Foods input.
 - **Duplicates** — a food said twice, or already in the form, is skipped
-  with a hint.
+  with a hint. A variant question is decided first: its choices are the
+  chosen food and its alternatives minus every food already settled (in the
+  form, a ready row or an amount question, including one said later); one or
+  more left is still asked, none left is a duplicate.
 - A food can carry a variant and an amount question at once; both show on
   that food, variant first.
 - `acceptance` must be one of the five values, else unset ("Not recorded",
@@ -320,10 +331,11 @@ checklists.
   app's domains; API allowlist limited to the Firebase services the app uses
   plus `firebasevertexai.googleapis.com`. Verified end to end (sign-in,
   Firestore, AI) after the change, since a wrong allowlist breaks sign-in.
-- **Per-user rate limit** lowered from the default 100 RPM to 10 RPM.
+- **Per-user rate limit** lowered from the default 100 RPM to 20 RPM, on
+  every region row of both "Generate content" and "Bidi generate content".
 - **Spend caps** of $2/month on the AI Logic service (Firebase) and on the
-  project (AI Studio), project budget alert; a prepaid balance without
-  auto-reload is optional (see Setup).
+  project (AI Studio), project budget alert, and the Gemini Prepay balance
+  with auto-reload off (see Setup).
 
 **Secrets**
 
@@ -361,9 +373,10 @@ checklists.
 Google sign-in is open: any Google account can create a Firebase Auth user in
 this app (family data stays protected by the `allowedEmails` rules). Such a
 user could call the AI endpoint. Exposure: money only, bounded by the two
-$2/month spend caps (brakes that can lag, not hard stops) and, if set up, the
-optional prepaid balance (the only hard stop); no data access. The 10 RPM
-limit only slows one account down, since every new account gets its own.
+$2/month spend caps (brakes that can lag, not hard stops) and by the Prepay
+balance with auto-reload off (the only hard stop, shared with the other
+projects on the billing account); no data access. The 20 RPM limit only
+slows one account down, since every new account gets its own.
 To close it, the plan verifies whether Firebase Auth can refuse new sign-ups
 (existing family accounts keep working; inviting a new member would need it
 re-enabled briefly) and, if so, proposes it to the user.
@@ -393,24 +406,26 @@ re-enabled briefly) and, if so, proposes it to the user.
    instead of stopping, so this is the warning for a runaway bug.
 4. Firebase console → AI Services → AI Logic → Get started → **Gemini
    Developer API** (enables the APIs and enforces App Check).
-5. Gemini paid tier: already active (Tier 1 in AI Studio), billed through a
-   **Postpay** billing account that also pays for the live app and is probably
-   shared with another project.
+5. Gemini paid tier: already active (Tier 1 in AI Studio).
+   - **Buy Prepay credits, minimum amount, auto-reload off.** New Gemini
+     billing accounts default to Prepay, and this project's billing account
+     was already on Prepay with a $0 balance: the first real call failed with
+     `429` "Your prepayment credits are depleted" (the app shows it as the
+     limit error). No credits, no dictation. The balance is shared by every
+     project on that billing account, so their Gemini usage draws on it too.
+     With auto-reload off it is the only hard stop. Credits expire after 12
+     months.
    - Set a **project spend cap of $2/month in AI Studio** (Spend page), on top
      of the AI Logic service cap of step 2. Treat it as a brake as well until
      its enforcement is checked.
-   - *Optional:* **Prepay with auto-reload off**. It is the only hard stop,
-     but a prepaid balance is shared by every project on the billing account,
-     and Google warns that cancelling a Prepay setup midway can briefly
-     disrupt projects already on that account (here, the live app). Credits
-     expire after 12 months. Decide with the user; the caps and the budget
-     alert are the default.
 6. **reCAPTCHA Enterprise** site key for `baby-tracker-36092.web.app` and
    `baby-tracker-36092.firebaseapp.com` (plus any custom domain), registered
    for the web app in App Check; replay protection set to Enforced.
 7. **Authenticated-users mode** on for AI Logic.
 8. **API key restrictions** (referrers + API allowlist).
-9. **Per-user rate limit** to 10 RPM.
+9. **Per-user rate limit** to 20 RPM, on every region row of both
+   "Generate content" and "Bidi generate content": the docs do not say which
+   region the Gemini Developer API counts against, so all rows are lowered.
 10. **AI monitoring** on, plus the Cloud Logging exclusion filter
     `resource.type="firebasevertexai.googleapis.com/Model"` on the `_Default`
     sink, so prompt and response content is never stored.
@@ -478,7 +493,11 @@ TDD per `CLAUDE.md`.
   riz »), amounts, refusals, a mentioned reaction, and days and times
   (« hier soir », « avant-hier midi », « mercredi », « à 11 h 30 »). Run by hand through the exact
   production path (same prompt, schema, model, validation). Recordings and
-  expectations stay out of git. Scoring:
+  expectations stay out of git. The app cannot export its audio, so the
+  recordings are made with iPhone Voice Memos, with Settings → Voice Memos →
+  Audio Quality set to **Compressed**, the closest to the app's 32 kb/s AAC.
+  They may still be a little cleaner than the app's own recordings, so the
+  eval may slightly overstate accuracy. Scoring:
   - **wrong food** = a row whose food differs from the expected one, except a
     different preparation of the same non-allergen food (okayu 7:1 vs 5:1,
     carrot boiled vs raw), which counts as a **variant miss**. Accepted
@@ -499,12 +518,15 @@ TDD per `CLAUDE.md`.
 
 ≈ $0.0035–0.0045 per meal on Flash-Lite: ≈ 8.5–11k tokens in (measured from
 the instructions and the catalog lines; audio adds 32 tokens per second), a
-few hundred out (not yet measured). ≈ $3.8–4.9/year at three meals a day
-(≈ $0.40/month; ≈ $0.70/month with snacks and retries), billed on the Postpay
-account, well under the $2/month caps. Worst case is bounded by the two
+few hundred out. ≈ $3.8–4.9/year at three meals a day
+(≈ $0.40/month; ≈ $0.70/month with snacks and retries), drawn from the
+Prepay balance, well under the $2/month caps. Worst case is bounded by the two
 $2/month caps (AI Logic service and AI Studio project), which can lag, and by
-the prepaid balance if the optional Prepay is set up (a $5 prepay would last
-about 12 months at three meals a day, with no headroom).
+the Prepay balance (a $5 balance would last about 12 months at three meals a
+day, with no headroom).
+
+Measured on 2026-12-03, one typed meal: 8,224 prompt tokens and 257 output
+tokens, about $0.003 (no audio; a dictated meal adds 32 tokens per second).
 
 ## Model
 
