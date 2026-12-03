@@ -5,8 +5,8 @@ import { useFoods } from '../hooks/useFoods';
 import { FOOD_SEED } from '../data/food-seed';
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
-import { evalAudioMime, scoreEvalCase, summarizeEval } from '../utils/voice-meal-eval';
-import type { EvalCaseScore, EvalExpectation, EvalSummary } from '../utils/voice-meal-eval';
+import { describeFileMismatches, evalAudioMime, parseEvalExpectations, scoreEvalCase, summarizeEval } from '../utils/voice-meal-eval';
+import type { EvalCaseScore, EvalSummary } from '../utils/voice-meal-eval';
 
 /**
  * Dev-only: runs recorded meal descriptions through the production path
@@ -31,10 +31,10 @@ function pct(rate: number | null): string {
   return rate === null ? 'n/a' : `${Math.round(rate * 100)}%`;
 }
 
-function parseExpectations(text: string): EvalExpectation[] {
-  const parsed: unknown = JSON.parse(text);
-  if (!Array.isArray(parsed)) throw new Error('expectations.json must be an array');
-  return parsed as EvalExpectation[];
+function headline(s: EvalSummary): string {
+  if (s.wrongReady > 0 || s.extraReady > 0) return `FAIL: ${s.wrongReady} wrong, ${s.extraReady} extra ready rows`;
+  if (s.pass) return 'PASS: no wrong or extra ready row';
+  return `INCOMPLETE: ${s.cases} scored, ${s.errors} errored, ${s.missing} files missing`;
 }
 
 function downloadJson(report: EvalReport) {
@@ -64,20 +64,18 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
     setFatal(null);
     setReport(null);
     try {
-      const expectations = parseExpectations(await expectationsFile.text());
+      const expectations = parseEvalExpectations(await expectationsFile.text());
       const { analyseMeal } = await import('../services/voice-meal-ai');
       const catalog = buildCatalog(foods, FOOD_SEED);
       const catalogLines = formatCatalogLines(catalog);
       const picked = new Map(audio.map((f) => [f.name, f]));
-      const listed = new Set(expectations.map((e) => e.file));
-      const notes = [
-        ...expectations.filter((e) => !picked.has(e.file)).map((e) => `Listed but not picked: ${e.file}`),
-        ...audio.filter((f) => !listed.has(f.name)).map((f) => `Picked but not listed: ${f.name}`),
-      ];
+      const { missing, notes } = describeFileMismatches(expectations.map((e) => e.file), audio.map((f) => f.name));
 
       const rows: EvalRow[] = [];
       const scores: EvalCaseScore[] = [];
       const latencies: number[] = [];
+      let errors = 0;
+      const summarize = () => summarizeEval(scores, latencies, { errors, missing: missing.length });
       const cases = expectations.filter((e) => picked.has(e.file));
 
       // Sequential on purpose: the per-user limit is 10 requests a minute.
@@ -86,6 +84,7 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
         const file = picked.get(expected.file)!;
         const mimeType = evalAudioMime(file);
         if (!mimeType) {
+          errors++;
           rows.push({ file: expected.file, error: `Unsupported audio type "${file.type}"` });
           continue;
         }
@@ -106,11 +105,12 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
             questions: draft.questions.map((q) => `${q.heard}: ${q.pick?.choices.map((c) => c.foodId).join(' / ') ?? q.food?.foodId ?? ''}`),
           });
         } catch (err) {
+          errors++;
           rows.push({ file: expected.file, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
         }
-        setReport({ summary: summarizeEval(scores, latencies), rows: [...rows], notes });
+        setReport({ summary: summarize(), rows: [...rows], notes });
       }
-      setReport({ summary: summarizeEval(scores, latencies), rows, notes });
+      setReport({ summary: summarize(), rows, notes });
     } catch (err) {
       setFatal(err instanceof Error ? err.message : String(err));
     } finally {
@@ -138,15 +138,16 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
       {report && (
         <>
           <h2 style={{ color: report.summary.pass ? 'green' : 'crimson' }}>
-            {report.summary.pass ? 'PASS' : 'FAIL'}: wrong ready rows {report.summary.wrongReady}
+            {headline(report.summary)}
           </h2>
           <ul>
-            <li>Cases scored: {report.summary.cases}</li>
+            <li>Cases scored: {report.summary.cases} (errors {report.summary.errors}, files missing {report.summary.missing})</li>
             <li>Variant miss rate: {pct(report.summary.variantMissRate)}</li>
             <li>Amount accuracy: {pct(report.summary.amountAccuracy)}</li>
             <li>Acceptance accuracy: {pct(report.summary.acceptanceAccuracy)}</li>
             <li>When accuracy: {pct(report.summary.whenAccuracy)}</li>
             <li>Questions per meal: {report.summary.questionsPerMeal.toFixed(2)}</li>
+            <li>Reaction mentions: {report.summary.reactionRight} / {report.summary.reactionTotal} right</li>
             <li>Latency p50 / p95: {report.summary.p50LatencyMs} / {report.summary.p95LatencyMs} ms</li>
           </ul>
           {report.notes.map((n) => <p key={n}>{n}</p>)}
@@ -160,8 +161,8 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((r) => (
-                <tr key={r.file} style={{ background: r.error || r.score?.wrongReady || r.score?.extraReady ? '#fdd' : undefined }}>
+              {report.rows.map((r, i) => (
+                <tr key={`${i}-${r.file}`} style={{ background: r.error || r.score?.wrongReady || r.score?.extraReady ? '#fdd' : undefined }}>
                   <td style={{ border: '1px solid #999', padding: 4 }}>{r.file}</td>
                   <td style={{ border: '1px solid #999', padding: 4 }}>{r.error ?? r.transcript}</td>
                   <td style={{ border: '1px solid #999', padding: 4 }}>{r.ready?.join('; ')}</td>

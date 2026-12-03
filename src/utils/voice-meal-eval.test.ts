@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { evalAudioMime, scoreEvalCase, summarizeEval } from './voice-meal-eval';
+import { describeFileMismatches, evalAudioMime, parseEvalExpectations, scoreEvalCase, summarizeEval } from './voice-meal-eval';
 import type { EvalCaseScore, EvalExpectation } from './voice-meal-eval';
 import type { CatalogEntry, VoiceDraft, VoiceMealResponse, VoiceQuestion } from '../types/voice-meal';
 import type { MealItem } from '../types/food';
@@ -148,8 +148,61 @@ describe('summarizeEval', () => {
     expect(s.p95LatencyMs).toBe(1000);
   });
 
-  it('should handle no cases', () => {
-    expect(summarizeEval([], [])).toMatchObject({ cases: 0, questionsPerMeal: 0, p50LatencyMs: 0, p95LatencyMs: 0, pass: true });
+  it('should not pass with no cases', () => {
+    expect(summarizeEval([], [])).toMatchObject({ cases: 0, questionsPerMeal: 0, p50LatencyMs: 0, p95LatencyMs: 0, pass: false });
+  });
+
+  it('should not pass when a case errored, even if the scored ones are clean', () => {
+    const s = summarizeEval([score({ correct: 1 })], [100], { errors: 1, missing: 0 });
+    expect(s).toMatchObject({ errors: 1, wrongReady: 0, pass: false });
+  });
+
+  it('should not pass when an expected file was not picked', () => {
+    const s = summarizeEval([score({ correct: 1 })], [100], { errors: 0, missing: 2 });
+    expect(s).toMatchObject({ missing: 2, pass: false });
+  });
+
+  it('should default errors and missing to zero', () => {
+    expect(summarizeEval([score({ correct: 1 })], [100])).toMatchObject({ errors: 0, missing: 0, pass: true });
+  });
+
+  it('should count reaction results over the cases that state one', () => {
+    const s = summarizeEval([score({ reactionRight: true }), score({ reactionRight: false }), score()], [1, 2, 3]);
+    expect(s).toMatchObject({ reactionRight: 1, reactionTotal: 2 });
+  });
+});
+
+describe('parseEvalExpectations', () => {
+  it('should parse a valid list', () => {
+    const list = parseEvalExpectations('[{"file":"a.m4a","items":[{"foodId":"carrot-boiled"}]}]');
+    expect(list).toHaveLength(1);
+  });
+
+  it.each([
+    ['not json', 'nope'],
+    ['not an array', '{"file":"a"}'],
+    ['entry without file', '[{"items":[]}]'],
+    ['entry without items array', '[{"file":"a.m4a"}]'],
+    ['item without foodId', '[{"file":"a.m4a","items":[{"quantity":1}]}]'],
+  ])('should reject %s with one clear message', (_name, text) => {
+    expect(() => parseEvalExpectations(text)).toThrow(/expectations\.json/);
+  });
+});
+
+describe('describeFileMismatches', () => {
+  it('should report listed-but-not-picked, picked-but-not-listed and duplicates', () => {
+    const r = describeFileMismatches(['a.m4a', 'b.m4a', 'b.m4a'], ['a.m4a', 'c.m4a', 'c.m4a']);
+    expect(r.missing).toEqual(['b.m4a', 'b.m4a']);
+    expect(r.notes).toEqual(expect.arrayContaining([
+      'Listed but not picked: b.m4a',
+      'Picked but not listed: c.m4a',
+      'Listed more than once: b.m4a',
+      'Picked more than once: c.m4a',
+    ]));
+  });
+
+  it('should report nothing when the sets match', () => {
+    expect(describeFileMismatches(['a'], ['a'])).toEqual({ missing: [], notes: [] });
   });
 });
 

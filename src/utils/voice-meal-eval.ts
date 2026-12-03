@@ -30,6 +30,7 @@ export interface EvalCaseScore {
 export interface EvalSummary {
   cases: number;
   wrongReady: number;
+  extraReady: number;
   /** Rates are null when nothing was expected to compute them on. */
   variantMissRate: number | null;
   amountAccuracy: number | null;
@@ -38,6 +39,14 @@ export interface EvalSummary {
   questionsPerMeal: number;
   p50LatencyMs: number;
   p95LatencyMs: number;
+  /** Cases that errored (unsupported audio, model or guard failure): never scored. */
+  errors: number;
+  /** Expected files that were not picked. */
+  missing: number;
+  /** Cases whose expectation states whether a reaction is mentioned, and how many got it right. */
+  reactionTotal: number;
+  reactionRight: number;
+  /** Clean only if something was scored and nothing errored, went missing, or was a wrong/extra ready row. */
   pass: boolean;
 }
 
@@ -150,12 +159,20 @@ function percentile(values: number[], p: number): number {
 const sum = (scores: EvalCaseScore[], key: keyof EvalCaseScore) =>
   scores.reduce((n, s) => n + (typeof s[key] === 'number' ? (s[key] as number) : 0), 0);
 
-export function summarizeEval(scores: EvalCaseScore[], latenciesMs: number[]): EvalSummary {
+export function summarizeEval(
+  scores: EvalCaseScore[],
+  latenciesMs: number[],
+  problems: { errors?: number; missing?: number } = {},
+): EvalSummary {
+  const errors = problems.errors ?? 0;
+  const missing = problems.missing ?? 0;
+  const extraReady = sum(scores, 'extraReady');
   const wrongReady = sum(scores, 'wrongReady');
   const expectedFoods = sum(scores, 'correct') + wrongReady + sum(scores, 'variantMiss') + sum(scores, 'asked') + sum(scores, 'missed');
   return {
     cases: scores.length,
     wrongReady,
+    extraReady,
     variantMissRate: rate(sum(scores, 'variantMiss'), expectedFoods),
     amountAccuracy: rate(sum(scores, 'amountRight'), sum(scores, 'amountTotal')),
     acceptanceAccuracy: rate(sum(scores, 'acceptanceRight'), sum(scores, 'acceptanceTotal')),
@@ -163,6 +180,48 @@ export function summarizeEval(scores: EvalCaseScore[], latenciesMs: number[]): E
     questionsPerMeal: scores.length === 0 ? 0 : sum(scores, 'questions') / scores.length,
     p50LatencyMs: percentile(latenciesMs, 0.5),
     p95LatencyMs: percentile(latenciesMs, 0.95),
-    pass: wrongReady === 0 && sum(scores, 'extraReady') === 0,
+    errors,
+    missing,
+    reactionTotal: scores.filter((s) => s.reactionRight !== null).length,
+    reactionRight: scores.filter((s) => s.reactionRight === true).length,
+    pass: scores.length > 0 && errors === 0 && missing === 0 && wrongReady === 0 && extraReady === 0,
   };
+}
+
+/** Parses expectations.json, throwing one clear message when the shape is wrong. */
+export function parseEvalExpectations(text: string): EvalExpectation[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('expectations.json is not valid JSON');
+  }
+  if (!Array.isArray(parsed)) throw new Error('expectations.json must be an array');
+  parsed.forEach((entry: unknown, i) => {
+    const e = entry as { file?: unknown; items?: unknown } | null;
+    const where = `expectations.json entry ${i + 1}`;
+    if (!e || typeof e.file !== 'string') throw new Error(`${where}: "file" must be a string`);
+    if (!Array.isArray(e.items)) throw new Error(`${where} (${e.file}): "items" must be an array`);
+    e.items.forEach((item: unknown, j) => {
+      if (!item || typeof (item as { foodId?: unknown }).foodId !== 'string') {
+        throw new Error(`${where} (${e.file}): item ${j + 1} needs a string "foodId"`);
+      }
+    });
+  });
+  return parsed as EvalExpectation[];
+}
+
+const duplicates = (names: string[]) => [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+
+/** Compares the expectation file names with the picked audio names. `missing` is every listed entry with no audio. */
+export function describeFileMismatches(listed: string[], picked: string[]): { missing: string[]; notes: string[] } {
+  const missing = listed.filter((n) => !picked.includes(n));
+  const unlisted = picked.filter((n) => !listed.includes(n));
+  const notes = [
+    ...[...new Set(missing)].map((n) => `Listed but not picked: ${n}`),
+    ...[...new Set(unlisted)].map((n) => `Picked but not listed: ${n}`),
+    ...duplicates(listed).map((n) => `Listed more than once: ${n}`),
+    ...duplicates(picked).map((n) => `Picked more than once: ${n}`),
+  ];
+  return { missing, notes };
 }
