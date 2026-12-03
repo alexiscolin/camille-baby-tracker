@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { comparable, toVoiceDraft } from './voice-meal-draft';
 import { slugify } from './slugify';
+import { inferCustomFood } from './custom-food';
 import { parseVoiceMealResponse } from './voice-meal-response';
 import { buildCatalog } from './voice-meal-catalog';
 import { FOOD_SEED } from '../data/food-seed';
@@ -250,15 +251,25 @@ describe('toVoiceDraft', () => {
       expect(q.pick?.kind).toBe('variant');
       expect(q.pick?.choices).toEqual([
         { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast' },
-        // The same choice the unknown-food question offers: Save creates « dinde » as a new food.
-        { isNew: true, foodId: 'dinde', name: 'dinde', label: 'Add “dinde”' },
+        // The new food the unknown-food question offers, worded as a way out: Save creates « dinde ».
+        { isNew: true, foodId: 'dinde', name: 'dinde', label: 'Something else: add “dinde”' },
       ]);
       expect(q).toMatchObject({ amountOpen: false, quantity: 2, unit: 'tsp' });
       expect(q.food).toBeUndefined();
     });
     it('should name the new food from newFoodName when the model gave one', () => {
       const d = toVoiceDraft(res({ items: [turkey({ newFoodName: 'Turkey' })] }), ctx({ catalog: seed() }));
-      expect(d.questions[0].pick?.choices.at(-1)).toEqual({ isNew: true, foodId: 'turkey', name: 'Turkey', label: 'Add “Turkey”' });
+      expect(d.questions[0].pick?.choices.at(-1))
+        .toEqual({ isNew: true, foodId: 'turkey', name: 'Turkey', label: 'Something else: add “Turkey”' });
+    });
+    it('should offer, on a first « du lait », a new food whose English name still reads as milk', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'du lait', foodId: 'milk-whole', newFoodName: 'Milk', quantity: 50, unit: 'ml' })],
+      }), ctx({ catalog: seed() }));
+      const choices = d.questions[0].pick?.choices ?? [];
+      expect(choices.map((c) => c.label)).toEqual(['Cow milk', 'Something else: add “Milk”']);
+      const add = choices.find((c) => c.isNew);
+      expect(inferCustomFood(add?.name ?? '').allergens).toEqual(['milk']);
     });
     it('should fill the row as before once the family uses that food', () => {
       const d = toVoiceDraft(res({ items: [turkey()] }), ctx({ catalog: seed('chicken-breast-boiled') }));

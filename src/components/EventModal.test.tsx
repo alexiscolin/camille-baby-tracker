@@ -1080,33 +1080,33 @@ describe('EventModal — dictating a meal', () => {
     expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp' }]);
   });
 
-  it('should create the words heard as a new food from a first-introduction question, as from an unknown food', async () => {
+  it('should create the new food from a first-introduction question as from an unknown food, allergen included', async () => {
     const user = userEvent.setup();
-    // « de la dinde » mapped to a chicken this family never logged: confirmed, never filled silently.
-    const turkey: VoiceQuestion = {
-      id: 'q-turkey',
-      heard: 'de la dinde',
+    // A first « du lait »: confirmed, never filled silently. Its way out is named in English.
+    const milk: VoiceQuestion = {
+      id: 'q-milk',
+      heard: 'du lait',
       amountOpen: false,
-      quantity: 2,
-      unit: 'tsp',
+      quantity: 50,
+      unit: 'ml',
       pick: {
         kind: 'variant',
         choices: [
-          { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast' },
-          { foodId: 'de-la-dinde', name: 'de la dinde', label: 'Add “de la dinde”', isNew: true },
+          { foodId: 'milk-whole', name: 'Cow milk, whole', label: 'Cow milk' },
+          { foodId: 'milk', name: 'Milk', label: 'Something else: add “Milk”', isNew: true },
         ],
       },
     };
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
 
-    dictate({ questions: [turkey] });
-    const question = screen.getByRole('group', { name: '« de la dinde » — which one?' });
-    await user.click(within(question).getByRole('button', { name: 'Add “de la dinde”' }));
+    dictate({ questions: [milk] });
+    const question = screen.getByRole('group', { name: '« du lait » — which one?' });
+    await user.click(within(question).getByRole('button', { name: 'Something else: add “Milk”' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-    expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'de-la-dinde', name: 'de la dinde' }));
-    expect(mockUpsertFood).not.toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'chicken-breast-boiled' }));
-    expect(savedRows()).toEqual([{ foodId: 'de-la-dinde', name: 'de la dinde', quantity: 2, unit: 'tsp' }]);
+    expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'milk', name: 'Milk', allergens: ['milk'] }));
+    expect(mockUpsertFood).not.toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'milk-whole' }));
+    expect(savedRows()).toEqual([{ foodId: 'milk', name: 'Milk', quantity: 50, unit: 'ml' }]);
   });
 
   it('should keep focus on the questions while some are still open', async () => {

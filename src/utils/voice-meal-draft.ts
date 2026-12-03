@@ -122,19 +122,26 @@ function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]
     || alternatives.some((a) => a.usageCount > chosen.usageCount);
 }
 
+/** The new food as the answer to a food the catalog does not have. */
+const addLabel = (name: string) => `Add “${name}”`;
+/** The new food as a way out of the catalog food the model chose: it must not read as a yes. */
+const escapeLabel = (name: string) => `Something else: add “${name}”`;
+
 /**
  * The catalog foods offered, then the catalog food the new name would collide with, else a button
  * that names the food it creates (« Add “Crepe” »), so a name the model wrote is seen before the
  * tap. The new food is named from newFoodName, else the words heard without their article
  * (« de la dinde » → « dinde »), and created on Save.
  */
-function withNewFood(item: VoiceMealResponseItem, entries: CatalogEntry[], catalog: Map<string, CatalogEntry>): FoodChoice[] {
+function withNewFood(
+  item: VoiceMealResponseItem, entries: CatalogEntry[], catalog: Map<string, CatalogEntry>, label: (name: string) => string,
+): FoodChoice[] {
   const name = (item.newFoodName?.trim() || item.heard.trim().replace(LEADING_ARTICLE, ''))
     .slice(0, MAX_FOOD_NAME_LENGTH).trim();
   const sameId = name ? slugify(name) : '';
   const existing = catalog.get(sameId);
   const choices = toChoices(existing && !entries.includes(existing) ? [...entries, existing] : entries);
-  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: `Add “${name}”` });
+  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: label(name) });
   return choices;
 }
 
@@ -167,7 +174,7 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    question.pick = { kind: 'unknown', choices: withNewFood(item, alternatives, catalog) };
+    question.pick = { kind: 'unknown', choices: withNewFood(item, alternatives, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
   }
   // This family's first time with an allergen food: a wrong row there records a false first
@@ -178,7 +185,8 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
     || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {
     const question = baseQuestion(item, amount);
     const entries = [chosen, ...alternatives].sort(byUsageThenName);
-    question.pick = { kind: 'variant', choices: firstIntroduction ? withNewFood(item, entries, catalog) : toChoices(entries) };
+    const choices = firstIntroduction ? withNewFood(item, entries, catalog, escapeLabel) : toChoices(entries);
+    question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
   }
   if (!amount) {
