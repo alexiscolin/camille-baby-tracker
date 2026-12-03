@@ -250,9 +250,9 @@ changes, focus kept sensible, no colour-only flags). The implementer uses the
 ```
 Foods                                   [🎤 Dictate]
 ┌───────────────────────────────────────────────┐
-│ ● Recording 0:07          [Stop]  [Cancel]    │   recording
+│ [Cancel]  ● Recording 0:07             [Stop] │   recording
 └───────────────────────────────────────────────┘
-  Analysing…                                         analysing
+  [Cancel]                            Analysing…     analysing
 
   Heard: « ce midi trois cuillères de bouillie… »   done
   ✓ Okayu 7:1                3 tsp · Ate it all
@@ -271,17 +271,32 @@ States:
 
 - **Idle** — button. Disabled offline ("Needs a connection",
   `useOnlineStatus`).
+- **Starting** — "Starting mic…" while the permission prompt is open or the
+  mic warms up: no red dot, no timer, nothing captured yet. Cancel possible.
 - **Recording** — elapsed time, Stop, Cancel. Auto-stop at 60 s. The mic is
   released (all tracks stopped) on stop, cancel, error and unmount.
 - **Analysing** — spinner, "Analysing…". Cancel possible.
+- The busy panels open where Dictate or Retry was tapped (on the right), so
+  Cancel sits on the left and Stop or the status text on the right. Cancel
+  also ignores taps for 400 ms after each state change: a double tap never
+  discards a recording.
 - **Done** — ready rows and questions appear in place; "Heard: « … »";
-  hints when set; Save shows the count of open questions.
+  hints when set; the live region adds "N questions to answer" and the first
+  new question scrolls into view; Save shows the count of open questions
+  ("Save · dictating…" while a dictation is busy).
 - **Error** — "Couldn't analyse. Try again, or add foods by hand." with
   Retry (the recording is kept in memory for the retry, discarded after).
-  Distinct messages for: mic refused, offline, quota/cap reached, App Check or
-  sign-in failure. The manual inputs are never blocked.
+  When nothing was recorded (the mic was busy, refused or taken away), Retry
+  records again. Distinct messages for: mic refused, offline, rate limit or
+  cap reached (Retry kept: 429 is also the per-minute limit), App Check or
+  sign-in failure, and an app updated mid-session (the AI chunk can no longer
+  load). No Retry for no microphone, the 401 failure and the outdated app;
+  no reload button either, since a reload would lose the form. The manual
+  inputs are never blocked.
 - **Type instead** link → a text box + Analyse, same pipeline, same review.
-  Works with the iPhone keyboard's own dictation as a fallback.
+  Works with the iPhone keyboard's own dictation as a fallback. Opening it
+  starts the same warm-up as Dictate. Disabled with Dictate while the food
+  catalog loads.
 
 Available wherever the meal form shows (add, copy, edit); in edit mode it
 only appends rows.

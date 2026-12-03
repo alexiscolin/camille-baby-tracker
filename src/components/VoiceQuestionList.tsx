@@ -34,6 +34,19 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
   const idPrefix = useId();
   const groups = useRef(new Map<string, HTMLDivElement>());
   const answered = useRef<{ id: string; index: number } | null>(null);
+  const known = useRef<Set<string> | null>(null);
+
+  // A draft's questions land under the item rows, often below the fold, and Save only says how
+  // many are left: bring the first new one into view. Not at mount: nothing was just added.
+  useEffect(() => {
+    const before = known.current;
+    known.current = new Set(questions.map((q) => q.id));
+    if (!before) return;
+    const added = questions.find((q) => !before.has(q.id) && groups.current.has(q.id));
+    if (!added) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    groups.current.get(added.id)?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [questions]);
 
   // The tapped button is gone after an answer: carry focus to the same question (now asking
   // the amount) or to the one that moved into its place, never back to the page.

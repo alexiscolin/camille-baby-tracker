@@ -11,8 +11,9 @@ import type { MealEvent, MealItem } from '../types/food';
 import type { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 
+const mockFoods = vi.hoisted(() => ({ loading: false }));
 vi.mock('../hooks/useFoods', () => ({
-  useFoods: () => ({ foods: [], loading: false, fromCache: false, hasPendingWrites: false }),
+  useFoods: () => ({ foods: [], loading: mockFoods.loading, fromCache: false, hasPendingWrites: false }),
 }));
 
 const mockUpsertFood = vi.fn();
@@ -889,6 +890,7 @@ describe('EventModal — dictating a meal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFoods.loading = false;
     mockUseVoiceMeal.mockImplementation(() => voiceState());
     mockAddEvent.mockResolvedValue({ id: 'meal-1' });
     mockUpdateEvent.mockResolvedValue(undefined);
@@ -917,8 +919,51 @@ describe('EventModal — dictating a meal', () => {
 
     const save = screen.getByRole('button', { name: 'Save · 2 to answer' });
     expect(save).toBeDisabled();
+    // Its own readable style, not the faded disabled one: the label is the only reason given.
+    expect(save).toHaveClass('saveBtnBlocked');
     await user.click(save);
     expect(mockAddEvent).not.toHaveBeenCalled();
+  });
+
+  it('should keep the open questions of an earlier dictation', () => {
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+
+    dictate({ questions: [someCarrot] });
+    dictate({ questions: [egg] });
+
+    expect(carrotQuestion()).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save · 2 to answer' })).toBeDisabled();
+  });
+
+  it('should keep Dictate disabled while the food catalog loads', () => {
+    // Every food would look never-eaten and turn into a question.
+    mockFoods.loading = true;
+    const { rerender } = render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeDisabled();
+
+    mockFoods.loading = false;
+    rerender(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeEnabled();
+  });
+
+  it('should say Save waits for the dictation while one is busy', () => {
+    for (const phase of ['starting', 'recording', 'analysing'] as const) {
+      mockUseVoiceMeal.mockImplementation(() => voiceState({ phase }));
+      const { unmount } = render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      const save = screen.getByRole('button', { name: 'Save · dictating…' });
+      expect(save, phase).toBeDisabled();
+      expect(save, phase).toHaveClass('saveBtnBlocked');
+      unmount();
+    }
+  });
+
+  it('should keep the plain faded Save when nothing is blocking it but the form', () => {
+    mockFoods.loading = true;
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    const save = screen.getByRole('button', { name: /^save$/i });
+    expect(save).toBeDisabled();
+    expect(save).not.toHaveClass('saveBtnBlocked');
   });
 
   it('should count the open questions on Update when editing', () => {
@@ -951,7 +996,7 @@ describe('EventModal — dictating a meal', () => {
     mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'analysing' }));
     // The meal already has foods: without the block, Update would save it without the dictation.
     render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
-    expect(screen.getByRole('button', { name: /^update$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Update · dictating…' })).toBeDisabled();
 
     mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'done' }));
     dictate({ ready: [kabochaRow] });

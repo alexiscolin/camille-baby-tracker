@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VoiceQuestionList } from './VoiceQuestionList';
@@ -129,5 +129,62 @@ describe('VoiceQuestionList', () => {
     await user.click(within(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much?" })).getByRole('button', { name: '1 tsp' }));
     rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={onAnswer} />);
     expect(screen.getByRole('group', { name: CARROT_LINE })).toHaveFocus();
+  });
+
+  describe('when a draft adds questions', () => {
+    const scrolled = vi.fn();
+    let reducedMotion = false;
+
+    beforeEach(() => {
+      scrolled.mockReset();
+      reducedMotion = false;
+      // jsdom has neither: the card scrolled is the element scrollIntoView is called on.
+      Object.defineProperty(Element.prototype, 'scrollIntoView', {
+        configurable: true,
+        value(this: Element, options?: ScrollIntoViewOptions) { scrolled(this, options); },
+      });
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query === '(prefers-reduced-motion: reduce)' }));
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      vi.unstubAllGlobals();
+    });
+
+    it('should scroll the first new question into view, smoothly', () => {
+      const { rerender } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
+      expect(scrolled).not.toHaveBeenCalled();
+
+      rerender(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={vi.fn()} />);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled).toHaveBeenCalledWith(screen.getByRole('group', { name: EGG_LINE }), { block: 'nearest', behavior: 'smooth' });
+
+      // A second dictation: its first question, not the open one above.
+      rerender(<VoiceQuestionList questions={[egg, someCarrot, homemade]} onAnswer={vi.fn()} />);
+      expect(scrolled).toHaveBeenCalledTimes(2);
+      expect(scrolled).toHaveBeenLastCalledWith(screen.getByRole('group', { name: KABOCHA_LINE }), expect.anything());
+    });
+
+    it('should not scroll when a question is answered or removed', () => {
+      const { rerender } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
+      rerender(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={vi.fn()} />);
+      scrolled.mockReset();
+
+      rerender(<VoiceQuestionList questions={[{ ...egg, pick: undefined, food: whole }, someCarrot]} onAnswer={vi.fn()} />);
+      rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={vi.fn()} />);
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('should not scroll for questions already open when the list mounts', () => {
+      render(<VoiceQuestionList questions={[egg]} onAnswer={vi.fn()} />);
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('should jump without animation when the parent asks for reduced motion', () => {
+      reducedMotion = true;
+      const { rerender } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
+      rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={vi.fn()} />);
+      expect(scrolled).toHaveBeenCalledWith(screen.getByRole('group', { name: CARROT_LINE }), { block: 'nearest', behavior: 'auto' });
+    });
   });
 });

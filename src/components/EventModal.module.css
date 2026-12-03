@@ -251,6 +251,25 @@
   cursor: not-allowed;
 }
 
+/*
+ * Save blocked for a reason its label names ("Save · 2 to answer", "Save ·
+ * dictating…"). The faded style above put that label at 2.31:1 (light) and
+ * 3.11:1 (dark); this pairing is the Dictate button's: primary-dark on
+ * primary-bg is 5.62:1 in light mode; in dark mode primary-light on
+ * primary-bg over the surface (#25254d) is 4.85:1.
+ */
+.saveBtnBlocked:disabled {
+  opacity: 1;
+  background: var(--color-primary-bg);
+  color: var(--color-primary-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+  .saveBtnBlocked:disabled {
+    color: var(--color-primary-light);
+  }
+}
+
 .deleteBtn {
   display: flex;
   align-items: center;

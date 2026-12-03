@@ -637,6 +637,9 @@ export function EventModal(props: EventModalProps) {
 
   const saveLabel = mode === 'edit' ? 'Update' : 'Save';
   const openQuestions = selectedType === 'meal' ? voiceQuestions.length : 0;
+  const dictating = selectedType === 'meal' && voiceBusy;
+  // Save blocked for a reason its label names: keep that label readable.
+  const saveBlocked = !saving && (dictating || openQuestions > 0);
 
   if (saved) {
     return (
@@ -843,7 +846,7 @@ export function EventModal(props: EventModalProps) {
           <div className={`${styles.actions} ${styles.stickyActions}`}>
             <button
               ref={saveBtnRef}
-              className={styles.saveBtn}
+              className={saveBlocked ? `${styles.saveBtn} ${styles.saveBtnBlocked}` : styles.saveBtn}
               onClick={handleSave}
               disabled={
                 saving
@@ -853,7 +856,9 @@ export function EventModal(props: EventModalProps) {
             >
               {saving
                 ? 'Saving...'
-                : openQuestions > 0 ? `${saveLabel} · ${openQuestions} to answer` : saveLabel}
+                : dictating
+                  ? `${saveLabel} · dictating…`
+                  : openQuestions > 0 ? `${saveLabel} · ${openQuestions} to answer` : saveLabel}
             </button>
 
             {/* A milestone happens once by definition — there is nothing to
