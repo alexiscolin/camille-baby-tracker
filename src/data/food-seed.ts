@@ -162,7 +162,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 3,
     minStage: 1,
-    note: 'Desalt: pour boiling water over and drain.',
+    note: 'Desalt: pour boiling water over and drain. Packs often warn that shrimp or crab may be mixed in.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), shirasu, kamaage (boiled). Every field is the kamaage entry: the earlier version of this row mixed kamaage potassium with raw-shirasu protein and vitamins, which understated calcium threefold. Sodium is the value as sold; a hot-water rinse before serving removes much of it but not the bone calcium.',
     nutrients: {
       energyKcal: 84, proteinG: 17.6, fatG: 1.7, carbsG: 0.1, fiberG: 0,
@@ -531,6 +531,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 2,
     minStage: 2,
+    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), oatmeal',
     nutrients: {
       energyKcal: 350, proteinG: 13.7, fatG: 5.7, carbsG: 59.7, fiberG: 9.4,
@@ -2242,6 +2243,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     gramsPerTsp: 5,
     unit: 'ml',
     minStage: 4,
+    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), apple juice, straight; dilute for infants',
     nutrients: {
       energyKcal: 43, proteinG: 0.2, fatG: 0.1, carbsG: 10.8, fiberG: 0,
@@ -2259,6 +2261,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     gramsPerTsp: 5,
     unit: 'ml',
     minStage: 4,
+    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), valencia orange juice, straight; dilute for infants',
     nutrients: {
       energyKcal: 45, proteinG: 0.8, fatG: 0.1, carbsG: 10.7, fiberG: 0.1,
@@ -2454,7 +2457,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 2,
     minStage: 1,
-    note: 'Desalt: pour boiling water over and drain.',
+    note: 'Desalt: pour boiling water over and drain. Packs often warn that shrimp or crab may be mixed in.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), shirasuboshi, semi-dried; sodium is the table value for the product as sold, rinse in hot water before serving to reduce it',
     nutrients: {
       energyKcal: 113, proteinG: 24.5, fatG: 2.1, carbsG: 0.1, fiberG: 0,
@@ -2623,6 +2626,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['chicken'],
     gramsPerTsp: 4,
     minStage: 2,
+    note: 'Cook through: no pink in the middle.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), chicken, minced, raw; used as an estimate for the cooked preparation',
     nutrients: {
       energyKcal: 171, proteinG: 17.5, fatG: 12.0, carbsG: 0.1, fiberG: 0,
@@ -2688,6 +2692,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['pork'],
     gramsPerTsp: 4,
     minStage: 3,
+    note: 'Cook through: no pink in the middle.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), pork, minced, raw; used as an estimate for the cooked preparation',
     nutrients: {
       energyKcal: 209, proteinG: 17.7, fatG: 17.2, carbsG: 0.1, fiberG: 0,
@@ -2721,7 +2726,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['pork'],
     gramsPerTsp: 4,
     minStage: 4,
-    note: 'Blanch to cut salt; chop finely.',
+    note: 'Blanch to cut salt; chop finely. Check the label: often egg, milk or soy.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), loin ham; high in salt, use sparingly',
     nutrients: {
       energyKcal: 211, proteinG: 18.6, fatG: 14.5, carbsG: 2.0, fiberG: 0,
@@ -2754,6 +2759,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['beef'],
     gramsPerTsp: 4,
     minStage: 3,
+    note: 'Cook through: no pink in the middle.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), beef, minced, raw; used as an estimate for the cooked preparation',
     nutrients: {
       energyKcal: 251, proteinG: 17.1, fatG: 21.1, carbsG: 0.3, fiberG: 0,
@@ -2973,6 +2979,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     gramsPerTsp: 5,
     unit: 'ml',
     minStage: 2,
+    note: 'For cooking; not a substitute for milk or formula.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), soy milk (mu-chosei tonyu)',
     nutrients: {
       energyKcal: 44, proteinG: 3.6, fatG: 2.0, carbsG: 2.9, fiberG: 0.2,
@@ -3346,6 +3353,8 @@ export const FOOD_SEED: readonly SeedFood[] = [
     gramsPerTsp: 5,
     unit: 'ml',
     minStage: 4,
+    suggest: false,
+    note: 'Whole-fat is advised under 3 (France).',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), low-fat milk; full-fat milk is preferred under two years',
     nutrients: {
       energyKcal: 42, proteinG: 3.8, fatG: 1.0, carbsG: 5.5, fiberG: 0,
@@ -3568,6 +3577,8 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['milk'],
     gramsPerTsp: 5,
     minStage: 4,
+    suggest: false,
+    note: 'Whole-fat is advised under 3 (France).',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), yoghurt, low fat, unsweetened; full-fat is preferred under two years',
     nutrients: {
       energyKcal: 40, proteinG: 3.7, fatG: 1.0, carbsG: 5.2, fiberG: 0,
@@ -3601,6 +3612,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     gramsPerTsp: 5,
     unit: 'ml',
     minStage: 4,
+    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), yoghurt, drinking type, sweetened; contains added sugar, a treat rather than a staple',
     nutrients: {
       energyKcal: 64, proteinG: 2.9, fatG: 0.5, carbsG: 12.2, fiberG: 0,
@@ -4031,6 +4043,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 1,
     minStage: 3,
+    note: 'Packs often warn that shrimp or crab may be mixed in.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), aosa, sun-dried; sprinkled a pinch at a time',
     nutrients: {
       energyKcal: 201, proteinG: 22.1, fatG: 0.6, carbsG: 12.6, fiberG: 29.1,
@@ -4047,6 +4060,8 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['soy', 'wheat'],
     gramsPerTsp: 5,
     minStage: 4,
+    suggest: false,
+    note: 'Very salty: a pinch at most.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), nori tsukudani; simmered in soy sauce, so salty and it declares soy and wheat',
     nutrients: {
       energyKcal: 148, proteinG: 14.4, fatG: 1.3, carbsG: 17.8, fiberG: 4.1,
@@ -4169,6 +4184,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     minStage: 4,
     minAgeMonths: 12,
     suggest: false,
+    note: 'Never before 12 months: risk of infant botulism, even cooked.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), honey. NEVER give honey before 12 months: it can cause infant botulism, and cooking does not destroy the spores.',
     nutrients: {
       energyKcal: 329, proteinG: 0.3, fatG: 0, carbsG: 81.9, fiberG: 0,
@@ -4257,7 +4273,9 @@ export const FOOD_SEED: readonly SeedFood[] = [
     gramsPerTsp: 5,
     unit: 'ml',
     minStage: 4,
+    minAgeMonths: 19,
     suggest: false,
+    note: 'Contains caffeine; France: no tea before 3. Mugicha is caffeine-free.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), hojicha, infusion; contains caffeine, so not a routine infant drink',
     nutrients: {
       energyKcal: 0, proteinG: 0, fatG: 0, carbsG: 0.1, fiberG: 0,
@@ -4312,6 +4330,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     gramsPerTsp: 5,
     unit: 'ml',
     minStage: 4,
+    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), mixed vegetable juice, standard type',
     nutrients: {
       energyKcal: 21, proteinG: 0.7, fatG: 0.1, carbsG: 3.8, fiberG: 0.9,
@@ -4381,6 +4400,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 5,
     minStage: 4,
+    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), amazake; naturally very sweet, dilute well',
     nutrients: {
       energyKcal: 76, proteinG: 1.7, fatG: 0.1, carbsG: 17.9, fiberG: 0.4,
@@ -4433,6 +4453,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['wheat'],
     gramsPerTsp: 3,
     minStage: 2,
+    suggest: false,
     note: 'Boil and rinse off the salt.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), dried udon (hoshi udon), uncooked; values are for the dry noodle before boiling',
     nutrients: {
@@ -4466,7 +4487,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['egg'],
     gramsPerTsp: 3,
     minStage: 3,
-    note: 'Still egg despite baking; snacks are not needed before 1 year.',
+    note: 'Still egg despite baking; snacks are not needed before 1 year. Some brands add milk: check the label.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), bolo (tamago bolo); dissolves in the mouth, the standard first biscuit in Japan. Some brands also contain milk powder.',
     nutrients: {
       energyKcal: 391, proteinG: 2.3, fatG: 2.1, carbsG: 90.4, fiberG: 0,
@@ -4658,6 +4679,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 1,
     minStage: 4,
+    suggest: false,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), shiitake, dried; values are for the dry mushroom before soaking, sun-dried shiitake is a rare plant source of vitamin D',
     nutrients: {
       energyKcal: 258, proteinG: 21.2, fatG: 2.8, carbsG: 15.8, fiberG: 46.7,
@@ -4770,6 +4792,8 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 5,
     minStage: 4,
+    suggest: false,
+    note: 'France: avoid before 3 (mercury); Japan sets no limit for children.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), mekajiki (swordfish), raw; Japanese health guidance limits large predatory fish because of methylmercury, so keep portions occasional',
     nutrients: {
       energyKcal: 139, proteinG: 19.2, fatG: 7.6, carbsG: 0.1, fiberG: 0,
@@ -4854,7 +4878,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['pork'],
     gramsPerTsp: 4,
     minStage: 4,
-    note: 'Blanch to cut salt; cut lengthwise, then small.',
+    note: 'Blanch to cut salt; cut lengthwise, then small. Check the label: often egg, milk or soy.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), wiener sausage; salty and fatty, and cut lengthwise before serving, coin-shaped slices are a choking hazard',
     nutrients: {
       energyKcal: 319, proteinG: 11.5, fatG: 30.6, carbsG: 3.3, fiberG: 0,
@@ -4927,7 +4951,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 1,
     minStage: 2,
-    note: 'A pinch, mixed into moist food.',
+    note: 'A pinch, mixed into moist food. Packs often warn that shrimp or crab may be mixed in.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), aonori, sun-dried. The flakes are very light: a level 5 mL spoon holds roughly 0.6 g, rounded to 1 g here, and a realistic serving is a pinch of a fraction of that.',
     nutrients: {
       energyKcal: 249, proteinG: 29.4, fatG: 5.2, carbsG: 5.8, fiberG: 35.2,
@@ -4944,6 +4968,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 2,
     minStage: 2,
+    note: 'Packs often warn that shrimp or crab may be mixed in.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), niboshi (dried sardine). Ground to a powder it packs to about 2 g per 5 mL spoon. Salty: used as dashi (see niboshi-dashi) or a half-spoon sprinkled into a dish, never a full spoon.',
     nutrients: {
       energyKcal: 298, proteinG: 64.5, fatG: 6.2, carbsG: 0.3, fiberG: 0,
@@ -4960,6 +4985,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: ['shrimp'],
     gramsPerTsp: 2,
     minStage: 4,
+    minAgeMonths: 24,
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), dried shrimp (hoshi-ebi). This row is the ground form, which packs to about 2 g per 5 mL; whole dried shrimp is hollow and lighter, about 1 g, but it is both a mandatory allergen and a choking risk, so only the ground form should be fed. At 7100 mg calcium the two forms differ by 71 vs 142 mg per recorded teaspoon, hence naming the form.',
     nutrients: {
       energyKcal: 207, proteinG: 48.6, fatG: 2.8, carbsG: 0.3, fiberG: 0,
@@ -4976,6 +5002,7 @@ export const FOOD_SEED: readonly SeedFood[] = [
     allergens: [],
     gramsPerTsp: 1,
     minStage: 3,
+    suggest: false,
     note: 'Soak, boil and discard the water (removes most arsenic); small amounts.',
     sourceRef: 'Japanese Standard Tables of Food Composition (8th ed.), hijiki, stainless-steel processed, dried. About 1 g per 5 mL spoon dry, swelling roughly eightfold on soaking. Japanese guidance limits hijiki for infants because of inorganic arsenic: soak and discard the water, and serve occasionally.',
     nutrients: {
