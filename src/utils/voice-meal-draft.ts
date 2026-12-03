@@ -157,17 +157,25 @@ function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQue
   return { ...question, pick: { ...question.pick, choices } };
 }
 
-/** Rows and questions in response order, with duplicates skipped and overflow dropped. */
+/** Already in the meal: a row or amount question for a settled food, or a food question with no choice left. */
+function isDuplicate(result: Settled, settled: Set<string>): boolean {
+  if (result.settles !== null) return settled.has(result.settles);
+  return result.kind === 'question' && withoutSettled(result.question, settled) === null;
+}
+
+/**
+ * Rows and questions in response order, with duplicates skipped and overflow dropped. A duplicate
+ * never holds a slot: a food question left with no choice by a later food gives its slot back.
+ */
 function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHint>) {
   const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
   const settled = new Set(ctx.existingFoodIds);
   const ready: MealItem[] = [];
-  const asked: VoiceQuestion[] = [];
+  let asked: VoiceQuestion[] = [];
   for (const item of res.items) {
-    // Decided first: a food question whose guess is already in the meal still offers the other
-    // variants, filtered in the final pass. A row or amount question for a settled food is a duplicate.
+    // Decided first: a food question whose guess is already in the meal still offers the other variants.
     const result = settleItem(item, catalog);
-    if (result.settles !== null && settled.has(result.settles)) {
+    if (isDuplicate(result, settled)) {
       hints.add('duplicate');
       continue;
     }
@@ -175,18 +183,15 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
       hints.add('overflow');
       continue;
     }
-    if (result.settles !== null) settled.add(result.settles);
     if (result.kind === 'row') ready.push(result.row);
     else asked.push(result.question);
+    if (result.settles !== null) settled.add(result.settles);
+    // A food said explicitly, even later, leaves the choices of every question asked so far.
+    const open = asked.map((question) => withoutSettled(question, settled)).filter((q) => q !== null);
+    if (open.length < asked.length) hints.add('duplicate');
+    asked = open;
   }
-  // Once the whole dictation is known: a food said explicitly later leaves earlier choices.
-  const questions: VoiceQuestion[] = [];
-  for (const question of asked) {
-    const kept = withoutSettled(question, settled);
-    if (kept) questions.push(kept);
-    else hints.add('duplicate');
-  }
-  return { ready, questions };
+  return { ready, questions: asked };
 }
 
 /**

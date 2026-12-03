@@ -534,6 +534,30 @@ describe('toVoiceDraft', () => {
       expect(d.ready).toEqual([]);
       expect(d.hints).toEqual(['overflow']);
     });
+    it('should not let a variant question that is already a duplicate take the last slot', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white'] }),
+          item({ heard: 'banane', foodId: 'banana' }),
+        ],
+      }), ctx({ existingFoodIds: ['egg-yolk', 'egg-white'], capacity: 1 }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['banana']);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+    it('should give back the slot of a variant question once later foods settle all its choices', () => {
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-white'] }),
+          item({ heard: 'un jaune', foodId: 'egg-yolk', quantity: 1, unit: 'piece' }),
+          item({ heard: 'un blanc', foodId: 'egg-white', quantity: 1, unit: 'piece' }),
+          item({ heard: 'banane', foodId: 'banana' }),
+        ],
+      }), ctx({ capacity: 3 }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk', 'egg-white', 'banana']);
+      expect(d.hints).toEqual(['duplicate']);
+    });
     it('should not hint overflow when everything fits exactly', () => {
       const d = toVoiceDraft(res({ items: [item(), item({ foodId: 'banana' })] }), ctx({ capacity: 2 }));
       expect(d.ready).toHaveLength(2);
