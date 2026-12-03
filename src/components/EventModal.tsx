@@ -6,6 +6,7 @@ import { addEvent, updateEvent, deleteEvent } from '../services/events';
 import { upsertFood, updateFood, foodFromSeed } from '../services/food-catalog';
 import { inferCustomFood } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
+import { triedDates } from '../utils/tried-dates';
 import { useFoods } from '../hooks/useFoods';
 import { FOOD_SEED } from '../data/food-seed';
 import { applyReaction, withdrawReaction } from '../utils/food-status';
@@ -352,12 +353,13 @@ export function EventModal(props: EventModalProps) {
   }
 
   /**
-   * Step 3: count this meal against each given food, stamping `firstTriedAt`
-   * the first time. A food whose every item in this meal was refused is served
-   * but not eaten: it gets `usageCount` only. A food in `alreadyServed` was
-   * counted as used when its meal was first saved, so it gets no second
-   * `usageCount`. The stored counters are read from `prepared.catalog`, the
-   * snapshot taken before any of this ran.
+   * Step 3: count this meal against each given food, keeping `firstTriedAt`
+   * the earliest and `lastTriedAt` the latest meal (a back-dated meal never
+   * moves either the wrong way, see `triedDates`). A food whose every item in
+   * this meal was refused is served but not eaten: it gets `usageCount` only.
+   * A food in `alreadyServed` was counted as used when its meal was first
+   * saved, so it gets no second `usageCount`. The stored counters are read from
+   * `prepared.catalog`, the snapshot taken before any of this ran.
    */
   async function countExposures(
     prepared: NonNullable<Awaited<ReturnType<typeof prepareMeal>>>,
@@ -370,8 +372,7 @@ export function EventModal(props: EventModalProps) {
       return updateFood(familyId, id, {
         ...(alreadyServed.has(id) ? {} : { usageCount: increment(1) }),
         exposureCount: increment(1),
-        lastTriedAt: prepared.stamp,
-        ...(food.firstTriedAt ? {} : { firstTriedAt: prepared.stamp }),
+        ...triedDates(food, prepared.stamp),
       });
     }));
   }

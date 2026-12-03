@@ -7,13 +7,13 @@ import { VisibleEventTypesProvider } from './VisibleEventTypesProvider';
 import type {
   FeedingEvent, PeeEvent, PoopEvent, MedicationEvent, MilestoneEvent,
 } from '../types/events';
-import type { MealEvent, MealItem } from '../types/food';
+import type { Food, MealEvent, MealItem } from '../types/food';
 import type { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 
-const mockFoods = vi.hoisted(() => ({ loading: false }));
+const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[] }));
 vi.mock('../hooks/useFoods', () => ({
-  useFoods: () => ({ foods: [], loading: mockFoods.loading, fromCache: false, hasPendingWrites: false }),
+  useFoods: () => ({ foods: mockFoods.list, loading: mockFoods.loading, fromCache: false, hasPendingWrites: false }),
 }));
 
 const mockUpsertFood = vi.fn();
@@ -1279,11 +1279,32 @@ describe('EventModal — acceptance and exposure', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFoods.loading = false;
+    mockFoods.list = [];
     mockUseVoiceMeal.mockImplementation(() => voiceState());
     mockAddEvent.mockResolvedValue({ id: 'meal-1' });
     mockUpdateEvent.mockResolvedValue(undefined);
     mockUpsertFood.mockResolvedValue(undefined);
     mockUpdateFood.mockResolvedValue(undefined);
+  });
+
+  it('should not move lastTriedAt back when the meal is back-dated', async () => {
+    mockFoods.list = [{
+      id: 'liver', name: 'Liver', group: 'protein', allergens: [], gramsPerTsp: 5, minStage: 1,
+      status: 'safe', usageCount: 2, exposureCount: 2,
+      firstTriedAt: Timestamp.fromDate(new Date(2026, 2, 5, 12, 0)),
+      lastTriedAt: Timestamp.fromDate(new Date(2026, 2, 20, 12, 0)),
+      reactionEventIds: [], nutrientSource: 'seed',
+    }];
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    dictate({ ready: [liver('all')] });
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    const write = updatesFor('liver')[0];
+    expect(write).toHaveProperty('exposureCount');
+    expect(write).toHaveProperty('usageCount');
+    expect(write).not.toHaveProperty('lastTriedAt');
+    expect(write).not.toHaveProperty('firstTriedAt');
   });
 
   it('should count only usage for a food the baby refused', async () => {
