@@ -397,6 +397,12 @@ user's iPhone. Its domain is added temporarily to the reCAPTCHA key, the
 Auth authorized domains and the API key referrers, and removed afterwards.
 Deploying it needs the user's go. Production code never carries the spike.
 
+Also checked during the spike, on the installed iPhone app:
+
+- **Cut the network during the first dictation of a session, then save a meal
+  by hand — it must save.** (App Check starts only once reCAPTCHA is ready; a
+  failed load must leave Firestore and Auth untouched.)
+
 **Hard stop after the spike** if (1) or (2) fails, or the first recordings
 look poor: report to the user before building on. If only (1) fails, the
 feature can ship text-only with the same model; if (2) fails, AI Logic cannot

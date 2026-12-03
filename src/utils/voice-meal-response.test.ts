@@ -68,6 +68,11 @@ describe('parseVoiceMealResponse', () => {
     expect(r?.items[0].newFoodName).toHaveLength(100);
   });
 
+  it('should keep at most 3 alternatives, dropping the extra ones', () => {
+    const r = parseVoiceMealResponse({ ...base, items: [{ ...item, alternatives: ['a', 'b', 'c', 'd', 'e'] }] });
+    expect(r?.items[0].alternatives).toEqual(['a', 'b', 'c']);
+  });
+
   it('should drop non-string alternatives', () => {
     const r = parseVoiceMealResponse({ ...base, items: [{ ...item, alternatives: ['a', 1, null, 'b', {}] }] });
     expect(r?.items[0].alternatives).toEqual(['a', 'b']);
@@ -88,6 +93,11 @@ describe('shortLabels', () => {
 
   it('should shorten labels at an opening parenthesis', () => {
     expect(shortLabels(['Tofu (silken)', 'Rice'])).toEqual(['Tofu', 'Rice']);
+  });
+
+  it('should keep the full name when the short label would be empty', () => {
+    expect(shortLabels([', plain', 'Rice'])).toEqual([', plain', 'Rice']);
+    expect(shortLabels(['(organic) tofu', 'Tofu (silken)'])).toEqual(['(organic) tofu', 'Tofu']);
   });
 
   it('should keep full names when short labels collide', () => {

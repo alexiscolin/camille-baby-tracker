@@ -34,9 +34,15 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
   return [...fromCatalog, ...fromSeed].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/**
+ * Names include the family's own custom foods, typed by hand: like typed meal text, they must not
+ * add a field (`|`), a line, or close the prompt's delimiters (`<` `>`).
+ */
+const cleanName = (name: string) => name.replace(/[\r\n]+/g, ' ').replace(/\|/g, '/').replace(/[<>]/g, '').trim();
+
 /** One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name). */
 export function formatCatalogLines(entries: CatalogEntry[]): string {
   return entries
-    .map((e) => `${e.id} | ${e.name} | ${e.nameJa ?? '—'} | family uses: ${e.usageCount}`)
+    .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}`)
     .join('\n');
 }

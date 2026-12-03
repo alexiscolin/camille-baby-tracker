@@ -4,6 +4,8 @@ import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types
 
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
+/** Alternatives kept per food: the schema asks for at most this many, and extras are dropped. */
+export const MAX_ALTERNATIVES = 3;
 
 export const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 export const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
@@ -42,7 +44,7 @@ function parseItem(raw: unknown): VoiceMealResponseItem | null {
     heard: heard.slice(0, MAX_HEARD),
     foodId,
     newFoodName: newFoodName === null ? null : newFoodName.slice(0, MAX_FOOD_NAME_LENGTH),
-    alternatives: alternatives.filter(isString),
+    alternatives: alternatives.filter(isString).slice(0, MAX_ALTERNATIVES),
     quantity,
     unit,
     acceptance,
@@ -85,8 +87,11 @@ export function parseVoiceMealResponse(raw: unknown): VoiceMealResponse | null {
   };
 }
 
-/** Short label = text before the first `,` or `(`; labels shared by two names fall back to the full name. */
+/**
+ * Short label = text before the first `,` or `(`. Falls back to the full name when that is empty
+ * (a name starting with `,` or `(`) or shared by two names.
+ */
 export function shortLabels(names: string[]): string[] {
   const labels = names.map((n) => n.split(/[,(]/)[0].trim());
-  return names.map((name, i) => (labels.filter((l) => l === labels[i]).length > 1 ? name : labels[i]));
+  return names.map((name, i) => (!labels[i] || labels.filter((l) => l === labels[i]).length > 1 ? name : labels[i]));
 }

@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
     ai,
     model,
     generateContent,
-    getVoiceAI: vi.fn(() => ai),
+    getVoiceAI: vi.fn(async () => ai),
     getGenerativeModel: vi.fn(() => model),
   };
 });
@@ -76,6 +76,22 @@ describe('analyseMeal', () => {
       expect.any(String),
       { inlineData: { mimeType: 'audio/webm', data: 'aGVsbG8=' } },
     ]);
+  });
+
+  it('should send the base64 that follows the last comma of the data URL', async () => {
+    const { analyseMeal } = await load();
+    // A codecs list holds a comma: splitting at the first one would send part of the header as audio.
+    const type = 'audio/webm;codecs="opus,vorbis"';
+    const readAsDataURL = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+      Object.defineProperty(this, 'result', { value: `data:${type};base64,aGVsbG8=`, configurable: true });
+      this.onload?.(new ProgressEvent('load') as ProgressEvent<FileReader>);
+    });
+
+    await analyseMeal({ kind: 'audio', blob: new Blob(['hello'], { type }), mimeType: type }, CATALOG);
+
+    expect(readAsDataURL).toHaveBeenCalledTimes(1);
+    expect(requestOf()[1]).toEqual({ inlineData: { mimeType: 'audio/webm', data: 'aGVsbG8=' } });
+    readAsDataURL.mockRestore();
   });
 
   it('should refuse an unsupported audio type without calling the model', async () => {
@@ -163,8 +179,47 @@ describe('analyseMeal', () => {
     expect(mocks.getGenerativeModel).toHaveBeenCalledWith(mocks.ai, {
       model: VOICE_MODEL,
       systemInstruction: VOICE_MEAL_INSTRUCTIONS,
-      generationConfig: { responseMimeType: 'application/json', responseSchema: VOICE_MEAL_SCHEMA },
-    });
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: VOICE_MEAL_SCHEMA,
+        // A runaway generation stops early, and is then rejected by the guard (bad-response).
+        maxOutputTokens: 4096,
+        thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      },
+    }, { timeout: 30_000 });
+  });
+
+  it.each([
+    ['the App Check token never comes', () => { mocks.getVoiceAI.mockImplementationOnce(() => new Promise(() => {})); }],
+    ['the model never answers', () => { mocks.generateContent.mockImplementationOnce(() => new Promise(() => {})); }],
+  ])('should give up after 45 s when %s, as an unavailable error', async (_name, arrange) => {
+    vi.useFakeTimers();
+    arrange();
+    const { analyseMeal } = await load();
+    const { classifyVoiceError } = await import('../utils/voice-meal-errors');
+
+    const outcome = analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG).then(() => 'resolved', (err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(44_999);
+    let settled = false;
+    void outcome.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const err = await outcome;
+    expect(err).toBeInstanceOf(Error);
+    expect(classifyVoiceError(err, true)).toBe('unavailable');
+  });
+
+  it('should start over after a failed start instead of keeping the failure', async () => {
+    mocks.getVoiceAI.mockRejectedValueOnce(new Error('reCAPTCHA Enterprise failed to load'));
+    const { analyseMeal } = await load();
+
+    await expect(analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG)).rejects.toThrow('reCAPTCHA');
+    await expect(analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG)).resolves.toEqual(VALID);
+
+    expect(mocks.getVoiceAI).toHaveBeenCalledTimes(2);
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
   });
 
   it('should create the model once', async () => {
@@ -215,7 +270,7 @@ describe('VOICE_MEAL_SCHEMA', () => {
               heard: { type: 'string', nullable: false },
               foodId: { type: 'string', nullable: true },
               newFoodName: { type: 'string', nullable: true },
-              alternatives: { type: 'array', nullable: false, items: { type: 'string', nullable: false } },
+              alternatives: { type: 'array', nullable: false, maxItems: 3, items: { type: 'string', nullable: false } },
               quantity: { type: 'number', nullable: true },
               unit: { type: 'string', nullable: true, enum: ['tsp', 'g', 'ml', 'piece'] },
               acceptance: { type: 'string', nullable: true, enum: ['all', 'most', 'half', 'taste', 'refused'] },
@@ -244,6 +299,9 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     expect(text).toMatch(/« cuillère ».*teaspoon/);
     expect(text).toMatch(/小さじ/);
     expect(text).toMatch(/tablespoon.*3 tsp/);
+    // Millilitres stay millilitres: « 10 ml » is never turned into 2 tsp.
+    expect(text).toMatch(/« 10 ml » → 10 ml/);
+    expect(text).not.toMatch(/5 ml = 1 tsp/);
     expect(text).toMatch(/not told today's date/);
     expect(text).toMatch(/never compute/i);
     expect(text).toMatch(/« goûter »/);
@@ -271,9 +329,11 @@ describe('prepareVoiceMeal', () => {
   });
 
   it('should swallow a failure while building the model', async () => {
-    mocks.getVoiceAI.mockImplementationOnce(() => { throw new Error('app check down'); });
+    mocks.getVoiceAI.mockRejectedValueOnce(new Error('app check down'));
     const { prepareVoiceMeal } = await load();
 
     expect(() => prepareVoiceMeal()).not.toThrow();
+    // An unhandled rejection would fail this test run.
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
   });
 });

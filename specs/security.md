@@ -44,8 +44,9 @@ Voice meal logging calls Gemini through Firebase AI Logic (Gemini Developer API 
 
 ### App Check
 - App Check with **reCAPTCHA Enterprise** (auto-refresh) protects the AI endpoint, with **replay protection enforced** (limited-use tokens, `useLimitedUseAppCheckTokens: true`).
-- `firebase/ai` and `firebase/app-check` live only in the lazily loaded `voice-meal-ai` chunk. App Check is initialised lazily on first dictation (warmed up when recording starts), before `getAI`.
-- **If App Check enforcement is ever turned on for Firestore or Auth, App Check initialisation must move to app startup.** Today those services are not enforced, so the lazy init is safe; once enforced, every Firestore or Auth request would be rejected until the AI chunk had loaded.
+- `firebase/ai` and `firebase/app-check` live only in the lazily loaded `voice-meal-ai` chunk. App Check is initialised lazily on first dictation (warmed up when recording starts or the text box opens), before `getAI`.
+- **App Check starts only once reCAPTCHA Enterprise is ready.** App Check is initialised on the same Firebase app as Firestore and Auth, and once it exists both wait for its token before their requests. The SDK's own reCAPTCHA loader has no error handler and no timeout: if the script never loads (flaky network, content blocker, the installed iPhone app), the token never settles and Firestore writes, listeners and the Auth token refresh would hang for the rest of the session, manual Save included. So the voice service loads `enterprise.js?render=explicit` itself, with an error handler and a 10 s timeout, and waits for `grecaptcha.enterprise.ready` before calling `initializeAppCheck` (the SDK then skips its own script load). On failure the dictation shows "unavailable", App Check stays uninitialised, and the next attempt starts over. A 45 s app-side deadline covers the whole analysis (reCAPTCHA, token, request) on top of the SDK's 30 s request timeout.
+- **If App Check enforcement is ever turned on for Firestore or Auth, App Check initialisation must move to app startup.** Today those services are not enforced, so the lazy init is safe for access; the point above keeps it safe for availability. Once enforced, every Firestore or Auth request would be rejected until the AI chunk had loaded.
 
 ### Console-side controls (outside the code)
 

@@ -1,21 +1,29 @@
-import { getGenerativeModel, Schema, type GenerativeModel, type InlineDataPart } from 'firebase/ai';
+import { getGenerativeModel, Schema, ThinkingLevel, type GenerativeModel, type InlineDataPart } from 'firebase/ai';
 import { getVoiceAI } from './ai-client';
 import { MAX_MEAL_ITEMS, MEAL_SLOTS } from '../types/food';
 import { MAX_VOICE_TEXT_LENGTH, type VoiceInput, type VoiceMealResponse } from '../types/voice-meal';
 import { BadResponseError, normalizeAudioMime } from '../utils/voice-meal-errors';
-import { ACCEPTANCES, parseVoiceMealResponse, UNITS, WEEKDAYS } from '../utils/voice-meal-response';
+import { ACCEPTANCES, MAX_ALTERNATIVES, parseVoiceMealResponse, UNITS, WEEKDAYS } from '../utils/voice-meal-response';
 
 // Lazy chunk only: load with `await import('./voice-meal-ai')`, never a static import.
 
 /**
- * Cheapest current, stable Flash-Lite that takes audio input through Firebase AI Logic on the
- * Gemini Developer API. Checked 2026-12-03 (firebase.google.com/docs/ai-logic/models,
+ * The current stable Flash-Lite that takes audio input through Firebase AI Logic on the Gemini
+ * Developer API. Checked 2026-12-03 (firebase.google.com/docs/ai-logic/models,
  * aistudio.google.com/docs/pricing): stable, no shutdown date; paid tier per 1M tokens:
  * input $0.30 (text and audio), output $2.50 (thinking included; default thinking level MINIMAL).
- * Not gemini-2.5-flash-lite ($0.10 text / $0.30 audio in, $0.40 out): Firebase lists it as a previous
- * model, replaced by this one, and its audio guide no longer lists it.
+ * Chosen for support and stability, not lowest price: gemini-2.5-flash-lite costs less
+ * ($0.10 text / $0.30 audio in, $0.40 out), but Firebase lists it as a previous model, replaced by
+ * this one, and its audio guide no longer lists it.
  */
 export const VOICE_MODEL = 'gemini-3.5-flash-lite';
+
+/** Output ceiling: a normal answer is well under 1k tokens; a runaway one stops here and fails the guard. */
+export const VOICE_MAX_OUTPUT_TOKENS = 4096;
+/** SDK request timeout (the fetch), instead of its 180 s default. */
+export const VOICE_REQUEST_TIMEOUT_MS = 30_000;
+/** App-side deadline over the whole analysis: reCAPTCHA, App Check token, then the request. */
+export const ANALYSIS_DEADLINE_MS = 45_000;
 
 export const VOICE_MEAL_INSTRUCTIONS = `You extract one baby meal from a parent's description and return it as JSON that follows the response schema.
 
@@ -39,7 +47,7 @@ Each food
 - alternatives: other ids from the food list that could also be what was meant, never foodId itself; empty when there are none.
 - When the words do not name the variant (« du tofu », « de l'œuf », « bouillie de riz »), choose the variant with the highest "family uses" as foodId and put the other plausible variants in alternatives.
 - Egg: always put the other egg variants in alternatives, unless yolk, white or whole egg was said (« jaune », « blanc », « œuf entier »).
-- quantity and unit: only when an amount was said, converted to tsp, g, ml or piece. A teaspoon = 小さじ = 5 ml = 1 tsp, and a bare « cuillère » is a teaspoon. A tablespoon (« cuillère à soupe », 大さじ) = 3 tsp. Grams → g, millilitres → ml, counted pieces → piece. Vague amounts (« un peu », « une bouchée », « quelques morceaux ») → quantity and unit null.
+- quantity and unit: only when an amount was said, in the unit it was said in: spoons → tsp, grams → g, millilitres → ml, counted pieces → piece. A teaspoon (« cuillère à café », 小さじ) is 1 tsp, and a bare « cuillère » is a teaspoon. A tablespoon (« cuillère à soupe », 大さじ) = 3 tsp. Millilitres stay millilitres: « 10 ml » → 10 ml, never tsp. Vague amounts (« un peu », « une bouchée », « quelques morceaux ») → quantity and unit null.
 - acceptance: how much of it the baby ate, only when said: all (« tout mangé », « fini »), most (« presque tout »), half (« la moitié »), taste (« juste goûté »), refused (« refusé », « n'a pas voulu », « recraché »), and the English and Japanese equivalents. Said for the whole meal: apply it to every food. Otherwise null.
 
 Slot and time: only when said, else null
@@ -78,7 +86,7 @@ export const VOICE_MEAL_SCHEMA = Schema.object({
           heard: Schema.string(),
           foodId: Schema.string({ nullable: true }),
           newFoodName: Schema.string({ nullable: true }),
-          alternatives: Schema.array({ items: Schema.string() }),
+          alternatives: Schema.array({ maxItems: MAX_ALTERNATIVES, items: Schema.string() }),
           quantity: Schema.number({ nullable: true }),
           unit: nullableEnum(UNITS),
           acceptance: nullableEnum(ACCEPTANCES),
@@ -90,22 +98,27 @@ export const VOICE_MEAL_SCHEMA = Schema.object({
 
 let voiceModel: GenerativeModel | undefined;
 
-function getVoiceModel(): GenerativeModel {
-  voiceModel ??= getGenerativeModel(getVoiceAI(), {
+/** The model once App Check is up; a failed start is not kept, so the next call starts over. */
+async function getVoiceModel(): Promise<GenerativeModel> {
+  if (voiceModel) return voiceModel;
+  const ai = await getVoiceAI();
+  voiceModel ??= getGenerativeModel(ai, {
     model: VOICE_MODEL,
     systemInstruction: VOICE_MEAL_INSTRUCTIONS,
-    generationConfig: { responseMimeType: 'application/json', responseSchema: VOICE_MEAL_SCHEMA },
-  });
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: VOICE_MEAL_SCHEMA,
+      maxOutputTokens: VOICE_MAX_OUTPUT_TOKENS,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+    },
+  }, { timeout: VOICE_REQUEST_TIMEOUT_MS });
   return voiceModel;
 }
 
-/** Builds the model early (initialises App Check) so the first real call is faster. Never throws. */
+/** Loads reCAPTCHA and starts App Check early, so the first real call is faster. Never throws. */
 export function prepareVoiceMeal(): void {
-  try {
-    getVoiceModel();
-  } catch {
-    // The real call reports the error when the parent actually sends something.
-  }
+  // The real call reports the error when the parent actually sends something.
+  getVoiceModel().catch(() => {});
 }
 
 /** The only text sent with each request: the food list, plus the typed description if any. */
@@ -122,7 +135,8 @@ function toBase64(blob: Blob): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => {
       const url = typeof reader.result === 'string' ? reader.result : '';
-      resolve(url.slice(url.indexOf(',') + 1));
+      // The header may hold a comma of its own (codecs="opus,vorbis"); base64 never does.
+      resolve(url.slice(url.lastIndexOf(',') + 1));
     };
     reader.onerror = () => reject(reader.error ?? new Error('Could not read the recording'));
     reader.readAsDataURL(blob);
@@ -136,11 +150,28 @@ async function toRequest(input: VoiceInput, catalogLines: string): Promise<[stri
   return [requestText(catalogLines), { inlineData: { mimeType, data: await toBase64(input.blob) } }];
 }
 
-/** Sends one meal description to the model; the answer passes the response guard or is rejected. */
-export async function analyseMeal(input: VoiceInput, catalogLines: string): Promise<VoiceMealResponse> {
+async function analyse(input: VoiceInput, catalogLines: string): Promise<VoiceMealResponse> {
   const request = await toRequest(input, catalogLines);
-  const result = await getVoiceModel().generateContent(request);
+  const model = await getVoiceModel();
+  const result = await model.generateContent(request);
   const parsed = parseVoiceMealResponse(result.response.text());
   if (!parsed) throw new BadResponseError();
   return parsed;
+}
+
+/**
+ * Sends one meal description to the model; the answer passes the response guard or is rejected.
+ * Rejects after 45 s whatever is stuck (reCAPTCHA, the App Check token, the request): the
+ * parent gets an error and Retry instead of an endless "Analysing…".
+ */
+export async function analyseMeal(input: VoiceInput, catalogLines: string): Promise<VoiceMealResponse> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Voice analysis timed out')), ANALYSIS_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([analyse(input, catalogLines), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
