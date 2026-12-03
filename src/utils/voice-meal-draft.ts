@@ -122,16 +122,15 @@ function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]
 }
 
 /**
- * Listed alternatives, then the catalog food the new name would collide with, else a button that
- * names the food it creates (« Add “Crepe” »), so a name the model wrote is seen before the tap.
+ * The catalog foods offered, then the catalog food the new name would collide with, else a button
+ * that names the food it creates (« Add “Crepe” »), so a name the model wrote is seen before the
+ * tap. The new food is named from newFoodName, else the words heard, and created on Save.
  */
-function unknownFoodChoices(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): FoodChoice[] {
-  const entries = readAlternatives(item, catalog).known;
+function withNewFood(item: VoiceMealResponseItem, entries: CatalogEntry[], catalog: Map<string, CatalogEntry>): FoodChoice[] {
   const name = (item.newFoodName?.trim() || item.heard.trim()).slice(0, MAX_FOOD_NAME_LENGTH).trim();
   const sameId = name ? slugify(name) : '';
   const existing = catalog.get(sameId);
-  if (existing && !entries.includes(existing)) entries.push(existing);
-  const choices = toChoices(entries);
+  const choices = toChoices(existing && !entries.includes(existing) ? [...entries, existing] : entries);
   if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: `Add “${name}”` });
   return choices;
 }
@@ -159,16 +158,21 @@ type Settled =
 function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   const amount = validAmount(item);
+  const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    question.pick = { kind: 'unknown', choices: unknownFoodChoices(item, catalog) };
+    question.pick = { kind: 'unknown', choices: withNewFood(item, alternatives, catalog) };
     return { kind: 'question', settles: null, question };
   }
-  const { known: alternatives, unknown } = readAlternatives(item, catalog);
+  // This family's first time with an allergen food: a wrong row there records a false first
+  // exposure, so it is always confirmed, with a way out if the words meant another food.
+  const firstIntroduction = chosen.allergens.length > 0 && chosen.usageCount === 0;
   // Only an exact name that no alternative shares skips the question: « tofu » is still asked.
-  if (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown)) {
+  if (firstIntroduction
+    || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {
     const question = baseQuestion(item, amount);
-    question.pick = { kind: 'variant', choices: toChoices([chosen, ...alternatives].sort(byUsageThenName)) };
+    const entries = [chosen, ...alternatives].sort(byUsageThenName);
+    question.pick = { kind: 'variant', choices: firstIntroduction ? withNewFood(item, entries, catalog) : toChoices(entries) };
     return { kind: 'question', settles: null, question };
   }
   if (!amount) {
@@ -184,12 +188,13 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
 /**
  * A food question offers only foods not yet settled anywhere in the meal, including by an item
  * said later. One choice left is still asked (plus Remove); none left means the food is already
- * there: null.
+ * there: null. A variant question is about catalog foods: an « Add » left alone does not keep it.
  */
 function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQuestion | null {
   if (!question.pick || question.pick.choices.length === 0) return question;
   const choices = question.pick.choices.filter((c) => !settled.has(c.foodId));
-  if (choices.length === 0) return null;
+  const asked = question.pick.kind === 'variant' ? choices.filter((c) => !c.isNew) : choices;
+  if (asked.length === 0) return null;
   return { ...question, pick: { ...question.pick, choices } };
 }
 

@@ -1047,6 +1047,35 @@ describe('EventModal — dictating a meal', () => {
     expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp' }]);
   });
 
+  it('should create the words heard as a new food from a first-introduction question, as from an unknown food', async () => {
+    const user = userEvent.setup();
+    // « de la dinde » mapped to a chicken this family never logged: confirmed, never filled silently.
+    const turkey: VoiceQuestion = {
+      id: 'q-turkey',
+      heard: 'de la dinde',
+      amountOpen: false,
+      quantity: 2,
+      unit: 'tsp',
+      pick: {
+        kind: 'variant',
+        choices: [
+          { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast' },
+          { foodId: 'de-la-dinde', name: 'de la dinde', label: 'Add “de la dinde”', isNew: true },
+        ],
+      },
+    };
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+
+    dictate({ questions: [turkey] });
+    const question = screen.getByRole('group', { name: '« de la dinde » — which one?' });
+    await user.click(within(question).getByRole('button', { name: 'Add “de la dinde”' }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'de-la-dinde', name: 'de la dinde' }));
+    expect(mockUpsertFood).not.toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'chicken-breast-boiled' }));
+    expect(savedRows()).toEqual([{ foodId: 'de-la-dinde', name: 'de la dinde', quantity: 2, unit: 'tsp' }]);
+  });
+
   it('should keep focus on the questions while some are still open', async () => {
     const user = userEvent.setup();
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
