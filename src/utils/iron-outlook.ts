@@ -2,8 +2,12 @@ import { referenceFor } from '../data/nutrient-reference';
 import { milkNutrients } from './nutrient-weather';
 import { ceilingWarning } from './next-foods';
 import { IRON_RICH_MG, NUTRIENT_NUDGE_FROM_MONTHS } from './weaning-rules';
+import { servingGrams } from './shopping-list';
+import { effectiveStatus } from './food-status';
+import { isIntroduced } from './weaning-progress';
+import type { NextFoodCandidate } from './next-foods';
 import type { BabySex, MilkSource } from '../types/events';
-import type { Nutrients, SeedFood } from '../types/food';
+import type { Food, FoodStatus, SeedFood, WeaningStage } from '../types/food';
 
 /**
  * Iron gets its own answer because it is the one nutrient where a breastfed
@@ -27,7 +31,7 @@ export interface IronOutlook {
   shortBy: number;
   /** The job has not started: the requirement rises ninefold at six months. */
   startsAtSixMonths: boolean;
-  /** Iron-rich foods already in the seed, richest first. */
+  /** Iron-rich foods she can be served now, most iron per serving first. */
   suggestions: SeedFood[];
   /** A serving caution on one of the suggestions, if any carries one. */
   caution: string | null;
@@ -36,7 +40,28 @@ export interface IronOutlook {
 /** How many foods to name. More than a few reads as a list to work through. */
 const SUGGESTION_LIMIT = 4;
 
-const ironOf = (n: Nutrients | undefined) => n?.ironMg ?? 0;
+/** A reaction on file, or a parent's call: never something to push. */
+const WITHHELD: ReadonlySet<FoodStatus> = new Set(['confirmed_allergy', 'avoid', 'suspected', 'watch']);
+
+/**
+ * Foods the iron card may name: what is ready to start, plus what she already
+ * eats, less anything with a reaction on file.
+ */
+export function ironPool(
+  candidates: readonly NextFoodCandidate[],
+  foods: readonly Food[],
+  seedById: ReadonlyMap<string, SeedFood>,
+): SeedFood[] {
+  const pool = new Map<string, SeedFood>();
+  for (const c of candidates) if (c.readiness === 'now') pool.set(c.seed.id, c.seed);
+  for (const f of foods) {
+    const seed = seedById.get(f.id);
+    if (!isIntroduced(f) || !seed) continue;
+    if (WITHHELD.has(effectiveStatus(f))) pool.delete(f.id);
+    else pool.set(f.id, seed);
+  }
+  return [...pool.values()];
+}
 
 export function ironOutlook(input: {
   ageMonths: number;
@@ -46,8 +71,11 @@ export function ironOutlook(input: {
   /** Iron the meals currently bring per day, averaged over the range shown. */
   fromFood: number;
   byId: ReadonlyMap<string, SeedFood>;
+  /** Foods she can be served now; see `ironPool`. */
+  pool: readonly SeedFood[];
+  stage: WeaningStage | null;
 }): IronOutlook {
-  const { ageMonths, sex, source, mlPerDay, fromFood, byId } = input;
+  const { ageMonths, sex, source, mlPerDay, fromFood, byId, pool, stage } = input;
   const startsAtSixMonths = ageMonths < NUTRIENT_NUDGE_FROM_MONTHS;
 
   // Under six months the figure worth showing is the one that is coming, not
@@ -61,10 +89,12 @@ export function ironOutlook(input: {
 
   // Nothing to suggest when milk already covers it: pushing liver at a
   // formula-fed baby would be advice for a problem she does not have.
-  const suggestions = needFromFood === 0 ? [] : [...byId.values()]
+  const suggestions = needFromFood === 0 || stage === null ? [] : pool
     .filter((s) => s.suggest !== false && s.nutrients.ironMg >= IRON_RICH_MG)
-    .sort((a, b) => ironOf(b.nutrients) - ironOf(a.nutrients))
-    .slice(0, SUGGESTION_LIMIT);
+    .map((s) => ({ s, perServing: (s.nutrients.ironMg * servingGrams(s, stage)) / 100 }))
+    .sort((a, b) => b.perServing - a.perServing)
+    .slice(0, SUGGESTION_LIMIT)
+    .map(({ s }) => s);
 
   const reference = referenceFor(lookAt, sex);
   const caution = suggestions

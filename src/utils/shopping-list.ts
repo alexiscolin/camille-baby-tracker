@@ -80,6 +80,33 @@ function proteinKind(food: Pick<Food, 'id' | 'group' | 'allergens'>): ProteinKin
   return 'fish';
 }
 
+/** Foods served by the pinch: seasonings, powders, oils. A portion table row would be absurd. */
+const isPinchFood = (food: Pick<SeedFood, 'group' | 'gramsPerTsp'>) =>
+  food.gramsPerTsp <= 3 || food.group === 'other' || food.group === 'fat';
+
+/**
+ * Grams of one realistic serving at this stage, from the guide's portions.
+ * Pinch foods are checked first: `proteinKind` falls back to fish, which would
+ * turn a teaspoon of ground sesame into a 15 g portion.
+ */
+export function servingGrams(
+  food: Pick<SeedFood, 'id' | 'group' | 'allergens' | 'gramsPerTsp' | 'gramsPerPiece'>,
+  stage: WeaningStage,
+): number {
+  if (isPinchFood(food)) return food.gramsPerTsp;
+  const portions = PORTIONS[stage];
+  switch (food.group) {
+    case 'grain': return portions.grain;
+    case 'vegetable':
+    case 'fruit': return portions.vegFruit;
+    case 'dairy': return portions.dairy;
+    default: {
+      const kind = proteinKind(food);
+      return kind === 'egg' ? portions.egg * (food.gramsPerPiece ?? 50) : portions[kind];
+    }
+  }
+}
+
 /**
  * Next week's shopping, from the guide's portions and what the family has
  * logged. Advisory: a plan to buy for, not a menu to follow.

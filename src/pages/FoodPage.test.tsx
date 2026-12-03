@@ -304,4 +304,24 @@ describe('FoodPage', () => {
     expect(held.length).toBeGreaterThan(0);
     expect(held[0].textContent).toMatch(/Yoghurt/);
   });
+
+  describe('iron card suggestions', () => {
+    const babyAged = (months: number) => ({ ...props, baby: { id: 'b1', firstName: 'Mei',
+      birthDate: Timestamp.fromDate(new Date(Date.now() - months * 30.5 * 86_400_000)) } as never });
+
+    it('should not suggest dried shrimp to a 7-month-old with nothing introduced', async () => {
+      withFoods([]);
+      render(<FoodPage {...babyAged(7)} />);
+      expect(await screen.findByRole('heading', { name: 'Iron' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /dried shrimp/i })).not.toBeInTheDocument();
+    });
+
+    it('should not suggest an introduced liver with a suspected reaction', async () => {
+      withFoods([makeFood({ id: 'pork-liver-boiled', name: 'Pork liver, boiled', group: 'protein',
+        allergens: ['pork'], status: 'suspected', firstTriedAt: daysAgo(5) })]);
+      render(<FoodPage {...babyAged(10)} />);
+      expect(await screen.findByRole('heading', { name: 'Iron' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /pork liver/i })).not.toBeInTheDocument();
+    });
+  });
 });
