@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { foodFromSeed, isValidFoodData, subscribeToFoods, upsertFood } from './food-catalog';
+import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
+import { foodFromSeed, isValidFoodData, subscribeToFoods, updateFood, upsertFood } from './food-catalog';
 import { FOOD_SEED } from '../data/food-seed';
 import { mealNutrients } from '../utils/meal-nutrition';
 import type { Food, SeedFood } from '../types/food';
@@ -62,17 +62,32 @@ describe('foodFromSeed', () => {
 
   // The natural unit and piece weight live in the committed seed and are joined on read: a stored
   // copy would freeze them, and a corrected piece weight would never reach a family's catalog.
-  it('should never write the natural unit or the piece weight to Firestore', async () => {
-    setDoc.mockReset();
-    const counted: SeedFood = { ...seed, id: 'yasai-haihain', unit: 'piece', gramsPerPiece: 1.7 };
-    const food = foodFromSeed(counted);
+  it('should leave the natural unit and the piece weight out', () => {
+    const food = foodFromSeed({ ...seed, id: 'yasai-haihain', unit: 'piece', gramsPerPiece: 1.7 });
     expect(food).not.toHaveProperty('unit');
     expect(food).not.toHaveProperty('gramsPerPiece');
+  });
+});
 
-    await upsertFood('fam-1', food as Food);
+describe('upsertFood', () => {
+  it('should never write the natural unit or the piece weight, even of a food read with them joined', async () => {
+    setDoc.mockReset();
+    const joined: Food = { ...(foodFromSeed(seed) as Food), id: 'yasai-haihain', unit: 'piece', gramsPerPiece: 1.7 };
+
+    await upsertFood('fam-1', joined);
+
     const written = setDoc.mock.calls[0][1] as Record<string, unknown>;
     expect(written).not.toHaveProperty('unit');
     expect(written).not.toHaveProperty('gramsPerPiece');
+    expect(written).toMatchObject({ name: seed.name, gramsPerTsp: seed.gramsPerTsp });
+    expect(joined).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7 });
+  });
+});
+
+describe('updateFood', () => {
+  it('should not take the natural unit or the piece weight', () => {
+    expectTypeOf<Parameters<typeof updateFood>[2]>().not.toHaveProperty('unit');
+    expectTypeOf<Parameters<typeof updateFood>[2]>().not.toHaveProperty('gramsPerPiece');
   });
 });
 
@@ -99,6 +114,20 @@ describe('subscribeToFoods', () => {
     const [haihain] = read([stored(seedRow('yasai-haihain'))]);
     expect(haihain.unit).toBe('piece');
     expect(haihain.gramsPerPiece).toBe(seedRow('yasai-haihain').gramsPerPiece);
+  });
+
+  // The seed is the single source: a copy stored by an older or buggy write is ignored.
+  it('should take the unit and the piece weight from the seed only, never from a stored copy', () => {
+    const [haihain, okayu, crepe] = read([
+      stored(seedRow('yasai-haihain'), { gramsPerPiece: 30 }),
+      stored(seedRow('okayu-7x'), { unit: 'ml', gramsPerPiece: 99 }),
+      stored({ ...seed, id: 'home-crepe', name: 'Home crepe' }, { nutrientSource: 'manual', unit: 'piece', gramsPerPiece: 50 }),
+    ]);
+    expect(haihain.gramsPerPiece).toBe(seedRow('yasai-haihain').gramsPerPiece);
+    expect(okayu).not.toHaveProperty('unit');
+    expect(okayu).not.toHaveProperty('gramsPerPiece');
+    expect(crepe).not.toHaveProperty('unit');
+    expect(crepe).not.toHaveProperty('gramsPerPiece');
   });
 
   it('should leave a custom food without a unit or a piece weight', () => {
