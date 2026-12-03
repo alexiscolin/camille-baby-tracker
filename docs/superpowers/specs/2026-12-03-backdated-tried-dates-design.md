@@ -36,8 +36,9 @@ This was found by the 2026-12-03 gap analysis (N13). The user approved the appro
 
 ## Known limits
 
-- **Editing a meal to an earlier date** does not pull `lastTriedAt` back. The stored date was right for the meal as first saved. Fixing it would need the full recompute.
-- **The per-item "new food" flag (`firstTry`) is not rewritten** on the later meal when an earlier one is back-dated. It only drives a hint.
+- **Editing a meal to another date** does not move `lastTriedAt`, earlier or later. The stored date was right for the meal as first saved. Fixing it would need the full recompute.
+- **The per-item `firstTry` flag is not rewritten** on the later meal when an earlier one is back-dated. Besides the "new food" hint, it decides which foods a reaction auto-suspects and the new-foods pace, so a first taste logged after a later meal of the same food is not auto-suspected in that later meal's reaction. This predates the change.
+- **Two devices with stale catalogs** can still move `lastTriedAt` back: each writes from its own snapshot. Not new.
 
 ## Non-goals
 

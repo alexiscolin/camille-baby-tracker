@@ -355,11 +355,11 @@ export function EventModal(props: EventModalProps) {
   /**
    * Step 3: count this meal against each given food, keeping `firstTriedAt`
    * the earliest and `lastTriedAt` the latest meal (a back-dated meal never
-   * moves either the wrong way, see `triedDates`). A food whose every item in this meal was refused is served
-   * but not eaten: it gets `usageCount` only. A food in `alreadyServed` was
-   * counted as used when its meal was first saved, so it gets no second
-   * `usageCount`. The stored counters are read from `prepared.catalog`, the
-   * snapshot taken before any of this ran.
+   * moves either the wrong way, see `triedDates`). A food whose every item in
+   * this meal was refused is served but not eaten: it gets `usageCount` only.
+   * A food in `alreadyServed` was counted as used when its meal was first
+   * saved, so it gets no second `usageCount`. The stored counters are read from
+   * `prepared.catalog`, the snapshot taken before any of this ran.
    */
   async function countExposures(
     prepared: NonNullable<Awaited<ReturnType<typeof prepareMeal>>>,

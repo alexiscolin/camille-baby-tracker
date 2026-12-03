@@ -32,4 +32,8 @@ describe('triedDates', () => {
   it('should write nothing for a meal on the stored dates', () => {
     expect(triedDates({ firstTriedAt: day(21), lastTriedAt: day(26) }, day(26))).toEqual({});
   });
+
+  it('should write nothing for a meal on the stored firstTriedAt when lastTriedAt is missing', () => {
+    expect(triedDates({ firstTriedAt: day(21) }, day(21))).toEqual({});
+  });
 });

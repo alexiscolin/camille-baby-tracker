@@ -14,8 +14,14 @@ export function triedDates(food: TriedDates, stamp: Timestamp): Partial<TriedDat
   const out: Partial<TriedDates> = {};
   if (!firstTriedAt || stamp.toMillis() < firstTriedAt.toMillis()) out.firstTriedAt = stamp;
   if (!lastTriedAt) {
-    // A stored first date later than this meal is the latest one we know.
-    out.lastTriedAt = firstTriedAt && firstTriedAt.toMillis() > stamp.toMillis() ? firstTriedAt : stamp;
+    if (!firstTriedAt) {
+      out.lastTriedAt = stamp;
+    } else if (stamp.toMillis() > firstTriedAt.toMillis()) {
+      out.lastTriedAt = stamp;
+    } else if (stamp.toMillis() < firstTriedAt.toMillis()) {
+      // The stored first date is the latest meal we know.
+      out.lastTriedAt = firstTriedAt;
+    }
   } else if (stamp.toMillis() > lastTriedAt.toMillis()) {
     out.lastTriedAt = stamp;
   }
