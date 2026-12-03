@@ -77,6 +77,8 @@ interface MealFieldsProps {
   questions: VoiceQuestion[];
   onAnswerQuestion: (id: string, answer: VoiceAnswer) => void;
   onVoiceDraft: (draft: VoiceDraft) => void;
+  /** True while a dictation is recording or analysing: saving then would drop it. */
+  onVoiceBusyChange: (busy: boolean) => void;
   voice: { allowSlotTime: boolean; formDay: string; disabled: boolean };
 }
 
@@ -91,6 +93,7 @@ export function MealFields({
   questions,
   onAnswerQuestion,
   onVoiceDraft,
+  onVoiceBusyChange,
   voice,
 }: MealFieldsProps) {
   const baseId = useId();
@@ -183,6 +186,7 @@ export function MealFields({
             disabled={voice.disabled}
             context={voiceContext}
             onDraft={onVoiceDraft}
+            onBusyChange={onVoiceBusyChange}
           />
         </div>
         <FoodTagInput

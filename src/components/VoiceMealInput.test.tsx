@@ -41,17 +41,24 @@ function draft(over: Partial<VoiceDraft> = {}): VoiceDraft {
   return { transcript: '', ready: [], questions: [], hints: [], ...over };
 }
 
-function renderInput(state: VoiceState, props: { disabled?: boolean; onDraft?: (d: VoiceDraft) => void } = {}) {
+type InputProps = { disabled?: boolean; onDraft?: (d: VoiceDraft) => void; onBusyChange?: (busy: boolean) => void };
+
+function renderInput(state: VoiceState, props: InputProps = {}) {
   mockUseVoiceMeal.mockReturnValue(state);
   const onDraft = props.onDraft ?? vi.fn();
-  const view = render(
-    <VoiceMealInput foods={[]} disabled={props.disabled ?? false} context={context} onDraft={onDraft} />,
+  const input = () => (
+    <VoiceMealInput
+      foods={[]}
+      disabled={props.disabled ?? false}
+      context={context}
+      onDraft={onDraft}
+      onBusyChange={props.onBusyChange}
+    />
   );
+  const view = render(input());
   const rerenderWith = (next: VoiceState) => {
     mockUseVoiceMeal.mockReturnValue(next);
-    view.rerender(
-      <VoiceMealInput foods={[]} disabled={props.disabled ?? false} context={context} onDraft={onDraft} />,
-    );
+    view.rerender(input());
   };
   return { ...view, rerenderWith };
 }
@@ -311,6 +318,24 @@ describe('VoiceMealInput', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Analysing…');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(state.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('should report when a dictation starts and stops being busy', () => {
+    const onBusyChange = vi.fn();
+    const { rerenderWith, unmount } = renderInput(voiceState(), { onBusyChange });
+    expect(onBusyChange).not.toHaveBeenCalled();
+
+    rerenderWith(voiceState({ phase: 'recording' }));
+    rerenderWith(voiceState({ phase: 'analysing' }));
+    expect(onBusyChange.mock.calls).toEqual([[true]]);
+
+    rerenderWith(voiceState({ phase: 'done', lastDraft: draft({ transcript: 'riz' }) }));
+    expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
+
+    // Closed mid-analysis: the form must not stay blocked on a dictation that no longer exists.
+    rerenderWith(voiceState({ phase: 'analysing' }));
+    unmount();
+    expect(onBusyChange.mock.calls).toEqual([[true], [false], [true], [false]]);
   });
 
   it('should move focus to Stop when recording starts and keep it after Stop', async () => {

@@ -26,18 +26,23 @@ vi.mock('../services/food-catalog', async (importOriginal) => ({
 type VoiceState = ReturnType<typeof useVoiceMeal>;
 type VoiceArgs = Parameters<typeof useVoiceMeal>[0];
 
+function voiceState(over: Partial<VoiceState> = {}): VoiceState {
+  return {
+    phase: 'idle',
+    error: null,
+    elapsedMs: 0,
+    lastDraft: null,
+    startRecording: vi.fn(),
+    stopRecording: vi.fn(),
+    cancel: vi.fn(),
+    analyseText: vi.fn(),
+    retry: vi.fn(),
+    ...over,
+  };
+}
+
 // No microphone, no model: a test plays the analysis by calling `onDraft` itself.
-const mockUseVoiceMeal = vi.fn<(args: VoiceArgs) => VoiceState>(() => ({
-  phase: 'idle',
-  error: null,
-  elapsedMs: 0,
-  lastDraft: null,
-  startRecording: vi.fn(),
-  stopRecording: vi.fn(),
-  cancel: vi.fn(),
-  analyseText: vi.fn(),
-  retry: vi.fn(),
-}));
+const mockUseVoiceMeal = vi.fn<(args: VoiceArgs) => VoiceState>(() => voiceState());
 vi.mock('../hooks/useVoiceMeal', () => ({
   useVoiceMeal: (args: VoiceArgs) => mockUseVoiceMeal(args),
 }));
@@ -882,6 +887,7 @@ describe('EventModal — dictating a meal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseVoiceMeal.mockImplementation(() => voiceState());
     mockAddEvent.mockResolvedValue({ id: 'meal-1' });
     mockUpdateEvent.mockResolvedValue(undefined);
     mockUpsertFood.mockResolvedValue(undefined);
@@ -937,6 +943,71 @@ describe('EventModal — dictating a meal', () => {
 
     await user.click(save);
     expect(savedRows()).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' }]);
+  });
+
+  it('should disable Update while a dictation is analysing', () => {
+    mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'analysing' }));
+    // The meal already has foods: without the block, Update would save it without the dictation.
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    expect(screen.getByRole('button', { name: /^update$/i })).toBeDisabled();
+
+    mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'done' }));
+    dictate({ ready: [kabochaRow] });
+
+    expect(screen.getByRole('button', { name: /^update$/i })).toBeEnabled();
+  });
+
+  it('should keep the questions of a draft that lands as another is answered', () => {
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    dictate({ questions: [someCarrot] });
+    const twoTsp = within(carrotQuestion()).getByRole('button', { name: '2 tsp' });
+
+    // Same tick, no render in between: the answer must not overwrite the questions just added.
+    act(() => {
+      mockUseVoiceMeal.mock.lastCall![0].onDraft({ transcript: '', ready: [], questions: [egg], hints: [] });
+      twoTsp.click();
+    });
+
+    expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
+  });
+
+  it('should create a food added as new from a question', async () => {
+    const user = userEvent.setup();
+    const homemade: VoiceQuestion = {
+      id: 'q-kabocha',
+      heard: 'kabocha maison',
+      amountOpen: true,
+      pick: {
+        kind: 'unknown',
+        choices: [{ foodId: 'kabocha-maison', name: 'Kabocha maison', label: 'Add as new', isNew: true }],
+      },
+    };
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+
+    dictate({ questions: [homemade] });
+    const question = screen.getByRole('group', { name: '« kabocha maison » — not in your list' });
+    await user.click(within(question).getByRole('button', { name: 'Add as new' }));
+    const amount = screen.getByRole('group', { name: '« kabocha maison » — how much?' });
+    await user.click(within(amount).getByRole('button', { name: '1 tsp' }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(mockUpsertFood).toHaveBeenCalledWith(
+      'fam-1',
+      expect.objectContaining({ id: 'kabocha-maison', name: 'Kabocha maison' }),
+    );
+    expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp' }]);
+  });
+
+  it('should keep focus on the questions while some are still open', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+
+    dictate({ questions: [someCarrot, egg] });
+    await user.click(within(carrotQuestion()).getByRole('button', { name: '2 tsp' }));
+
+    expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toHaveFocus();
   });
 
   it('should move focus to Save when the last question is removed', async () => {

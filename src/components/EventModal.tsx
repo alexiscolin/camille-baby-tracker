@@ -157,6 +157,8 @@ export function EventModal(props: EventModalProps) {
   const [voiceQuestions, setVoiceQuestions] = useState<VoiceQuestion[]>([]);
   /** Set once a dictation named another day, or one it could not tell: the parent must see it. */
   const [showDayField, setShowDayField] = useState(false);
+  /** A dictation is recording or analysing: saving now would leave its foods behind. */
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [notes, setNotes] = useState(source?.notes ?? '');
   const [milestoneTitle, setMilestoneTitle] = useState(
     source?.type === 'milestone' ? source.title : '',
@@ -234,7 +236,7 @@ export function EventModal(props: EventModalProps) {
   useEffect(() => {
     if (!focusSaveNext.current) return;
     focusSaveNext.current = false;
-    saveBtnRef.current?.focus();
+    if (voiceQuestions.length === 0) saveBtnRef.current?.focus();
   }, [voiceQuestions]);
 
   /** Ready rows join the meal, questions wait under them; day, slot and time only move a new entry. */
@@ -249,6 +251,8 @@ export function EventModal(props: EventModalProps) {
   }
 
   function handleAnswerQuestion(id: string, answer: VoiceAnswer) {
+    // The tapped question is the one on screen; the list itself may have grown since (a draft
+    // landing in the same tick), so it is only ever changed through updaters.
     const question = voiceQuestions.find((q) => q.id === id);
     if (!question) return;
     const { done, next } = answerQuestion(question, answer);
@@ -256,11 +260,10 @@ export function EventModal(props: EventModalProps) {
       // The food may have been typed in by hand while its question was open: never a second row.
       setMealItems((items) => (items.some((i) => i.foodId === done.foodId) ? items : [...items, done]));
     }
-    const remaining = next
-      ? voiceQuestions.map((q) => (q.id === id ? next : q))
-      : voiceQuestions.filter((q) => q.id !== id);
-    if (remaining.length === 0) focusSaveNext.current = true;
-    setVoiceQuestions(remaining);
+    setVoiceQuestions((questions) => (next
+      ? questions.map((q) => (q.id === id ? next : q))
+      : questions.filter((q) => q.id !== id)));
+    focusSaveNext.current = true; // acted on only if this leaves no question open
   }
 
   function handleFeedingTypeChange(ft: FeedingType) {
@@ -777,6 +780,7 @@ export function EventModal(props: EventModalProps) {
                   questions={voiceQuestions}
                   onAnswerQuestion={handleAnswerQuestion}
                   onVoiceDraft={handleVoiceDraft}
+                  onVoiceBusyChange={setVoiceBusy}
                   voice={{ allowSlotTime, formDay: day, disabled: foodsLoading }}
                 />
               )}
@@ -844,7 +848,7 @@ export function EventModal(props: EventModalProps) {
               disabled={
                 saving
                 || (selectedType === 'medication' && (!medicationName.trim() || !dose.trim()))
-                || (selectedType === 'meal' && (foodsLoading || openQuestions > 0))
+                || (selectedType === 'meal' && (foodsLoading || voiceBusy || openQuestions > 0))
               }
             >
               {saving

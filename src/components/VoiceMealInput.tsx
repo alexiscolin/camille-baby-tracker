@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { format, isValid, parse } from 'date-fns';
+import { format, isValid } from 'date-fns';
 import { CircleAlert, Info, LoaderCircle, Mic, RotateCcw, Square } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useVoiceMeal } from '../hooks/useVoiceMeal';
@@ -34,10 +34,10 @@ function formatElapsed(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** `day` is a calendar date: parsed as local time, never as UTC. */
+/** `day` is a calendar date: read as local midnight (a date-time form), never as UTC. */
 function hintText(hint: VoiceHint, day: string | undefined): string | null {
   if (hint !== 'day-changed') return HINT_MESSAGES[hint];
-  const date = day ? parse(day, 'yyyy-MM-dd', new Date()) : null;
+  const date = day ? new Date(`${day}T00:00:00`) : null;
   return date && isValid(date) ? `Date set to ${format(date, 'EEE d MMM')} — check it above.` : null;
 }
 
@@ -47,13 +47,15 @@ interface VoiceMealInputProps {
   disabled: boolean;
   context: Omit<DraftContext, 'catalog' | 'now'>;
   onDraft: (draft: VoiceDraft) => void;
+  /** True while recording or analysing, false once that ends or the control unmounts. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 /**
  * Dictate (or type) a meal. Renders the toolbar and the state panel as siblings, so the toolbar
  * can share the Foods label's row while the panel wraps under it at full width.
  */
-export function VoiceMealInput({ foods, disabled, context, onDraft }: VoiceMealInputProps) {
+export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange }: VoiceMealInputProps) {
   const online = useOnlineStatus();
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
@@ -80,6 +82,15 @@ export function VoiceMealInput({ foods, disabled, context, onDraft }: VoiceMealI
 
   const busy = phase === 'recording' || phase === 'analysing';
   const unavailable = disabled || !online;
+
+  // Latest callback in a ref, so a new identity each render never reports a spurious false/true.
+  const onBusyChangeRef = useRef(onBusyChange);
+  useEffect(() => { onBusyChangeRef.current = onBusyChange; });
+  useEffect(() => {
+    if (!busy) return;
+    onBusyChangeRef.current?.(true);
+    return () => onBusyChangeRef.current?.(false);
+  }, [busy]);
 
   // The button that had focus often disappears (Stop, Cancel) or turns disabled (Dictate):
   // move focus to where the next step is instead of letting it fall back to the page.

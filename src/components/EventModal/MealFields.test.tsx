@@ -37,6 +37,7 @@ const base = {
   questions: [] as VoiceQuestion[],
   onAnswerQuestion: vi.fn(),
   onVoiceDraft: vi.fn(),
+  onVoiceBusyChange: vi.fn(),
   voice: { allowSlotTime: true, formDay: '2026-12-03', disabled: false },
 };
 
