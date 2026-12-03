@@ -472,7 +472,10 @@ describe('toVoiceDraft', () => {
       expect(ids(d)).toEqual([]);
     });
 
-    it.each(['deux senbei', 'des senbeis', '3 senbei'])('should look up « %s » without its count or plural', (heard) => {
+    // The 40-piece ceiling invites counts past ten: « vingt senbei », « trente myrtilles ».
+    it.each([
+      'deux senbei', 'des senbeis', '3 senbei', 'onze senbei', 'dix-huit senbei', 'vingt senbei', 'trente senbei', 'quarante senbeis',
+    ])('should look up « %s » without its count or plural', (heard) => {
       const d = toVoiceDraft(res({ items: [item({ heard, foodId: 'senbei-shoyu', alternatives: [] })] }),
         ctx({ catalog: seed({ 'yasai-haihain': 6 }) }));
       expect(ids(d)).toEqual(['yasai-haihain', 'senbei-shoyu']);

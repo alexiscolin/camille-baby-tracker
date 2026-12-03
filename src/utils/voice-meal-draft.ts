@@ -95,8 +95,9 @@ const MIN_SIBLING_CHARS = 4;
 const MIN_SIBLING_CHARS_CJK = 2;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const HIRAGANA_ONLY = /^\p{Script=Hiragana}+$/u;
-/** A count said before the food: « deux senbei », « 3 fraises ». */
-const LEADING_COUNT = /^(?:\d+(?:[.,]\d+)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+/;
+/** A count said before the food: « deux senbei », « 3 fraises », up to the handfuls of « quarante senbei ». */
+const LEADING_COUNT =
+  /^(?:\d+(?:[.,]\d+)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix-sept|dix-huit|dix-neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante)\s+/;
 /** Words that name more foods than one question shows (« tofu », « rice ») are too generic to offer any. */
 const MAX_SIBLING_MATCHES = MAX_ALTERNATIVES + 1;
 
