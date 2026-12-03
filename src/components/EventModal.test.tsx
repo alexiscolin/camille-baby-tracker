@@ -947,6 +947,39 @@ describe('EventModal — dictating a meal', () => {
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeEnabled();
   });
 
+  it('should disable Dictate, Type instead and Retry while the meal saves', async () => {
+    // A dictation started or landing during the save would be lost when the form closes.
+    const user = userEvent.setup();
+    mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'error', error: 'unavailable' }));
+    mockAddEvent.mockReturnValue(new Promise(() => {}));
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    dictate({ ready: [kabochaRow] });
+    for (const name of ['Dictate', 'Type instead', 'Retry']) {
+      expect(screen.getByRole('button', { name }), name).toBeEnabled();
+    }
+
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+    for (const name of ['Dictate', 'Type instead', 'Retry']) {
+      expect(screen.getByRole('button', { name }), name).toBeDisabled();
+    }
+  });
+
+  it('should disable Analyse while the meal saves', async () => {
+    const user = userEvent.setup();
+    mockAddEvent.mockReturnValue(new Promise(() => {}));
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    dictate({ ready: [kabochaRow] });
+    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.type(screen.getByLabelText('Describe the meal'), 'du tofu');
+    expect(screen.getByRole('button', { name: 'Analyse' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(screen.getByRole('button', { name: 'Analyse' })).toBeDisabled();
+  });
+
   it('should say Save waits for the dictation while one is busy', () => {
     for (const phase of ['starting', 'recording', 'analysing'] as const) {
       mockUseVoiceMeal.mockImplementation(() => voiceState({ phase }));

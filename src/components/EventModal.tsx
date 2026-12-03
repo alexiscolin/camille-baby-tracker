@@ -784,7 +784,8 @@ export function EventModal(props: EventModalProps) {
                   onAnswerQuestion={handleAnswerQuestion}
                   onVoiceDraft={handleVoiceDraft}
                   onVoiceBusyChange={setVoiceBusy}
-                  voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading }}
+                  // A dictation started during a save would be lost when the form closes.
+                  voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading || saving }}
                 />
               )}
 

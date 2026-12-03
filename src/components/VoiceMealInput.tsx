@@ -52,7 +52,10 @@ function hintText(hint: VoiceHint, day: string | undefined): string | null {
 
 interface VoiceMealInputProps {
   foods: Food[];
-  /** True while the food catalog loads: every food would look never-eaten and turn into a question. */
+  /**
+   * True while the food catalog loads (every food would look never-eaten and turn into a question)
+   * and while the meal saves (a dictation landing then would be lost when the form closes).
+   */
   disabled: boolean;
   context: Omit<DraftContext, 'catalog' | 'now' | 'saidAt'>;
   onDraft: (draft: VoiceDraft) => void;

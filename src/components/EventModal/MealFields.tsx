@@ -79,6 +79,7 @@ interface MealFieldsProps {
   onVoiceDraft: (draft: VoiceDraft) => void;
   /** True while a dictation is recording or analysing: saving then would drop it. */
   onVoiceBusyChange: (busy: boolean) => void;
+  /** `disabled`: the catalog is loading or the meal is saving. */
   voice: { allowSlotTime: boolean; formDay: string; formTime: string; disabled: boolean };
 }
 
