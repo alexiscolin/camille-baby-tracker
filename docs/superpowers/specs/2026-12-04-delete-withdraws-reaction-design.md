@@ -36,7 +36,7 @@ This is gap N14, part 1. The user approved it on 2026-12-04 (« ok go »). Part 
    - **Meal:** it calls `deleteMeal(familyId, id)`. Delete no longer needs the on-screen food catalog, so there is no loading guard.
    - **Any other event type:** it calls `deleteEvent`, as today.
 4. **What a withdrawal does.** This is the existing `withdrawReaction` logic, unchanged, now run on server state:
-   - **Suspected only because of this meal:** the food goes back to `untried`. A food with 3 or more exposures reads as `safe` through `effectiveStatus`.
+   - **Suspected only because of this meal:** the food goes back to `untried`. With 3 or more exposures, `deriveStatus` stores `safe` instead.
    - **Also suspected because of another meal:** the food keeps that meal's id and stays `suspected`.
    - **`confirmed_allergy` or `avoid`:** the food is never written. A lock set on another device is seen, because the transaction reads the server.
 5. **No rules change.** Each write already passes the rules:
@@ -47,7 +47,9 @@ This is gap N14, part 1. The user approved it on 2026-12-04 (« ok go »). Part 
 ## Known limits
 
 - **Offline, a meal that carried a reaction cannot be deleted.** The transaction needs the server. The parent sees "Could not delete — …" and nothing is written. Meals without a reaction delete offline as before.
-- **A food that names the meal after the query is missed.** If another device adds this meal's id to a food between the query and the transaction, that food stays suspected. That is the over-cautious direction.
+- **A food the query does not see is missed.** That food stays suspected, which is the over-cautious direction. It happens in two cases:
+  - another device adds this meal's id to the food between the query and the transaction;
+  - the device is offline and its local cache has not yet seen a flag set on the server.
 - **Counters and dates stay** (N14 part 2, N22). A wrong « œuf » that was dictated, saved and then deleted still counts as tried.
 - **The edit path keeps the same stale-snapshot hazard** (gap N26). It applies when a reaction is removed by editing the meal. That code is unchanged here.
 
