@@ -177,12 +177,21 @@ describe('food seed natural units', () => {
     }
   });
 
-  it('should keep every piece weight between 0.1 g and 200 g', () => {
+  it('should keep every piece weight between 0.1 g and 400 g', () => {
     for (const food of FOOD_SEED) {
       if (food.gramsPerPiece === undefined) continue;
       expect(food.gramsPerPiece, food.id).toBeGreaterThanOrEqual(0.1);
-      expect(food.gramsPerPiece, food.id).toBeLessThanOrEqual(200);
+      expect(food.gramsPerPiece, food.id).toBeLessThanOrEqual(400);
     }
+  });
+
+  it.each([
+    ['apple', 298],
+    ['persimmon', 218],
+    ['quail-egg-boiled', 10],
+    ['mikan', 82.5],
+  ])('should weigh one %s at %s g edible', (id, grams) => {
+    expect(FOOD_SEED.find((f) => f.id === id)?.gramsPerPiece).toBe(grams);
   });
 
   it('should count the baby senbei at its label weight, not 30 g', () => {
