@@ -13,6 +13,10 @@ const VOICE_SDK_FILES = [
   'src/services/voice-meal-ai.ts',
   'src/services/voice-meal-ai.test.ts',
 ]
+// Those two modules are the chunk: a static import of either, from any path, pulls both SDKs
+// into the importing chunk. Elsewhere they are loaded with `await import()`; `import type` is
+// fine. The dev-only eval page (src/dev/) is exempt.
+const VOICE_SERVICE_IMPORTERS = [...VOICE_SDK_FILES, 'src/dev/**']
 
 export default defineConfig([
   globalIgnores(['dist']),
@@ -38,10 +42,21 @@ export default defineConfig([
           message: 'firebase/ai and firebase/app-check must stay in the lazy voice chunk: import them only in src/services/ai-client.ts or src/services/voice-meal-ai.ts (loaded with `await import()`).',
         }],
       }],
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['**/voice-meal-ai', '**/voice-meal-ai.[jt]s', '**/ai-client', '**/ai-client.[jt]s'],
+          allowTypeImports: true,
+          message: 'services/voice-meal-ai and services/ai-client are the lazy voice chunk: load them with `await import()` (a type-only import is fine).',
+        }],
+      }],
     },
   },
   {
     files: VOICE_SDK_FILES,
     rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    files: VOICE_SERVICE_IMPORTERS,
+    rules: { '@typescript-eslint/no-restricted-imports': 'off' },
   },
 ])
