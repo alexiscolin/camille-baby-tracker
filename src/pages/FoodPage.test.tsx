@@ -3,6 +3,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Timestamp } from 'firebase/firestore';
 import { FoodPage } from './FoodPage';
+import { FOOD_SEED } from '../data/food-seed';
+import { getWeaningProgress } from '../utils/weaning-progress';
+import { rankNextFoods } from '../utils/next-foods';
 import type { Food } from '../types/food';
 import type { Baby } from '../types/events';
 
@@ -314,6 +317,32 @@ describe('FoodPage', () => {
       render(<FoodPage {...babyAged(7)} />);
       expect(await screen.findByRole('heading', { name: 'Iron' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /dried shrimp/i })).not.toBeInTheDocument();
+    });
+
+    it('should suggest only foods that are ready now or already introduced, at stage 2', async () => {
+      const startedAt = Timestamp.fromDate(new Date(Date.now() - 45 * 86_400_000));
+      const seedFood = (id: string) => {
+        const s = FOOD_SEED.find((f) => f.id === id);
+        if (!s) throw new Error(id);
+        return makeFood({ id, name: s.name, group: s.group, allergens: [...s.allergens],
+          minStage: s.minStage, status: 'safe', firstTriedAt: daysAgo(40) });
+      };
+      const foods = ['okayu-5x', 'carrot', 'shirasu'].map(seedFood);
+      withFoods(foods);
+      const birthDate = Timestamp.fromDate(new Date(Date.now() - 230 * 86_400_000));
+      render(<FoodPage {...props} baby={{ id: 'b1', firstName: 'Mei', birthDate, weaningStartedAt: startedAt } as never} />);
+      const card = (await screen.findByRole('heading', { name: 'Iron' })).closest('section') as HTMLElement;
+      const shown = within(card).queryAllByRole('button').map((b) => FOOD_SEED.find((f) => b.textContent?.startsWith(f.name))?.id);
+      expect(shown.length).toBeGreaterThan(0);
+
+      const progress = getWeaningProgress({ birthDate: birthDate.toDate(),
+        weaningStartedAt: startedAt.toDate(), foods, now: new Date() });
+      expect(progress.stage).toBe(2);
+      const now = new Set(rankNextFoods({ seed: FOOD_SEED, foods, progress, now: new Date() })
+        .filter((c) => c.readiness === 'now').map((c) => c.seed.id));
+      const introduced = new Set(foods.map((f) => f.id));
+      for (const id of shown) expect(id !== undefined && (now.has(id) || introduced.has(id))).toBe(true);
+      expect(shown).not.toContain('dried-shrimp');
     });
 
     it('should not suggest an introduced liver with a suspected reaction', async () => {

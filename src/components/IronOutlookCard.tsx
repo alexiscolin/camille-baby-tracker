@@ -66,11 +66,11 @@ export function IronOutlookCard({
       {suggestions.length > 0 && (
         <>
           <ul className={styles.foods}>
-            {suggestions.map((food) => (
+            {suggestions.map(({ food, ironMg, grams }) => (
               <li key={food.id}>
                 <button type="button" className={styles.food} onClick={() => onPick(food)}>
                   {food.name}
-                  <span className={styles.per100}>{mg(food.nutrients.ironMg)}/100 g</span>
+                  <span className={styles.per100}>{mg(ironMg)} in {Math.max(1, Math.round(grams))} g</span>
                 </button>
               </li>
             ))}

@@ -65,12 +65,13 @@ describe('ironOutlook', () => {
   it('should name iron-rich foods that are worth the trouble', () => {
     const foods = at().suggestions;
     expect(foods.length).toBeGreaterThan(0);
-    expect(foods.every((f) => f.nutrients.ironMg >= 1.5)).toBe(true);
+    expect(foods.every(({ food }) => food.nutrients.ironMg >= 1.5)).toBe(true);
   });
 
   it('should warn on a food whose serving would pass another limit', () => {
-    const liver = at().suggestions.find((f) => f.id === 'chicken-liver-boiled');
-    if (liver) expect(at().caution).toMatch(/vitamin a/i);
+    const o = at({ pool: seedOf('pork-liver-boiled', 'natto') });
+    expect(o.suggestions.map((s) => s.food.id)).toContain('pork-liver-boiled');
+    expect(o.caution).toMatch(/vitamin a/i);
   });
 
   it('should have nothing to suggest when formula already covers it', () => {
@@ -78,13 +79,23 @@ describe('ironOutlook', () => {
   });
 
   it('should rank the pool by iron per serving, not per 100 g', () => {
+    // Liver is ranked on a teaspoon, the serving the card's own caution recommends.
     const o = at({ pool: seedOf('aonori-dried', 'pork-liver-boiled', 'natto', 'komatsuna-boiled') });
-    expect(o.suggestions.map((s) => s.id)).toEqual(['pork-liver-boiled', 'natto', 'komatsuna-boiled', 'aonori-dried']);
+    expect(o.suggestions.map((s) => s.food.id)).toEqual(['natto', 'komatsuna-boiled', 'aonori-dried', 'pork-liver-boiled']);
+    expect(o.suggestions[0].grams).toBe(45);
+    expect(o.suggestions[0].ironMg).toBeCloseTo(1.49, 2);
+  });
+
+  it('should rank a food with a ceiling warning on a teaspoon, not a full portion', () => {
+    const [liver] = seedOf('pork-liver-boiled');
+    const o = at({ pool: [liver] });
+    expect(o.suggestions[0].grams).toBe(liver.gramsPerTsp);
+    expect(o.suggestions[0].ironMg).toBeCloseTo((liver.nutrients.ironMg * liver.gramsPerTsp) / 100, 6);
   });
 
   it('should never suggest a food outside the pool', () => {
     const o = at({ pool: seedOf('natto') });
-    expect(o.suggestions.map((s) => s.id)).toEqual(['natto']);
+    expect(o.suggestions.map((s) => s.food.id)).toEqual(['natto']);
   });
 
   it('should suggest nothing before weaning has a stage', () => {
@@ -112,6 +123,17 @@ describe('ironPool', () => {
   it('should add introduced foods, once', () => {
     const pool = ironPool([candidate('natto', 'now')], [tried('natto', 'safe'), tried('pork-liver-boiled', 'safe')], byId);
     expect(pool.map((s) => s.id).sort()).toEqual(['natto', 'pork-liver-boiled']);
+  });
+
+  it('should drop an introduced food sharing an allergen with a flagged one', () => {
+    const yolk: Food = { ...tried('egg-yolk', 'safe'), allergens: ['egg'] };
+    const whole: Food = { ...tried('egg-whole-boiled', 'suspected'), allergens: ['egg'] };
+    expect(ironPool([], [yolk, whole], byId)).toEqual([]);
+  });
+
+  it('should apply a withheld status to a candidate too', () => {
+    const flagged: Food = { ...tried('natto', 'avoid'), firstTriedAt: undefined };
+    expect(ironPool([candidate('natto', 'now')], [flagged], byId)).toEqual([]);
   });
 
   it.each(['suspected', 'watch', 'avoid', 'confirmed_allergy'] as const)(

@@ -1,6 +1,6 @@
 import { referenceFor } from '../data/nutrient-reference';
 import { milkNutrients } from './nutrient-weather';
-import { ceilingWarning } from './next-foods';
+import { buildHoldBackMap, ceilingWarning } from './next-foods';
 import { IRON_RICH_MG, NUTRIENT_NUDGE_FROM_MONTHS } from './weaning-rules';
 import { servingGrams } from './shopping-list';
 import { effectiveStatus } from './food-status';
@@ -20,6 +20,14 @@ import type { Food, FoodStatus, SeedFood, WeaningStage } from '../types/food';
  * a bottle-fed baby's milk covers the requirement at 600 mL and a breastfed
  * baby's never does. Age only sets when the requirement rises.
  */
+export interface IronSuggestion {
+  food: SeedFood;
+  /** Serving the iron is counted on, in grams. */
+  grams: number;
+  /** Iron in that serving, in mg. */
+  ironMg: number;
+}
+
 export interface IronOutlook {
   /** The published daily requirement for the whole diet at this age. */
   need: number;
@@ -32,7 +40,7 @@ export interface IronOutlook {
   /** The job has not started: the requirement rises ninefold at six months. */
   startsAtSixMonths: boolean;
   /** Iron-rich foods she can be served now, most iron per serving first. */
-  suggestions: SeedFood[];
+  suggestions: IronSuggestion[];
   /** A serving caution on one of the suggestions, if any carries one. */
   caution: string | null;
 }
@@ -56,11 +64,16 @@ export function ironPool(
   for (const c of candidates) if (c.readiness === 'now') pool.set(c.seed.id, c.seed);
   for (const f of foods) {
     const seed = seedById.get(f.id);
-    if (!isIntroduced(f) || !seed) continue;
-    if (WITHHELD.has(effectiveStatus(f))) pool.delete(f.id);
-    else pool.set(f.id, seed);
+    if (isIntroduced(f) && seed) pool.set(f.id, seed);
   }
-  return [...pool.values()];
+
+  // The same rules `rankNextFoods` applies to a new food: a food's own status,
+  // and an allergen it shares with a flagged one (egg yolk after a suspected egg).
+  const statusById = new Map(foods.map((f) => [f.id, effectiveStatus(f)]));
+  const heldAllergens = buildHoldBackMap([...foods]);
+  return [...pool.values()].filter((s) =>
+    !WITHHELD.has(statusById.get(s.id) ?? 'untried')
+    && !s.allergens.some((a) => heldAllergens.has(a)));
 }
 
 export function ironOutlook(input: {
@@ -89,16 +102,20 @@ export function ironOutlook(input: {
 
   // Nothing to suggest when milk already covers it: pushing liver at a
   // formula-fed baby would be advice for a problem she does not have.
-  const suggestions = needFromFood === 0 || stage === null ? [] : pool
-    .filter((s) => s.suggest !== false && s.nutrients.ironMg >= IRON_RICH_MG)
-    .map((s) => ({ s, perServing: (s.nutrients.ironMg * servingGrams(s, stage)) / 100 }))
-    .sort((a, b) => b.perServing - a.perServing)
-    .slice(0, SUGGESTION_LIMIT)
-    .map(({ s }) => s);
-
   const reference = referenceFor(lookAt, sex);
+  const suggestions: IronSuggestion[] = needFromFood === 0 || stage === null ? [] : pool
+    .filter((s) => s.suggest !== false && s.nutrients.ironMg >= IRON_RICH_MG)
+    .map((food) => {
+      // A food the card itself says to give by the teaspoon is ranked on a
+      // teaspoon, or it would top the list on a serving it tells her to avoid.
+      const grams = ceilingWarning(food, reference) !== null ? food.gramsPerTsp : servingGrams(food, stage);
+      return { food, grams, ironMg: (food.nutrients.ironMg * grams) / 100 };
+    })
+    .sort((a, b) => b.ironMg - a.ironMg)
+    .slice(0, SUGGESTION_LIMIT);
+
   const caution = suggestions
-    .map((s) => ceilingWarning(s, reference))
+    .map(({ food }) => ceilingWarning(food, reference))
     .find((warning): warning is string => warning !== null) ?? null;
 
   return { need, fromMilk, needFromFood, shortBy, startsAtSixMonths, suggestions, caution };

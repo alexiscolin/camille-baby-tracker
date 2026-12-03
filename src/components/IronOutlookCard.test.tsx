@@ -11,7 +11,7 @@ const seed = (id: string, ironMg: number): SeedFood =>
 
 const outlook = (over: Partial<IronOutlook> = {}): IronOutlook => ({
   need: 4.5, fromMilk: 0.24, needFromFood: 4.26, shortBy: 3.86,
-  startsAtSixMonths: false, suggestions: [seed('liver', 9)], caution: null, ...over,
+  startsAtSixMonths: false, suggestions: [{ food: seed('liver', 9), ironMg: 1.35, grams: 15 }], caution: null, ...over,
 });
 
 const props = {
@@ -72,6 +72,18 @@ describe('IronOutlookCard', () => {
       outlook={outlook({ fromMilk: 3.6, needFromFood: 0.9, shortBy: 0.5 })}
     />);
     expect(screen.getByText(/0\.9 mg/)).toBeInTheDocument();
+  });
+
+  it('should show the iron in one serving, not per 100 g', () => {
+    render(<IronOutlookCard {...props} />);
+    expect(screen.getByText('1.4 mg in 15 g')).toBeInTheDocument();
+    expect(screen.queryByText(/100 g/)).not.toBeInTheDocument();
+  });
+
+  it('should show at least 1 g for a pinch serving', () => {
+    render(<IronOutlookCard {...props} outlook={outlook({
+      suggestions: [{ food: seed('aonori', 77), ironMg: 0.77, grams: 0.4 }] })} />);
+    expect(screen.getByText('0.8 mg in 1 g')).toBeInTheDocument();
   });
 
   it('should offer each suggested food to log', async () => {

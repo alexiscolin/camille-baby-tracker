@@ -39,3 +39,13 @@ This was found by the 2026-12-03 gap analysis (N5). The user approved this desig
 ## Non-goals
 
 - No change to the iron numbers, to the caution line or to the card's layout.
+
+## Rulings after review (2026-12-03)
+
+1. **A food with a serving caution is ranked on a teaspoon.** When `ceilingWarning` is non-null for a food, it is ranked on `gramsPerTsp` (pork liver at 4 g), the serving the card's own caution recommends. Otherwise liver would top the list on a serving the card says to avoid.
+3. **The card shows iron per serving.** Each suggestion carries its serving grams and the iron in that serving. The button reads "x mg in y g" (grams rounded, at least 1), so the label agrees with the order. `onPick` still receives the seed food.
+4. **Shared allergens are excluded.** `buildHoldBackMap` is exported from `next-foods.ts`. Any pool food whose allergens hit the map is dropped, and a withheld status is checked for every pool food, candidates included. These are the rules `rankNextFoods` applies to new foods (egg yolk is not suggested after a suspected whole egg).
+7. **Egg servings.**
+   - Egg kind is decided by id (`EGG_IDS`: whole, yolk, white, quail), not by the egg allergen. Kamaboko, chikuwa and hanpen are fish, in the shopping list too.
+   - At stage 1, where the guide gives no egg portion, an egg food is served as 1 tsp.
+   - `PORTIONS.egg` counts chicken eggs. Yolk and white use their own `gramsPerPiece`; whole and quail egg use the whole chicken egg's weight from the seed.
