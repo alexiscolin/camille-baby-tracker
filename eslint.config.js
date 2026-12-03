@@ -15,7 +15,8 @@ const VOICE_SDK_FILES = [
 ]
 // Those two modules are the chunk: a static import of either, from any path, pulls both SDKs
 // into the importing chunk. Elsewhere they are loaded with `await import()`; `import type` is
-// fine. The dev-only eval page (src/dev/) is exempt.
+// fine. The dev-only eval page (src/dev/) is exempt. `import { type X }` is not type-only under
+// verbatimModuleSyntax: it stays as a side-effect import, so no-import-type-side-effects refuses it.
 const VOICE_SERVICE_IMPORTERS = [...VOICE_SDK_FILES, 'src/dev/**']
 
 export default defineConfig([
@@ -46,9 +47,10 @@ export default defineConfig([
         patterns: [{
           group: ['**/voice-meal-ai', '**/voice-meal-ai.[jt]s', '**/ai-client', '**/ai-client.[jt]s'],
           allowTypeImports: true,
-          message: 'services/voice-meal-ai and services/ai-client are the lazy voice chunk: load them with `await import()` (a type-only import is fine).',
+          message: 'services/voice-meal-ai and services/ai-client are the lazy voice chunk: load them with `await import()` (`import type { … }` is fine).',
         }],
       }],
+      '@typescript-eslint/no-import-type-side-effects': 'error',
     },
   },
   {
