@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { CircleHelp } from 'lucide-react';
-import type { VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
+import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import styles from './VoiceQuestionList.module.css';
 
 const AMOUNTS = [
@@ -10,11 +10,17 @@ const AMOUNTS = [
   { quantity: 3, label: '3 tsp' },
 ] as const;
 
-/** One short line in the parent's own words; null for a question with nothing left to ask. */
+/** The settled food as the parent knows it: its short label, else its full name ("Add as new" is a button, not a name). */
+const foodName = (food: FoodChoice) => (food.isNew ? food.name : food.label || food.name);
+
+/**
+ * One short line in the parent's own words; null for a question with nothing left to ask.
+ * An amount question names the food it settled, so a wrong food shows before the amount is tapped.
+ */
 function questionLine(q: VoiceQuestion): string | null {
   const heard = `« ${q.heard} »`;
   if (q.pick) return `${heard} — ${q.pick.kind === 'variant' ? 'which one?' : 'not in your list'}`;
-  if (q.food && q.amountOpen) return `${heard} — how much?`;
+  if (q.food && q.amountOpen) return `${heard} · ${foodName(q.food)} — how much?`;
   return null;
 }
 
@@ -25,6 +31,7 @@ interface VoiceQuestionListProps {
 
 /** Open questions from a dictation. Plain buttons: nothing is pre-selected, one tap answers. */
 export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProps) {
+  const idPrefix = useId();
   const groups = useRef(new Map<string, HTMLDivElement>());
   const answered = useRef<{ id: string; index: number } | null>(null);
 
@@ -46,6 +53,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
       {questions.map((q, index) => {
         const line = questionLine(q);
         if (!line) return null;
+        const lineId = `${idPrefix}-${q.id}`;
         const answer = (a: VoiceAnswer) => {
           answered.current = { id: q.id, index };
           onAnswer(q.id, a);
@@ -58,11 +66,11 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                 else groups.current.delete(q.id);
               }}
               role="group"
-              aria-label={line}
+              aria-labelledby={lineId}
               tabIndex={-1}
               className={styles.question}
             >
-              <p className={styles.line}>
+              <p id={lineId} className={styles.line}>
                 <CircleHelp size={16} className={styles.lineIcon} aria-hidden="true" />
                 {line}
               </p>

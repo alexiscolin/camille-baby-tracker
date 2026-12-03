@@ -166,7 +166,7 @@ describe('MealFields', () => {
     );
 
     const row = screen.getByRole('button', { name: /edit rice/i });
-    const question = screen.getByRole('group', { name: '« un peu de carotte » — how much?' });
+    const question = screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much?' });
     const reactionToggle = screen.getByRole('button', { name: /log a reaction/i });
     // Rows, then the open questions, then the reaction block.
     expect(row.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

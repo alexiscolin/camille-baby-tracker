@@ -871,7 +871,7 @@ function dictate(draft: Partial<VoiceDraft>) {
   act(() => onDraft({ transcript: '', ready: [], questions: [], hints: [], ...draft }));
 }
 
-const carrotQuestion = () => screen.getByRole('group', { name: '« un peu de carotte » — how much?' });
+const carrotQuestion = () => screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much?' });
 
 type SavedMeal = { mealSlot: string; items: MealItem[]; timestamp: Timestamp };
 const savedMeal = () => mockAddEvent.mock.calls[0][1] as SavedMeal;
@@ -989,7 +989,7 @@ describe('EventModal — dictating a meal', () => {
     dictate({ questions: [homemade] });
     const question = screen.getByRole('group', { name: '« kabocha maison » — not in your list' });
     await user.click(within(question).getByRole('button', { name: 'Add as new' }));
-    const amount = screen.getByRole('group', { name: '« kabocha maison » — how much?' });
+    const amount = screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much?' });
     await user.click(within(amount).getByRole('button', { name: '1 tsp' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1124,7 +1124,7 @@ describe('EventModal — dictating a meal', () => {
     expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
 
     await user.click(within(eggQuestion).getByRole('button', { name: 'Egg yolk' }));
-    const eggAmount = screen.getByRole('group', { name: "« de l'œuf » — how much?" });
+    const eggAmount = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much?" });
     await user.click(within(eggAmount).getByRole('button', { name: '½ tsp' }));
 
     await user.click(screen.getByRole('button', { name: /^save$/i }));

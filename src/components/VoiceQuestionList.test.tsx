@@ -23,7 +23,7 @@ const someCarrot: VoiceQuestion = { id: 'q-carrot', heard: 'un peu de carotte', 
 
 const EGG_LINE = "« de l'œuf » — which one?";
 const KABOCHA_LINE = '« kabocha maison » — not in your list';
-const CARROT_LINE = '« un peu de carotte » — how much?';
+const CARROT_LINE = '« un peu de carotte » · Carrot — how much?';
 
 describe('VoiceQuestionList', () => {
   it('should render each question with its options and nothing pressed', () => {
@@ -75,10 +75,34 @@ describe('VoiceQuestionList', () => {
     const answered: VoiceQuestion = { id: 'q-egg', heard: "de l'œuf", food: yolk, amountOpen: true };
     rerender(<VoiceQuestionList questions={[answered]} onAnswer={vi.fn()} />);
 
-    const group = screen.getByRole('group', { name: "« de l'œuf » — how much?" });
+    // The settled food is named, so a mis-tapped variant shows before the amount is chosen.
+    const group = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much?" });
     expect(within(group).getAllByRole('button').map((b) => b.textContent))
       .toEqual(['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Remove']);
     expect(screen.queryByRole('button', { name: 'Whole egg' })).not.toBeInTheDocument();
+  });
+
+  it('should name the food of an amount question by its full name when it has no short label', () => {
+    render(<VoiceQuestionList questions={[{ ...someCarrot, food: { ...carrot, label: '' } }]} onAnswer={vi.fn()} />);
+    expect(screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much?' })).toBeInTheDocument();
+  });
+
+  it('should name a food added as new by its name, not by the button label', () => {
+    const added: VoiceQuestion = { id: 'q-kabocha', heard: 'kabocha maison', food: newKabocha, amountOpen: true };
+    render(<VoiceQuestionList questions={[added]} onAnswer={vi.fn()} />);
+    expect(screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much?' })).toBeInTheDocument();
+  });
+
+  it('should label each group by its line instead of repeating it', () => {
+    render(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={vi.fn()} />);
+    for (const line of [EGG_LINE, CARROT_LINE]) {
+      const group = screen.getByRole('group', { name: line });
+      expect(group).not.toHaveAttribute('aria-label');
+      const labelId = group.getAttribute('aria-labelledby');
+      expect(labelId).toBeTruthy();
+      expect(document.getElementById(labelId!)).toHaveTextContent(line);
+      expect(group).toContainElement(document.getElementById(labelId!));
+    }
   });
 
   it('should render nothing without questions', () => {
@@ -100,9 +124,9 @@ describe('VoiceQuestionList', () => {
     await user.click(screen.getByRole('button', { name: 'Whole egg' }));
     rerender(<VoiceQuestionList questions={[{ ...egg, pick: undefined, food: whole }, someCarrot]} onAnswer={onAnswer} />);
     // Same question, now asking the amount: focus stays on it.
-    expect(screen.getByRole('group', { name: "« de l'œuf » — how much?" })).toHaveFocus();
+    expect(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much?" })).toHaveFocus();
 
-    await user.click(within(screen.getByRole('group', { name: "« de l'œuf » — how much?" })).getByRole('button', { name: '1 tsp' }));
+    await user.click(within(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much?" })).getByRole('button', { name: '1 tsp' }));
     rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={onAnswer} />);
     expect(screen.getByRole('group', { name: CARROT_LINE })).toHaveFocus();
   });
