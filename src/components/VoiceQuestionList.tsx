@@ -65,6 +65,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
     <ul className={styles.list} role="list">
       {questions.map((q, index) => {
         const line = questionLine(q);
+        const unit = amountUnit(q);
         if (!line) return null;
         const lineId = `${idPrefix}-${q.id}`;
         const answer = (a: VoiceAnswer) => {
@@ -99,14 +100,14 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                         {choice.label}
                       </button>
                     ))
-                  : AMOUNT_OPTIONS[amountUnit(q)].map((quantity) => (
+                  : AMOUNT_OPTIONS[unit].map((quantity) => (
                       <button
                         key={quantity}
                         type="button"
                         className={styles.option}
                         onClick={() => answer({ type: 'amount', quantity })}
                       >
-                        {amountLabel(quantity, amountUnit(q))}
+                        {amountLabel(quantity, unit)}
                       </button>
                     ))}
               </div>
