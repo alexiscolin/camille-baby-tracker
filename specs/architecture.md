@@ -7,8 +7,10 @@
 | Frontend    | React 19 + Vite + TypeScript  | Fast builds, type-safe, mature ecosystem                       |
 | PWA         | vite-plugin-pwa (Workbox)     | Installable on mobile/desktop, works offline                   |
 | Auth        | Firebase Authentication       | Google sign-in + email/password, free tier                     |
-| Database    | Cloud Firestore               | Real-time sync, per-user security rules, Spark plan (free)     |
+| Database    | Cloud Firestore               | Real-time sync, per-user security rules, Blaze plan (pay-as-you-go, free quotas kept) |
 | Hosting     | Firebase Hosting              | Free, CDN, automatic HTTPS                                    |
+| Voice meal  | Firebase AI Logic (Gemini Developer API) | Dictated or typed meal to structured JSON, model `gemini-3.5-flash-lite`, audio sent inline and never stored |
+| Abuse guard | Firebase App Check (reCAPTCHA Enterprise) | Limited-use tokens on AI calls, initialised lazily with the AI chunk |
 | Charts      | Recharts                      | Lightweight, React-native, good DX                             |
 | Styling     | CSS Modules or Tailwind CSS   | Locally scoped, no class conflicts                             |
 | Tests       | Vitest + Testing Library      | Fast, Vite-compatible, Jest-like API                           |
@@ -21,8 +23,14 @@ Firebase is Google's cloud platform for web/mobile apps. It bundles several serv
 - **Cloud Firestore** — NoSQL real-time database
 - **Firebase Hosting** — static hosting with CDN
 - **Firebase Security Rules** — declarative data access control
+- **Firebase AI Logic** — Gemini calls from the client without shipping a Gemini key (voice meal logging)
+- **Firebase App Check** — attests that AI requests come from the real app (reCAPTCHA Enterprise)
 
-## Spark Plan (Free Tier) — Limits
+## Billing Plan
+
+The project is on the **Blaze** plan (pay-as-you-go), required for Firebase AI Logic. Firestore, Hosting and Auth keep their no-cost quotas, listed below, but usage beyond them is billed instead of blocked. The AI spend is bounded by the controls in [security.md](security.md).
+
+## Free Quotas (no-cost usage on Blaze)
 
 | Service    | Limit                              |
 | ---------- | ---------------------------------- |
@@ -31,6 +39,17 @@ Firebase is Google's cloud platform for web/mobile apps. It bundles several serv
 | Auth       | Unlimited                          |
 
 For family use (2-3 users), these limits will never be reached.
+
+## Voice Meal Logging (AI)
+
+- `firebase/ai` and `firebase/app-check` are imported only by the lazily loaded `voice-meal-ai` chunk (`src/services/voice-meal-ai.ts`, `src/services/ai-client.ts`). The entry chunk never contains them; the chunk is fetched on first dictation.
+- App Check (reCAPTCHA Enterprise, auto-refresh) is initialised on first dictation (warmed up when recording starts), before `getAI`, with limited-use tokens (`useLimitedUseAppCheckTokens: true`).
+- The model id lives in one constant, `VOICE_MODEL`. Audio is sent inline, never stored; the transcript is never stored.
+- Sent to the model: instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name, no dates, no family data.
+- The model output is untrusted: it is validated field by field, uncertain foods become questions, and nothing is saved until the parent presses Save.
+- Build configuration: `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` must be set at build time (`.env` locally, GitHub secret of the same name in both Hosting workflows). Without it App Check is tree-shaken away and dictation reports "unavailable".
+- Cost: about $0.003 per meal (about 6k tokens in, 700 out); price note and pricing source in the `VOICE_MODEL` comment (input $0.30 per 1M tokens, text and audio; output $2.50 per 1M).
+- Design: [docs/superpowers/specs/2026-12-03-voice-meal-design.md](../docs/superpowers/specs/2026-12-03-voice-meal-design.md).
 
 ## Project Structure
 

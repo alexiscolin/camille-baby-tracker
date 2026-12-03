@@ -38,6 +38,39 @@ Principle: a user can only read/write data belonging to their family.
 - Error messages shown to user on validation failure
 - Error messages shown on Firestore write failures (network, permissions)
 
+## AI Logic (voice meal logging)
+
+Voice meal logging calls Gemini through Firebase AI Logic (Gemini Developer API backend, model `gemini-3.5-flash-lite`), directly from the client.
+
+### App Check
+- App Check with **reCAPTCHA Enterprise** (auto-refresh) protects the AI endpoint, with **replay protection enforced** (limited-use tokens, `useLimitedUseAppCheckTokens: true`).
+- `firebase/ai` and `firebase/app-check` live only in the lazily loaded `voice-meal-ai` chunk. App Check is initialised lazily on first dictation (warmed up when recording starts), before `getAI`.
+- **If App Check enforcement is ever turned on for Firestore or Auth, App Check initialisation must move to app startup.** Today those services are not enforced, so the lazy init is safe; once enforced, every Firestore or Auth request would be rejected until the AI chunk had loaded.
+
+### Console-side controls (outside the code)
+- **Authenticated-users mode** on: requests without valid Firebase Auth credentials get `401`.
+- **API key restrictions** on the web key: HTTP-referrer restriction to the app's domains and an API allowlist (Firebase services in use plus `firebasevertexai.googleapis.com`).
+- **Per-user rate limit** lowered from 100 RPM to 10 RPM.
+- **AI monitoring** on.
+- **Spend cap** on AI Logic (Preview feature, not a hard cap: enforcement can lag and overages are billed).
+- **Gemini prepaid balance, auto-reload off**: the hard stop.
+- **Project budget alert** (alert only, pauses nothing).
+
+### Keys and tokens
+- The reCAPTCHA site key is public (like the Firebase config). It lives in `.env` locally and in the GitHub secret `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` for CI builds. A build without it tree-shakes App Check away and dictation fails with "unavailable".
+- The App Check **debug token** lives only in `.env.development.local` (loaded by Vite in dev only), is read only under `import.meta.env.DEV`, and must never be committed or shared. `localhost` is never added to the reCAPTCHA key's domains.
+- No secret exists in the client; the Gemini key is held by Firebase.
+
+### Data sent to the model
+- Instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name, no dates, no family data.
+- Audio is sent inline and never stored; the transcript is never stored.
+
+### Model output and prompt injection
+- The model output is untrusted. It has no tools and no data access, its output is validated field by field, uncertain foods become questions, and nothing is saved without the parent pressing Save. Worst case of an injected or wrong answer: wrong rows in a form the parent reviews.
+
+### Residual risk
+Any Google account can sign in, so any signed-in user could call the AI endpoint. Family data stays protected by Firestore rules; the exposure is money only, bounded by the 10 RPM per-user rate limit and the prepaid balance.
+
 ## Best Practices
 
 - All communications over HTTPS (Firebase Hosting default)
