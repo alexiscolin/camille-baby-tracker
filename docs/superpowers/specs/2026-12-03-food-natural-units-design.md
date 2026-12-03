@@ -56,6 +56,16 @@ Seen in production on 2026-12-03:
 - **A dictated count of a seed food without a piece weight is asked.** « 10 raisins secs » or « 10 bolos » would silently count 30 g a piece: 300 g, and 6.9 mg of iron for the raisins. A count of such a food is treated as a vague amount and asked in the food's natural unit. Custom foods keep the 30 g fallback. Typing a food by hand in the form is unchanged.
 - **A cut bit is not a piece.** For the model, « un morceau », « un bout », 「ひとかけ」 and 「ひと切れ」 give no amount. A counted amount of a whole food is in pieces even when the food is spooned (« une banane », « un œuf », 「バナナ1本」). A slice of bread is one piece (« une tranche de pain de mie », 「食パン1枚」), the 6枚切 slice that shokupan's piece weight is.
 - **A unit that contradicts the food is asked.** Pieces of a drink (« un biberon de lait ») and millilitres of a counted food are not recorded: the amount is asked in the food's natural unit. When a food is picked from a question, an amount kept on that question is checked again against the picked food: the ceiling, the unit, and the rule above. It reopens when it fails. It is then asked in the unit said when only the number was off, else in the picked food's natural unit.
-- **Sibling ordering.** In every food question, the model's alternatives and the siblings are merged and deduped, then put most used first by a stable sort, then capped at three. On a tie the model's alternatives come first, and each keeps its own order. A sibling never keeps a question that would otherwise be skipped as a duplicate. Lookups strip a leading count and also try the singular. Words with kana or kanji need 2 characters, counted after NFC; other words need 4.
+- **Sibling ordering.** In every food question, the model's alternatives and the siblings are merged and deduped, then put most used first by a stable sort, then capped at three. The tie rule decides only which foods survive the cap: on a tie the model's alternatives come before the siblings, and each keeps its own order. The choices shown are then ordered again:
+  - a variant question shows the chosen food and the foods kept by usage, then by name;
+  - an unknown-food question shows them by usage, with the model's own food first on a tie.
+
+  A sibling never keeps a question that would otherwise be skipped as a duplicate.
+- **Sibling lookup.**
+  - A leading count is stripped: digits, « un » to « vingt », « trente », « quarante ».
+  - The singular is also tried.
+  - Words with kana or kanji need 2 characters, counted after NFC. Other words need 4.
+  - Words written only in hiragana match only at the start of a food's Japanese name: « なし » does not find 鶏むね肉（皮なし）, and « ごま » does not find えごま油.
+  - Kanji, katakana and Latin words match anywhere in either name.
 - **Drinks are out of the group and variety charts.** Water, teas, ORS, formula and breast milk (`NON_SOLID_IDS`) are no longer counted as grams eaten or as new foods. With water logged at 50 ml by default, each glass otherwise added 50 g to Other. Cow milk still counts in dairy.
 - **No piece weight for lack of a source:** tamago-bolo, raisin, wiener-sausage, roll-bread and senbei-shoyu. The family may weigh their own packs later and add the value to the seed.
