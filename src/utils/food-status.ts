@@ -7,6 +7,13 @@ export function isManualStatus(status: FoodStatus): boolean {
   return MANUAL_STATUSES.includes(status);
 }
 
+const FLAGGED_STATUSES: readonly FoodStatus[] = ['watch', 'suspected', 'confirmed_allergy', 'avoid'];
+
+/** A reaction on file, or a parent's call: never something to push. */
+export function isFlagged(status: FoodStatus): boolean {
+  return FLAGGED_STATUSES.includes(status);
+}
+
 export function deriveStatus(
   food: Pick<Food, 'status' | 'exposureCount' | 'reactionEventIds'>,
   cleanExposuresSinceReaction: number,

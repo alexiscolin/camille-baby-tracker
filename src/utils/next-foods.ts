@@ -4,7 +4,7 @@ import { FOOD_GROUPS } from '../types/food';
 import type { MilkSource } from '../types/events';
 import type { Allergen } from './allergens';
 import { ALLERGENS, allergenLabel, isAllergen, isMandatoryAllergen } from './allergens';
-import { effectiveStatus, isManualStatus } from './food-status';
+import { effectiveStatus, isFlagged, isManualStatus } from './food-status';
 import type { WeaningProgress } from './weaning-progress';
 import { isIntroduced } from './weaning-progress';
 import {
@@ -34,8 +34,6 @@ export type NextFoodsInput = {
   dailyMilk?: boolean;
 };
 
-const MILK_FLAGS: readonly FoodStatus[] = ['confirmed_allergy', 'avoid', 'suspected', 'watch'];
-
 /**
  * Whether the milk setting may stand in for logged dairy. Not when milk is flagged
  * (formula is then likely hypoallergenic) nor with eczema (a partially hydrolysed
@@ -48,7 +46,7 @@ export function dailyMilkCredit(source: MilkSource, eczema: boolean, foods: Food
     status: rollupStatus(milkFoods),
     exposureCount: milkFoods.reduce((sum, f) => sum + f.exposureCount, 0),
   });
-  return !MILK_FLAGS.includes(status);
+  return !isFlagged(status);
 }
 
 /** What the daily milk is called to a parent: mixed feeding counts as formula. */
@@ -432,7 +430,9 @@ export function getAllergenStatus(foods: Food[], now: Date, dailyMilk = false): 
 
     // Keeping exposure up is advice about the major allergens; nothing asks
     // for weekly apple or gelatin.
+    const status = effectiveStatus({ status: rollupStatus(relevant), exposureCount });
     const needsMaintenance = isPacedAllergen(allergen)
+      && !isFlagged(status)
       && introduced && lastTriedAt !== undefined
       && now.getTime() - lastTriedAt.getTime() > MAINTENANCE_GAP_DAYS * DAY_MS;
 
@@ -444,7 +444,7 @@ export function getAllergenStatus(foods: Food[], now: Date, dailyMilk = false): 
       lastTriedAt,
       exposureCount,
       // Exposures add up across foods: egg yolk twice and egg once is three tastes of egg.
-      status: effectiveStatus({ status: rollupStatus(relevant), exposureCount }),
+      status,
       needsMaintenance,
       ...(viaMilk ? { viaMilk: true } : {}),
     };

@@ -291,6 +291,14 @@ describe('getAllergenStatus', () => {
     expect(egg(new Date(subDays(NOW, 7).getTime() - 1000))?.needsMaintenance).toBe(true);
   });
 
+  it('should not ask to keep up an allergen that is flagged', () => {
+    const egg = (status: Food['status']) => getAllergenStatus([food({ allergens: ['egg'], status,
+      firstTriedAt: ts(subDays(NOW, 30)), lastTriedAt: ts(subDays(NOW, 10)) })], NOW)
+      .find((a) => a.allergen === 'egg');
+    expect(egg('confirmed_allergy')?.needsMaintenance).toBe(false);
+    expect(egg('untried')?.needsMaintenance).toBe(true);
+  });
+
   it('should only ask to keep up the major allergens, not fruit on the recommended list', () => {
     const lapsed = (allergen: 'apple' | 'egg') => food({ allergens: [allergen],
       firstTriedAt: ts(subDays(NOW, 30)), lastTriedAt: ts(subDays(NOW, 20)) });

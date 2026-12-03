@@ -3,11 +3,11 @@ import { milkNutrients } from './nutrient-weather';
 import { buildHoldBackMap, ceilingWarning } from './next-foods';
 import { IRON_RICH_MG, NUTRIENT_NUDGE_FROM_MONTHS } from './weaning-rules';
 import { servingGrams } from './shopping-list';
-import { effectiveStatus } from './food-status';
+import { effectiveStatus, isFlagged } from './food-status';
 import { isIntroduced } from './weaning-progress';
 import type { NextFoodCandidate } from './next-foods';
 import type { BabySex, MilkSource } from '../types/events';
-import type { Food, FoodStatus, SeedFood, WeaningStage } from '../types/food';
+import type { Food, SeedFood, WeaningStage } from '../types/food';
 
 /**
  * Iron gets its own answer because it is the one nutrient where a breastfed
@@ -49,9 +49,6 @@ export interface IronOutlook {
 /** How many foods to name. More than a few reads as a list to work through. */
 const SUGGESTION_LIMIT = 4;
 
-/** A reaction on file, or a parent's call: never something to push. */
-const WITHHELD: ReadonlySet<FoodStatus> = new Set(['confirmed_allergy', 'avoid', 'suspected', 'watch']);
-
 /**
  * Foods the iron card may name: what is ready to start, plus what she already
  * eats, less anything with a reaction on file.
@@ -73,7 +70,7 @@ export function ironPool(
   const statusById = new Map(foods.map((f) => [f.id, effectiveStatus(f)]));
   const heldAllergens = buildHoldBackMap([...foods]);
   return [...pool.values()].filter((s) =>
-    !WITHHELD.has(statusById.get(s.id) ?? 'untried')
+    !isFlagged(statusById.get(s.id) ?? 'untried')
     && !s.allergens.some((a) => heldAllergens.has(a)));
 }
 

@@ -5,6 +5,7 @@ import { FOOD_GROUPS } from '../types/food';
 import type { BuyHint } from '../data/coop-okinawa';
 import { pickBuyHint } from '../data/coop-okinawa';
 import { getAllergenStatus, isPacedAllergen, rankNextFoods } from './next-foods';
+import { isFlagged } from './food-status';
 import type { WeaningProgress } from './weaning-progress';
 import { isIntroduced } from './weaning-progress';
 import {
@@ -181,8 +182,11 @@ export function buildShoppingList(input: {
   }
 
   // 2. Staples: the most-used introduced solids per slot.
+  // Nothing flagged is pushed, nor anything sharing an allergen with a flagged food.
+  const flaggedAllergens = new Set(foods.filter((f) => isFlagged(f.status)).flatMap((f) => f.allergens));
   const introduced = foods
     .filter(isIntroduced)
+    .filter((f) => !isFlagged(f.status) && !f.allergens.some((a) => flaggedAllergens.has(a)))
     .filter((f) => !NON_SOLID_IDS.has(f.id) && seedById.get(f.id)?.suggest !== false)
     .sort((a, b) => b.usageCount - a.usageCount);
   const inSlot = (slot: Slot) => introduced.filter((f) => slotOf(f.group) === slot);
