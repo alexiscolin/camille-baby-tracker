@@ -321,10 +321,30 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     // the allergen check, so the family's habit must not empty them.
     expect(text).toMatch(/alternatives: other ids from the food list that could also be what was meant/);
     expect(text).not.toMatch(/could equally/);
-    expect(text).toMatch(/Alternatives are only for words that do not name one variant/);
-    expect(text).toMatch(/« du tofu », « de l'œuf », « bouillie de riz »/);
+    expect(text).toMatch(/Words that do not name one variant \(« du tofu », « de l'œuf », « bouillie de riz »\)/);
     // The egg rule is the same rule, not an exception that always asks.
     expect(text).not.toMatch(/always put the other egg variants/);
+  });
+
+  it('should keep foodId for the same food and send a similar but different food to newFoodName', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/foodId: an id copied exactly from the food list, only when the words name that same food/);
+    expect(text).toMatch(/A similar but different food does not fit/);
+    for (const pair of [
+      'turkey is not chicken',
+      'a biscuit is not tamago bolo',
+      'Emmental or Comté is not parmesan or processed cheese',
+      'fromage blanc or petit-suisse is not yoghurt',
+      'a buckwheat galette or a crêpe is none of the listed foods',
+      'scrambled egg is not hard-boiled egg',
+      'growing-up milk is not formula',
+    ]) {
+      expect(text).toContain(pair);
+    }
+    expect(text).toMatch(/foodId is null, newFoodName is set, and the closest list foods go in alternatives/);
+    // Alternatives stay allowed, and wanted, for a food the list does not have.
+    expect(text).not.toMatch(/Alternatives are only for/);
   });
 });
 

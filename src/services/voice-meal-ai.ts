@@ -42,11 +42,12 @@ Meal
 
 Each food
 - heard: the words used for this food, as spoken.
-- foodId: an id copied exactly from the food list, or null when none fits. Never invent an id.
+- foodId: an id copied exactly from the food list, only when the words name that same food; otherwise null. Never invent an id.
+- A similar but different food does not fit: turkey is not chicken; a biscuit is not tamago bolo; Emmental or Comté is not parmesan or processed cheese; fromage blanc or petit-suisse is not yoghurt; a buckwheat galette or a crêpe is none of the listed foods; scrambled egg is not hard-boiled egg; growing-up milk is not formula. In those cases foodId is null, newFoodName is set, and the closest list foods go in alternatives.
 - newFoodName: when foodId is null, a short English name for the food; otherwise null.
 - alternatives: other ids from the food list that could also be what was meant, never foodId itself; empty when there are none.
 - When the words name the variant, alternatives is empty, even when the list has other variants: « tofu soyeux », « silken tofu », « kinu », « momen », « 絹ごし », « tofu ferme », « jaune d'œuf », « okayu 7 pour 1 ».
-- Alternatives are only for words that do not name one variant (« du tofu », « de l'œuf », « bouillie de riz »): choose the variant with the highest "family uses" as foodId and put the other plausible variants in alternatives.
+- Words that do not name one variant (« du tofu », « de l'œuf », « bouillie de riz »): choose the variant with the highest "family uses" as foodId and put the other plausible variants in alternatives.
 - Egg follows the same rule: « œuf » alone could be any egg variant, so put the other egg variants in alternatives; « jaune », « blanc » or « œuf entier » names the variant, so alternatives is empty.
 - quantity and unit: only when an amount was said, in the unit it was said in: spoons → tsp, grams → g, millilitres → ml, counted pieces → piece. A teaspoon (« cuillère à café », 小さじ) is 1 tsp, and a bare « cuillère » is a teaspoon. A tablespoon (« cuillère à soupe », 大さじ) = 3 tsp. Millilitres stay millilitres: « 10 ml » → 10 ml, never tsp. Vague amounts (« un peu », « une bouchée », « quelques morceaux ») → quantity and unit null.
 - acceptance: how much of it the baby ate, only when said: all (« tout mangé », « fini »), most (« presque tout »), half (« la moitié »), taste (« juste goûté »), refused (« refusé », « n'a pas voulu », « recraché »), and the English and Japanese equivalents. Said for the whole meal: apply it to every food. Otherwise null.
