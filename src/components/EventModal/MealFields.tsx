@@ -83,9 +83,9 @@ interface MealFieldsProps {
   onVoiceDraft: (draft: VoiceDraft) => void;
   /** True while a dictation is recording or analysing: saving then would drop it. */
   onVoiceBusyChange: (busy: boolean) => void;
-  /** `disabled`: the catalog is loading or the meal is saving. */
   /** Baby's age in whole months at the meal's date. Unknown without a birth date. */
   ageMonths?: number;
+  /** `disabled`: the catalog is loading or the meal is saving. */
   voice: { allowSlotTime: boolean; formDay: string; formTime: string; disabled: boolean };
 }
 
@@ -215,11 +215,15 @@ export function MealFields({
 
       {items.length > 0 && (
         <div className={styles.itemList}>
-          {items.map((item, index) => (
+          {items.map((item, index) => {
+            const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
+            const hintId = `${baseId}-hint-${index}`;
+            return (
             <div key={`${item.foodId}-${index}`}>
               <button
                 type="button"
                 className={styles.itemToggle}
+                aria-describedby={hint ? hintId : undefined}
                 aria-label={`Edit ${item.name}`}
                 aria-expanded={expandedItem === index}
                 onClick={() => setExpandedItem(expandedItem === index ? null : index)}
@@ -231,10 +235,7 @@ export function MealFields({
                 </span>
               </button>
 
-              {(() => {
-                const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
-                return hint ? <p className={styles.foodHint}>{hint}</p> : null;
-              })()}
+              {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
 
               {expandedItem === index && (
                 <div className={styles.itemPanel}>
@@ -289,7 +290,8 @@ export function MealFields({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
