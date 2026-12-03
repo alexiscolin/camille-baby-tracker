@@ -38,7 +38,7 @@ const base = {
   onAnswerQuestion: vi.fn(),
   onVoiceDraft: vi.fn(),
   onVoiceBusyChange: vi.fn(),
-  voice: { allowSlotTime: true, formDay: '2026-12-03', disabled: false },
+  voice: { allowSlotTime: true, formDay: '2026-12-03', formTime: '12:00', disabled: false },
 };
 
 const someCarrot: VoiceQuestion = {
@@ -186,7 +186,7 @@ describe('MealFields', () => {
         {...base}
         items={items}
         questions={[someCarrot, egg]}
-        voice={{ allowSlotTime: false, formDay: '2026-11-30', disabled: true }}
+        voice={{ allowSlotTime: false, formDay: '2026-11-30', formTime: '19:15', disabled: true }}
       />,
     );
 
@@ -197,6 +197,7 @@ describe('MealFields', () => {
     expect(context.existingFoodIds).toEqual(['rice', 'kabocha', 'carrot']);
     expect(context.allowSlotTime).toBe(false);
     expect(context.formDay).toBe('2026-11-30');
+    expect(context.formTime).toBe('19:15');
     expect(sent).toBe(foods);
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeDisabled();
   });

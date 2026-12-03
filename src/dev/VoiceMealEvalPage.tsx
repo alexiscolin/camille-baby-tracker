@@ -92,9 +92,10 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
           const started = performance.now();
           const res = await analyseMeal({ kind: 'audio', blob: file, mimeType }, catalogLines);
           const latencyMs = Math.round(performance.now() - started);
+          const now = new Date();
           const draft = toVoiceDraft(res, {
             catalog, existingFoodIds: [], capacity: 12, allowSlotTime: true,
-            formDay: format(new Date(), 'yyyy-MM-dd'), now: new Date(),
+            formDay: format(now, 'yyyy-MM-dd'), formTime: format(now, 'HH:mm'), now,
           });
           const score = scoreEvalCase(expected, res, draft, catalog);
           scores.push(score);

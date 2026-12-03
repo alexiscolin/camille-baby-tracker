@@ -31,15 +31,16 @@ function toChoices(entries: CatalogEntry[]): FoodChoice[] {
   return entries.map((e, i) => ({ foodId: e.id, name: e.name, label: labels[i] }));
 }
 
-/** Known catalog entries named as alternatives, without the chosen one, repeats or taken foods. */
-function knownAlternatives(
-  item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>, taken: Set<string>,
-): CatalogEntry[] {
+/**
+ * Known catalog entries named as alternatives, without the chosen one or repeats. Foods already
+ * in the meal stay in: whether to ask is decided on everything the model hesitated between.
+ */
+function knownAlternatives(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
   const seen = new Set<string | null>([item.foodId]);
   const entries: CatalogEntry[] = [];
   for (const id of item.alternatives) {
     const entry = catalog.get(id);
-    if (!entry || seen.has(id) || taken.has(id)) continue;
+    if (!entry || seen.has(id)) continue;
     seen.add(id);
     entries.push(entry);
   }
@@ -56,14 +57,12 @@ function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]
 }
 
 /** Listed alternatives, then the catalog food the new name would collide with, else Add as new. */
-function unknownFoodChoices(
-  item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>, taken: Set<string>,
-): FoodChoice[] {
-  const entries = knownAlternatives(item, catalog, taken);
+function unknownFoodChoices(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): FoodChoice[] {
+  const entries = knownAlternatives(item, catalog);
   const name = (item.newFoodName?.trim() || item.heard.trim()).slice(0, MAX_FOOD_NAME_LENGTH).trim();
   const sameId = name ? slugify(name) : '';
   const existing = catalog.get(sameId);
-  if (existing && !taken.has(existing.id) && !entries.includes(existing)) entries.push(existing);
+  if (existing && !entries.includes(existing)) entries.push(existing);
   const choices = toChoices(entries);
   if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: 'Add as new' });
   return choices;
@@ -80,53 +79,77 @@ function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null): Voice
   return question;
 }
 
+/**
+ * What one item becomes. `settles` is the food it puts in the meal for sure: a ready row or an
+ * amount-only question. A food question settles nothing, not even the model's guess: no answer
+ * is pre-selected.
+ */
 type Settled =
-  | { kind: 'row'; foodId: string; row: MealItem }
-  | { kind: 'question'; foodId: string | null; question: VoiceQuestion };
+  | { kind: 'row'; settles: string; row: MealItem }
+  | { kind: 'question'; settles: string | null; question: VoiceQuestion };
 
-function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>, taken: Set<string>): Settled {
+function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   const amount = validAmount(item);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    question.pick = { kind: 'unknown', choices: unknownFoodChoices(item, catalog, taken) };
-    return { kind: 'question', foodId: null, question };
+    question.pick = { kind: 'unknown', choices: unknownFoodChoices(item, catalog) };
+    return { kind: 'question', settles: null, question };
   }
-  const alternatives = knownAlternatives(item, catalog, taken);
+  const alternatives = knownAlternatives(item, catalog);
   if (needsVariantQuestion(chosen, alternatives)) {
     const question = baseQuestion(item, amount);
     question.pick = { kind: 'variant', choices: toChoices([chosen, ...alternatives].sort(byUsageThenName)) };
-    return { kind: 'question', foodId: chosen.id, question };
+    return { kind: 'question', settles: null, question };
   }
   if (!amount) {
     const question = baseQuestion(item, null);
     question.food = toChoices([chosen])[0];
-    return { kind: 'question', foodId: chosen.id, question };
+    return { kind: 'question', settles: chosen.id, question };
   }
   const row: MealItem = { foodId: chosen.id, name: chosen.name, ...amount };
   if (item.acceptance) row.acceptance = item.acceptance;
-  return { kind: 'row', foodId: chosen.id, row };
+  return { kind: 'row', settles: chosen.id, row };
+}
+
+/**
+ * A food question offers only foods not yet settled anywhere in the meal, including by an item
+ * said later. One choice left is still asked (plus Remove); none left means the food is already
+ * there: null.
+ */
+function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQuestion | null {
+  if (!question.pick || question.pick.choices.length === 0) return question;
+  const choices = question.pick.choices.filter((c) => !settled.has(c.foodId));
+  if (choices.length === 0) return null;
+  return { ...question, pick: { ...question.pick, choices } };
 }
 
 /** Rows and questions in response order, with duplicates skipped and overflow dropped. */
 function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHint>) {
   const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
-  const taken = new Set(ctx.existingFoodIds);
+  const settled = new Set(ctx.existingFoodIds);
   const ready: MealItem[] = [];
-  const questions: VoiceQuestion[] = [];
+  const asked: VoiceQuestion[] = [];
   for (const item of res.items) {
-    if (item.foodId !== null && catalog.has(item.foodId) && taken.has(item.foodId)) {
+    if (item.foodId !== null && catalog.has(item.foodId) && settled.has(item.foodId)) {
       hints.add('duplicate');
       continue;
     }
-    if (ready.length + questions.length >= ctx.capacity) {
+    if (ready.length + asked.length >= ctx.capacity) {
       hints.add('overflow');
       continue;
     }
-    const settled = settleItem(item, catalog, taken);
-    if (settled.foodId !== null) taken.add(settled.foodId);
-    if (settled.kind === 'row') ready.push(settled.row);
-    else questions.push(settled.question);
+    const result = settleItem(item, catalog);
+    if (result.settles !== null) settled.add(result.settles);
+    if (result.kind === 'row') ready.push(result.row);
+    else asked.push(result.question);
+  }
+  // Once the whole dictation is known: a food said explicitly later leaves earlier choices.
+  const questions: VoiceQuestion[] = [];
+  for (const question of asked) {
+    const kept = withoutSettled(question, settled);
+    if (kept) questions.push(kept);
+    else hints.add('duplicate');
   }
   return { ready, questions };
 }
@@ -151,15 +174,26 @@ function pickTime(res: VoiceMealResponse, day: string, now: Date, hints: Set<Voi
 /** Day, slot and time to apply; only meaningful in add and copy mode. */
 function buildWhen(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHint>) {
   const when: Pick<VoiceDraft, 'day' | 'mealSlot' | 'time'> = {};
-  const spoken = resolveSpokenDay(res, ctx.now);
-  if (spoken === 'unclear') hints.add('day-unclear');
   if (res.mealSlot !== null) when.mealSlot = res.mealSlot;
-  if (spoken === 'unclear') return when;
-  if (spoken !== null && spoken !== ctx.formDay) {
-    when.day = spoken;
+  const spoken = resolveSpokenDay(res, ctx.now);
+  if (spoken === 'unclear') {
+    hints.add('day-unclear');
+    return when;
+  }
+  const day = spoken ?? ctx.formDay;
+  const timeHints = new Set<VoiceHint>();
+  const time = pickTime(res, day, ctx.now, timeHints);
+  if (day !== ctx.formDay) {
+    // With no time applied the form keeps its own: moved to today, the meal must not land after now.
+    const resultingTime = time ?? ctx.formTime;
+    if (day === format(ctx.now, 'yyyy-MM-dd') && resultingTime > format(ctx.now, 'HH:mm')) {
+      hints.add('day-unclear');
+      return when;
+    }
+    when.day = day;
     hints.add('day-changed');
   }
-  const time = pickTime(res, spoken ?? ctx.formDay, ctx.now, hints);
+  timeHints.forEach((hint) => hints.add(hint));
   if (time !== undefined) when.time = time;
   return when;
 }

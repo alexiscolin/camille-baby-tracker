@@ -1041,9 +1041,12 @@ describe('EventModal — dictating a meal', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 20, 30)} />);
     expect(mockUseVoiceMeal.mock.lastCall![0].context.allowSlotTime).toBe(true);
 
+    expect(mockUseVoiceMeal.mock.lastCall![0].context.formTime).toBe('20:30');
+
     dictate({ ready: [kabochaRow], mealSlot: 'dinner', time: '18:00' });
 
     expect(screen.getByLabelText(/time/i)).toHaveValue('18:00');
+    expect(mockUseVoiceMeal.mock.lastCall![0].context.formTime).toBe('18:00');
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(savedMeal().mealSlot).toBe('dinner');
     const at = savedMeal().timestamp.toDate();

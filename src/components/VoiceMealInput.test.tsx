@@ -35,7 +35,7 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
   };
 }
 
-const context = { existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03' };
+const context = { existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03', formTime: '12:00' };
 
 function draft(over: Partial<VoiceDraft> = {}): VoiceDraft {
   return { transcript: '', ready: [], questions: [], hints: [], ...over };

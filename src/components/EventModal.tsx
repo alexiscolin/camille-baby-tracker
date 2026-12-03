@@ -781,7 +781,7 @@ export function EventModal(props: EventModalProps) {
                   onAnswerQuestion={handleAnswerQuestion}
                   onVoiceDraft={handleVoiceDraft}
                   onVoiceBusyChange={setVoiceBusy}
-                  voice={{ allowSlotTime, formDay: day, disabled: foodsLoading }}
+                  voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading }}
                 />
               )}
 

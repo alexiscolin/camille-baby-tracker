@@ -79,7 +79,7 @@ interface MealFieldsProps {
   onVoiceDraft: (draft: VoiceDraft) => void;
   /** True while a dictation is recording or analysing: saving then would drop it. */
   onVoiceBusyChange: (busy: boolean) => void;
-  voice: { allowSlotTime: boolean; formDay: string; disabled: boolean };
+  voice: { allowSlotTime: boolean; formDay: string; formTime: string; disabled: boolean };
 }
 
 export function MealFields({
@@ -134,6 +134,7 @@ export function MealFields({
     capacity: freeSlots - items.length,
     allowSlotTime: voice.allowSlotTime,
     formDay: voice.formDay,
+    formTime: voice.formTime,
   };
 
   function patchItem(index: number, patch: Partial<MealItem>) {

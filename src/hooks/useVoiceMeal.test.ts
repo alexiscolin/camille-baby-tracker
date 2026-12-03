@@ -17,7 +17,7 @@ vi.mock('../services/firebase', () => {
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0);
 const CONTEXT: Omit<DraftContext, 'catalog' | 'now'> = {
-  existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03',
+  existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03', formTime: '12:00',
 };
 const CATALOG = buildCatalog([], FOOD_SEED);
 const CATALOG_LINES = formatCatalogLines(CATALOG);
