@@ -54,7 +54,7 @@ interface VoiceMealInputProps {
   foods: Food[];
   /** True while the food catalog loads: every food would look never-eaten and turn into a question. */
   disabled: boolean;
-  context: Omit<DraftContext, 'catalog' | 'now'>;
+  context: Omit<DraftContext, 'catalog' | 'now' | 'saidAt'>;
   onDraft: (draft: VoiceDraft) => void;
   /** True while recording or analysing, false once that ends or the control unmounts. */
   onBusyChange?: (busy: boolean) => void;

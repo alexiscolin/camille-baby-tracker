@@ -16,7 +16,7 @@ vi.mock('../services/firebase', () => {
 });
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0);
-const CONTEXT: Omit<DraftContext, 'catalog' | 'now'> = {
+const CONTEXT: Omit<DraftContext, 'catalog' | 'now' | 'saidAt'> = {
   existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03', formTime: '12:00',
 };
 const CATALOG = buildCatalog([], FOOD_SEED);
@@ -30,7 +30,7 @@ const response = (heard: string): VoiceMealResponse => ({
     quantity: 2, unit: 'tsp', acceptance: null,
   }],
 });
-const draftOf = (res: VoiceMealResponse): VoiceDraft => toVoiceDraft(res, { ...CONTEXT, catalog: CATALOG, now: NOW });
+const draftOf = (res: VoiceMealResponse): VoiceDraft => toVoiceDraft(res, { ...CONTEXT, catalog: CATALOG, now: NOW, saidAt: NOW });
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -433,7 +433,7 @@ describe('useVoiceMeal', () => {
     await act(async () => { pending.resolve(response('okayu')); });
 
     const expected = toVoiceDraft(response('okayu'), {
-      ...CONTEXT, existingFoodIds: ['okayu-10x'], catalog: CATALOG, now: NOW,
+      ...CONTEXT, existingFoodIds: ['okayu-10x'], catalog: CATALOG, now: NOW, saidAt: NOW,
     });
     expect(expected.hints).toContain('duplicate');
     expect(hook.onDraft).toHaveBeenCalledWith(expected);
@@ -568,6 +568,53 @@ describe('useVoiceMeal', () => {
     const draft = hook.onDraft.mock.calls[0][0] as VoiceDraft;
     expect(draft.time).toBe('11:00');
     expect(draft.hints).not.toContain('time-rejected');
+  });
+
+  describe('a relative day said just before midnight and answered after it', () => {
+    const lastNight = (): VoiceMealResponse => ({ ...response('okayu'), mealSlot: 'dinner', daysAgo: 1 });
+    const BEFORE_MIDNIGHT = new Date(2026, 11, 3, 23, 59, 58);
+    const AFTER_MIDNIGHT = new Date(2026, 11, 4, 0, 0, 4);
+    const dayOf = (hook: Setup, call = 0) => (hook.onDraft.mock.calls[call][0] as VoiceDraft).day;
+
+    it('should read typed « hier soir » from when Analyse was tapped', async () => {
+      vi.setSystemTime(BEFORE_MIDNIGHT);
+      const pending = deferred<VoiceMealResponse>();
+      service.analyseMeal.mockReturnValueOnce(pending.promise);
+      const hook = setup();
+      await text(hook, 'hier soir okayu');
+
+      vi.setSystemTime(AFTER_MIDNIGHT);
+      await act(async () => { pending.resolve(lastNight()); });
+
+      expect(dayOf(hook)).toBe('2026-12-02');
+    });
+
+    it('should read a recording from when it stopped', async () => {
+      const pending = deferred<VoiceMealResponse>();
+      service.analyseMeal.mockReturnValueOnce(pending.promise);
+      const hook = setup();
+      vi.setSystemTime(BEFORE_MIDNIGHT);
+      await record(hook);
+
+      vi.setSystemTime(AFTER_MIDNIGHT);
+      await act(async () => { pending.resolve(lastNight()); });
+
+      expect(dayOf(hook)).toBe('2026-12-02');
+    });
+
+    it('should keep the instant the recording stopped for a Retry after midnight', async () => {
+      service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+      const hook = setup();
+      vi.setSystemTime(BEFORE_MIDNIGHT);
+      await record(hook);
+      expect(hook.result.current.error).toBe('bad-response');
+
+      vi.setSystemTime(AFTER_MIDNIGHT);
+      service.analyseMeal.mockResolvedValueOnce(lastNight());
+      await act(async () => { hook.result.current.retry(); });
+
+      expect(dayOf(hook)).toBe('2026-12-02');
+    });
   });
 
   it('should reject a said time later than the answer time', async () => {

@@ -256,11 +256,14 @@ function pickTime(res: VoiceMealResponse, day: string, now: Date, hints: Set<Voi
   return tooLate(fallback) ? undefined : fallback;
 }
 
-/** Day, slot and time to apply; only meaningful in add and copy mode. */
+/**
+ * Day, slot and time to apply; only meaningful in add and copy mode. A relative day (« hier »,
+ * « mercredi ») counts from when it was said, not from the answer, which may come after midnight.
+ */
 function buildWhen(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHint>) {
   const when: Pick<VoiceDraft, 'day' | 'mealSlot' | 'time'> = {};
   if (res.mealSlot !== null) when.mealSlot = res.mealSlot;
-  const spoken = resolveSpokenDay(res, ctx.now);
+  const spoken = resolveSpokenDay(res, ctx.saidAt);
   if (spoken === 'unclear') {
     hints.add('day-unclear');
     return when;

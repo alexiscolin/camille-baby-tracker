@@ -25,9 +25,10 @@ const CATALOG: CatalogEntry[] = [
 
 const NOW = new Date(2026, 11, 3, 9, 0); // Thursday 2026-12-03
 
+/** Said when answered, unless a test says otherwise. */
 const ctx = (over: Partial<DraftContext> = {}): DraftContext => ({
   catalog: CATALOG, existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03', formTime: '08:00',
-  now: NOW, ...over,
+  now: NOW, saidAt: over.now ?? NOW, ...over,
 });
 
 const item = (over: Partial<VoiceMealResponseItem> = {}): VoiceMealResponseItem => ({
@@ -840,8 +841,31 @@ describe('toVoiceDraft', () => {
       expect(d.day).toBe('2026-12-03');
       expect(d.hints).toEqual(['day-changed']);
     });
-    it('should not move the day when the meal would land after now (analysis crossed midnight)', () => {
-      // Opened at 23:50 on Dec 3; « ce soir » analysed at 00:05 on Dec 4; the 18:00 default is ahead.
+    it('should read « hier soir » said at 23:59 and answered after midnight as the day before the day it was said', () => {
+      const d = toVoiceDraft(res({ daysAgo: 1, mealSlot: 'dinner' }), ctx({
+        formDay: '2026-12-03', formTime: '23:50', saidAt: new Date(2026, 11, 3, 23, 59), now: new Date(2026, 11, 4, 0, 0, 4),
+      }));
+      expect(d.day).toBe('2026-12-02');
+      expect(d.time).toBe('18:00');
+      expect(d.hints).toEqual(['day-changed']);
+    });
+    it('should keep « ce soir » said at 23:59 on that evening when the answer comes after midnight', () => {
+      const d = toVoiceDraft(res({ daysAgo: 0, mealSlot: 'dinner' }), ctx({
+        formDay: '2026-12-03', formTime: '23:50', saidAt: new Date(2026, 11, 3, 23, 59), now: new Date(2026, 11, 4, 0, 0, 4),
+      }));
+      expect(d.day).toBeUndefined();
+      expect(d.time).toBe('18:00');
+      expect(d.hints).toEqual([]);
+    });
+    it('should still reject a said time later than the answer, not than the words', () => {
+      // Typed at 10:00, answered at 10:20: « à 10 h 15 » is in the past by then.
+      const said = new Date(2026, 11, 3, 10, 0);
+      expect(toVoiceDraft(res({ time: '10:15' }), ctx({ saidAt: said, now: new Date(2026, 11, 3, 10, 20) })).time).toBe('10:15');
+      expect(toVoiceDraft(res({ time: '10:25' }), ctx({ saidAt: said, now: new Date(2026, 11, 3, 10, 20) })).hints)
+        .toEqual(['time-rejected']);
+    });
+    it('should not move the day when the meal would land after now (said after midnight)', () => {
+      // Opened at 23:50 on Dec 3; « ce soir » said and analysed at 00:05 on Dec 4; the 18:00 default is ahead.
       const d = toVoiceDraft(res({ daysAgo: 0, mealSlot: 'dinner' }), ctx({
         formDay: '2026-12-03', formTime: '23:50', now: new Date(2026, 11, 4, 0, 5),
       }));

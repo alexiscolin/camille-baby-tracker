@@ -100,7 +100,7 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
           const now = new Date();
           const draft = toVoiceDraft(res, {
             catalog, existingFoodIds: [], capacity: 12, allowSlotTime: true,
-            formDay: format(now, 'yyyy-MM-dd'), formTime: format(now, 'HH:mm'), now,
+            formDay: format(now, 'yyyy-MM-dd'), formTime: format(now, 'HH:mm'), now, saidAt: now,
           });
           const score = scoreEvalCase(expected, res, draft, catalog);
           scores.push(score);

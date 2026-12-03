@@ -16,7 +16,7 @@ type OwnState =
 
 interface Args {
   foods: Food[];
-  context: Omit<DraftContext, 'catalog' | 'now'>;
+  context: Omit<DraftContext, 'catalog' | 'now' | 'saidAt'>;
   onDraft: (draft: VoiceDraft) => void;
 }
 
@@ -40,14 +40,16 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   // Latest values for async callbacks, so a new identity never re-triggers anything.
   const latest = useRef({ foods, context, onDraft, online, recording: false, cancelRecorder: () => {} });
 
-  const lastInput = useRef<VoiceInput | null>(null); // kept for retry
+  // Kept for retry, with when its words were complete: a relative day counts from then.
+  const lastInput = useRef<{ input: VoiceInput; saidAt: Date } | null>(null);
   const token = useRef(0); // a result is applied only while its token is the current one
   const busy = useRef(false); // synchronous "a request is in flight" guard
 
-  const run = useCallback(async (input: VoiceInput) => {
+  /** `saidAt` defaults to now: typed text is complete when Analyse is tapped. */
+  const run = useCallback(async (input: VoiceInput, saidAt = new Date()) => {
     const mine = ++token.current;
     busy.current = true;
-    lastInput.current = input;
+    lastInput.current = { input, saidAt };
     latest.current.cancelRecorder(); // a stale microphone error must not mask this request
     setLastDraft(null);
     setOwn({ phase: 'analysing' });
@@ -57,7 +59,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
       const res = await analyseMeal(input, formatCatalogLines(catalog));
       if (mine !== token.current) return;
       // The form may have changed during the analysis: read its context now, keep the catalog as sent.
-      const draft = toVoiceDraft(res, { ...latest.current.context, catalog, now: new Date() });
+      const draft = toVoiceDraft(res, { ...latest.current.context, catalog, now: new Date(), saidAt });
       busy.current = false;
       lastInput.current = null;
       setLastDraft(draft);
@@ -72,8 +74,9 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     }
   }, []);
 
+  // Called once the recording stopped: its words are complete now.
   const recorder = useVoiceRecorder(
-    (audio) => { void run({ kind: 'audio', blob: audio.blob, mimeType: audio.mimeType }); },
+    (audio) => { void run({ kind: 'audio', blob: audio.blob, mimeType: audio.mimeType }, new Date()); },
   );
 
   const { start: startRecorder, cancel: cancelRecorder } = recorder;
@@ -116,11 +119,11 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   }, [goOffline, refuseBrowser, run]);
 
   const retry = useCallback(() => {
-    const input = lastInput.current;
-    if (!input || isBusy()) return;
+    const last = lastInput.current;
+    if (!last || isBusy()) return;
     if (!canCallModel()) return refuseBrowser();
     if (!latest.current.online) return goOffline();
-    void run(input);
+    void run(last.input, last.saidAt);
   }, [goOffline, refuseBrowser, run]);
 
   const cancel = useCallback(() => {
