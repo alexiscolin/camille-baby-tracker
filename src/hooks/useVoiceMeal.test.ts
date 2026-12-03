@@ -10,6 +10,10 @@ import { useVoiceMeal } from './useVoiceMeal';
 
 const service = vi.hoisted(() => ({ analyseMeal: vi.fn(), prepareVoiceMeal: vi.fn() }));
 vi.mock('../services/voice-meal-ai', () => service);
+// The hook runs without a Firebase project: only the lazily loaded service talks to Firebase.
+vi.mock('../services/firebase', () => {
+  throw new Error('useVoiceMeal must not import services/firebase');
+});
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0);
 const CONTEXT: Omit<DraftContext, 'catalog' | 'now'> = {

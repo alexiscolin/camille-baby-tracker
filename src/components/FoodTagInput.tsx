@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import { FOOD_SEED } from '../data/food-seed';
-import { slugify } from '../services/food-catalog';
+import { slugify } from '../utils/slugify';
 import { rankSuggestions } from '../utils/food-search';
 import type { FoodSuggestion } from '../utils/food-search';
 import { MAX_MEAL_ITEMS } from '../types/food';

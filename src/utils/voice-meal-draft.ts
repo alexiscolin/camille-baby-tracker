@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { slugify } from '../services/food-catalog';
+import { slugify } from './slugify';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { FoodUnit, MealItem } from '../types/food';
 import type {

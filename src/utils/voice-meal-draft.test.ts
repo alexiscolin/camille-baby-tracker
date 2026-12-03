@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { toVoiceDraft } from './voice-meal-draft';
+
+// A pure function: building a draft must never start Firebase (no project config needed).
+vi.mock('../services/firebase', () => {
+  throw new Error('voice-meal-draft must not import services/firebase');
+});
 import type { CatalogEntry, DraftContext, VoiceMealResponse, VoiceMealResponseItem } from '../types/voice-meal';
 
 const CATALOG: CatalogEntry[] = [
