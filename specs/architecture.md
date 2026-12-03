@@ -44,6 +44,7 @@ For family use (2-3 users), these limits will never be reached.
 
 - `firebase/ai` and `firebase/app-check` are imported only by the lazily loaded `voice-meal-ai` chunk (`src/services/voice-meal-ai.ts`, `src/services/ai-client.ts`). The entry chunk never contains them; the chunk is fetched on first dictation.
 - App Check (reCAPTCHA Enterprise, auto-refresh) is initialised on first dictation (warmed up when recording starts), before `getAI`, with limited-use tokens (`useLimitedUseAppCheckTokens: true`).
+- `firebase` is pinned to `~12.14.0` on purpose. 12.14 is the first release with limited-use App Check tokens for AI Logic (`@firebase/ai` 2.13). From 12.15 on, Firestore statically pulls in `re2js`, which adds about 61 kB gzip (214 kB raw) to every cold start for no feature this app uses. Do not bump it without re-measuring the startup bundle.
 - The model id lives in one constant, `VOICE_MODEL`. Audio is sent inline, never stored; the transcript is never stored.
 - Sent to the model: instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name and no dates. The catalog does include the family's own custom food names and how often each food was used.
 - The model output is untrusted: it is validated field by field, uncertain foods become questions, and nothing is saved until the parent presses Save.

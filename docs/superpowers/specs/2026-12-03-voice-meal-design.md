@@ -296,8 +296,9 @@ checklists.
 - **App Check enforced** with **reCAPTCHA Enterprise** (the web provider),
   **replay protection enforced** (limited-use tokens,
   `useLimitedUseAppCheckTokens: true`). Limited-use tokens need
-  `firebase` ≥ 12.14: the dependency moves to the latest 12.x (12.19+ is out;
-  13.x is a major bump and not needed).
+  `firebase` ≥ 12.14: the dependency is pinned to `~12.14.0` (12.15+ adds
+  `re2js` to Firestore, about 61 kB gzip on every cold start; 13.x is a major
+  bump and not needed).
 - **Authenticated-users mode** on: requests without valid Firebase Auth
   credentials get `401`. Every path to the meal form is already signed in.
 - **API key restrictions** on the web key: HTTP-referrer restriction to the
