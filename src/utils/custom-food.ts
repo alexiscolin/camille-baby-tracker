@@ -35,8 +35,13 @@ const KEYWORDS: Record<string, string> = {
   'peanut butter': 'peanut-paste',
 };
 
-/** Plants whose "milk" and "yoghurt" are not dairy. */
-const PLANT_BASES = ['almond', 'cashew', 'coconut', 'hemp', 'macadamia', 'oat', 'pea', 'rice', 'soy', 'soya'];
+/** Plants whose "milk" is not dairy. */
+const PLANT_MILK_BASES = ['almond', 'cashew', 'coconut', 'hemp', 'macadamia', 'oat', 'pea', 'rice', 'soy', 'soya'];
+/**
+ * Plants whose "yoghurt" is not dairy. Not coconut: « yaourt à la noix de coco » is almost always a
+ * dairy yoghurt with coconut, and a lost milk exposure is as bad as a false one.
+ */
+const PLANT_YOGHURT_BASES = PLANT_MILK_BASES.filter((base) => base !== 'coconut');
 
 /**
  * Plant milks, yoghurts and creams: their "milk", "yoghurt" or "cream" is not dairy. The plant
@@ -44,7 +49,8 @@ const PLANT_BASES = ['almond', 'cashew', 'coconut', 'hemp', 'macadamia', 'oat', 
  * wheat wheat. Breast milk is a seed name already, so its row holds the milk.
  */
 const NOT_DAIRY = [
-  ...PLANT_BASES.flatMap((base) => ['milk', 'yoghurt', 'yogurt'].map((dairy) => `${base} ${dairy}`)),
+  ...PLANT_MILK_BASES.map((base) => `${base} milk`),
+  ...PLANT_YOGHURT_BASES.flatMap((base) => [`${base} yoghurt`, `${base} yogurt`]),
   'coconut cream', 'rice cream', 'cream of rice', 'chestnut cream', 'cream of wheat',
 ];
 

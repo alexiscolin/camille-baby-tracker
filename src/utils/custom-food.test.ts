@@ -79,7 +79,6 @@ describe('inferCustomFood', () => {
     ['Pea milk', []],
     ['Rice milk', []],
     ['Coconut milk', []],
-    ['Coconut yoghurt', []],
     ['Soy yoghurt', ['soy']],
     ['Soya yogurt', ['soy']],
     ['Coconut cream', []],
@@ -89,6 +88,12 @@ describe('inferCustomFood', () => {
     ['Cream of wheat', ['wheat']],
   ] as const)('should read %s as %j only', (name, allergens) => {
     expect(inferCustomFood(name).allergens).toEqual(allergens);
+  });
+
+  // « Yaourt à la noix de coco » is almost always a dairy yoghurt with coconut: the ambiguous name
+  // keeps the dairy default, since a lost milk exposure is as bad as a false one.
+  it.each(['Coconut yoghurt', 'Coconut yogurt'])('should still read %s as milk', (name) => {
+    expect(inferCustomFood(name).allergens).toEqual(['milk']);
   });
 
   it('should keep the plant\'s own food group in a plant milk', () => {
