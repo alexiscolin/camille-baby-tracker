@@ -1,35 +1,31 @@
 import { format } from 'date-fns';
 import { slugify } from './slugify';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
-import type { FoodUnit, MealItem } from '../types/food';
+import type { MealItem } from '../types/food';
 import type {
   CatalogEntry, DraftContext, FoodChoice, VoiceDraft, VoiceHint, VoiceMealResponse,
   VoiceMealResponseItem, VoiceQuestion,
 } from '../types/voice-meal';
 import { MAX_ALTERNATIVES, shortLabels } from './voice-meal-response';
 import { resolveSpokenDay } from './spoken-day';
-import { isAmountUnit } from './voice-meal-questions';
+import { askedUnit } from './voice-meal-questions';
+import { validAmount, type Amount } from './voice-meal-amount';
+import { unitFields } from './natural-unit';
 
-/** Per-unit ceilings: above these the amount is a mis-heard number, not a real one. */
-const MAX_QUANTITY: Record<FoodUnit, number> = { tsp: 30, g: 300, ml: 300, piece: 10 };
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-type Amount = { quantity: number; unit: FoodUnit };
-
-/** The amount when it is usable, null when it must be asked. */
-function validAmount(item: VoiceMealResponseItem): Amount | null {
-  const { quantity, unit } = item;
-  if (quantity === null || unit === null) return null;
-  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_QUANTITY[unit]) return null;
-  return { quantity, unit };
-}
 
 const byUsageThenName = (a: CatalogEntry, b: CatalogEntry) =>
   b.usageCount - a.usageCount || a.name.localeCompare(b.name);
 
-function toChoices(entries: CatalogEntry[]): FoodChoice[] {
+/** `siblings`: the entries offered only because their name holds the words heard. */
+function toChoices(entries: CatalogEntry[], siblings: readonly CatalogEntry[] = []): FoodChoice[] {
   const labels = shortLabels(entries.map((e) => e.name));
-  return entries.map((e, i) => ({ foodId: e.id, name: e.name, label: labels[i] }));
+  return entries.map((e, i) => ({
+    foodId: e.id, name: e.name, label: labels[i],
+    ...unitFields(e),
+    ...(e.seed ? { seed: e.seed } : {}),
+    ...(siblings.includes(e) ? { sibling: true } : {}),
+  }));
 }
 
 /**
@@ -93,6 +89,67 @@ export function comparable(words: string): string {
 const comparableNames = (food: CatalogEntry) =>
   [food.name, food.nameJa].filter((name): name is string => name !== undefined).map(comparable);
 
+/** Fewest characters the words heard need to look up other foods by name: « ail » is in "quail egg". */
+const MIN_SIBLING_CHARS = 4;
+/** Two kana or kanji already name a food (豆腐, パン). */
+const MIN_SIBLING_CHARS_CJK = 2;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** Two hiragana and nothing else: short enough to hide inside unrelated Japanese names. */
+const TWO_HIRAGANA = /^\p{Script=Hiragana}{2}$/u;
+/** A count said before the food: « deux senbei », « 3 fraises », up to the handfuls of « quarante senbei ». */
+const LEADING_COUNT =
+  /^(?:\d+(?:[.,]\d+)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix-sept|dix-huit|dix-neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante)\s+/;
+/** Words that name more foods than one question shows (« tofu », « rice ») are too generic to offer any. */
+const MAX_SIBLING_MATCHES = MAX_ALTERNATIVES + 1;
+
+/** Most used first; a tie keeps the order given (Array.prototype.sort is stable). */
+const byUsage = (a: CatalogEntry, b: CatalogEntry) => b.usageCount - a.usageCount;
+
+/** Counted once composed: パ is two code points once decomposed for the comparison. */
+const longEnough = (words: string) =>
+  [...words.normalize('NFC')].length >= (CJK.test(words) ? MIN_SIBLING_CHARS_CJK : MIN_SIBLING_CHARS);
+
+/** The words heard as they are looked up: without a count, and also without a final s or x (« des senbeis »). */
+function siblingWords(heard: string): string[] {
+  const said = comparable(heard).replace(LEADING_COUNT, '');
+  return [...new Set([said, said.replace(/[sx]$/, '')])].filter(longEnough);
+}
+
+/**
+ * Whether the food is named by the words. Two hiragana are matched only at the start of the
+ * Japanese name: they hide inside unrelated names (« なし » in 鶏むね肉（皮なし）, « いか » in すいか,
+ * « ごま » in えごま油). Longer hiragana words (« うどん » in ゆでうどん), kanji, katakana and Latin
+ * words are matched anywhere in either name.
+ */
+function names(food: CatalogEntry, said: string): boolean {
+  if (TWO_HIRAGANA.test(said.normalize('NFC'))) {
+    return food.nameJa !== undefined && comparable(food.nameJa).startsWith(said);
+  }
+  return comparableNames(food).some((name) => name.includes(said));
+}
+
+/** The other catalog foods whose name or Japanese name holds the words heard, most used first. */
+function siblingsOf(heard: string, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
+  const words = siblingWords(heard);
+  if (words.length === 0) return [];
+  const matches = [...catalog.values()].filter((food) => words.some((said) => names(food, said)));
+  return matches.length > MAX_SIBLING_MATCHES ? [] : matches.sort(byUsageThenName);
+}
+
+/**
+ * The catalog foods offered besides `named`, the model's own: its alternatives and the siblings
+ * (« senbei » → the baby senbei and the shoyu one), most used first so the food this family uses
+ * is never cut for one it never logged, then capped. On a tie the alternatives come first.
+ * Siblings are only ever added to a question asked anyway.
+ */
+function offeredWith(
+  heard: string, named: CatalogEntry | undefined, alternatives: CatalogEntry[], catalog: Map<string, CatalogEntry>,
+): CatalogEntry[] {
+  const fromModel = alternatives.filter((food) => food !== named);
+  const siblings = siblingsOf(heard, catalog).filter((food) => food !== named && !fromModel.includes(food));
+  return [...fromModel, ...siblings].sort(byUsage).slice(0, MAX_ALTERNATIVES);
+}
+
 /**
  * The words said are exactly the chosen food's name or Japanese name (« silken tofu ») and no
  * alternative's name contains them: no variant to ask. Words inside a more specific variant's
@@ -134,26 +191,35 @@ const escapeLabel = (name: string) => `Something else: add “${name}”`;
  * (« de la dinde » → « dinde »), and created on Save.
  */
 function withNewFood(
-  item: VoiceMealResponseItem, entries: CatalogEntry[], catalog: Map<string, CatalogEntry>, label: (name: string) => string,
+  item: VoiceMealResponseItem, entries: CatalogEntry[], siblings: CatalogEntry[], catalog: Map<string, CatalogEntry>,
+  label: (name: string) => string,
 ): FoodChoice[] {
   const name = (item.newFoodName?.trim() || item.heard.trim().replace(LEADING_ARTICLE, ''))
     .slice(0, MAX_FOOD_NAME_LENGTH).trim();
   const sameId = name ? slugify(name) : '';
   const existing = catalog.get(sameId);
-  const choices = toChoices(existing && !entries.includes(existing) ? [...entries, existing] : entries);
+  // The food the new name would collide with stands for the new food, never for a sibling.
+  const choices = toChoices(
+    existing && !entries.includes(existing) ? [...entries, existing] : entries,
+    siblings.filter((food) => food !== existing),
+  );
   if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: label(name) });
   return choices;
 }
 
-/** Question fields shared by every kind: what was heard, what is still open, what was understood. */
-function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null): VoiceQuestion {
+/**
+ * Question fields shared by every kind: what was heard, what is still open, what was understood.
+ * `food`: the settled food. An open amount is asked in the unit said with its number when it fits
+ * that food (only the number was off: « 400 ml »), else in the food's natural unit.
+ */
+function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?: CatalogEntry): VoiceQuestion {
   const question: VoiceQuestion = { id: crypto.randomUUID(), heard: item.heard, amountOpen: amount === null };
   if (amount) {
     question.quantity = amount.quantity;
     question.unit = amount.unit;
-  } else if (item.quantity !== null && item.unit !== null && isAmountUnit(item.unit)) {
-    // Only the number was off (« 400 ml »): the amount is asked in the unit said.
-    question.unit = item.unit;
+  } else {
+    const unit = askedUnit(item.quantity === null ? undefined : item.unit ?? undefined, food);
+    if (unit) question.unit = unit;
   }
   if (item.acceptance) question.acceptance = item.acceptance;
   return question;
@@ -170,14 +236,16 @@ type Settled =
 
 function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
-  const amount = validAmount(item);
+  // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
+  const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
+  const amount = validAmount(item.quantity, item.unit, named);
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
-    const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
-    const entries = named ? [named, ...alternatives.filter((a) => a !== named)] : alternatives;
-    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, catalog, addLabel) };
+    const offered = offeredWith(item.heard, named, alternatives, catalog);
+    const siblings = offered.filter((food) => !alternatives.includes(food));
+    const entries = (named ? [named, ...offered] : offered).sort(byUsage);
+    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, siblings, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
   }
   // This family's first time with an allergen food: a wrong row there records a false first
@@ -187,13 +255,15 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   if (firstIntroduction
     || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {
     const question = baseQuestion(item, amount);
-    const entries = [chosen, ...alternatives].sort(byUsageThenName);
-    const choices = firstIntroduction ? withNewFood(item, entries, catalog, escapeLabel) : toChoices(entries);
+    const offered = offeredWith(item.heard, chosen, alternatives, catalog);
+    const siblings = offered.filter((food) => !alternatives.includes(food));
+    const entries = [chosen, ...offered].sort(byUsageThenName);
+    const choices = firstIntroduction ? withNewFood(item, entries, siblings, catalog, escapeLabel) : toChoices(entries, siblings);
     question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
   }
   if (!amount) {
-    const question = baseQuestion(item, null);
+    const question = baseQuestion(item, null, chosen);
     question.food = toChoices([chosen])[0];
     return { kind: 'question', settles: chosen.id, question };
   }
@@ -206,11 +276,13 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
  * A food question offers only foods not yet settled anywhere in the meal, including by an item
  * said later. One choice left is still asked (plus Remove); none left means the food is already
  * there: null. A variant question is about catalog foods: an « Add » left alone does not keep it.
+ * A sibling left alone does not keep any question: it was only added to one asked anyway.
  */
 function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQuestion | null {
   if (!question.pick || question.pick.choices.length === 0) return question;
+  const { kind } = question.pick;
   const choices = question.pick.choices.filter((c) => !settled.has(c.foodId));
-  const asked = question.pick.kind === 'variant' ? choices.filter((c) => !c.isNew) : choices;
+  const asked = choices.filter((c) => !c.sibling && !(kind === 'variant' && c.isNew));
   if (asked.length === 0) return null;
   return { ...question, pick: { ...question.pick, choices } };
 }

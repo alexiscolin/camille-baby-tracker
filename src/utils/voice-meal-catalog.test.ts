@@ -39,6 +39,30 @@ describe('buildCatalog', () => {
     expect(catalog).toHaveLength(FOOD_SEED.length + 1);
   });
 
+  it('should carry the natural unit and piece weight, from the catalog food or the seed row', () => {
+    const haihainSeed = FOOD_SEED.find((s) => s.id === 'yasai-haihain')!;
+    const catalog = buildCatalog(
+      [food({ id: 'strawberry', name: 'Strawberry', usageCount: 4, unit: 'piece', gramsPerPiece: 16.7 })],
+      FOOD_SEED,
+    );
+    expect(catalog.find((e) => e.id === 'strawberry')).toMatchObject({ unit: 'piece', gramsPerPiece: 16.7 });
+    expect(catalog.find((e) => e.id === 'yasai-haihain'))
+      .toMatchObject({ unit: 'piece', gramsPerPiece: haihainSeed.gramsPerPiece });
+    expect(catalog.find((e) => e.id === 'milk-whole')?.unit).toBe('ml');
+    expect(catalog.find((e) => e.id === 'okayu-7x')).not.toHaveProperty('unit');
+  });
+
+  // A seed food without a piece weight has no 30 g fallback in dictation: its counts are asked.
+  it('should mark the foods that have a seed row, whether the family has used them or not', () => {
+    const catalog = buildCatalog(
+      [food({ id: 'okayu-7x', name: 'Okayu', usageCount: 3 }), food({ id: 'kabocha-maison', name: 'Kabocha maison', usageCount: 2 })],
+      FOOD_SEED,
+    );
+    expect(catalog.find((e) => e.id === 'okayu-7x')?.seed).toBe(true);
+    expect(catalog.find((e) => e.id === 'tamago-bolo')?.seed).toBe(true);
+    expect(catalog.find((e) => e.id === 'kabocha-maison')).not.toHaveProperty('seed');
+  });
+
   it('should take allergens from the catalog row, or the seed row when seed-only', () => {
     const withAllergen = FOOD_SEED.find((s) => s.allergens.length > 0)!;
     const catalog = buildCatalog(
@@ -58,6 +82,20 @@ describe('formatCatalogLines', () => {
     ]).split('\n');
     expect(lines).toContain(`okayu-7x | ${okayuSeed.name} | ${okayuSeed.nameJa} | family uses: 3`);
     expect(lines.find((l) => l.startsWith('kabocha-maison'))).toMatch(/\| — \| family uses: 2$/);
+  });
+
+  // The model is told a senbei is counted and milk poured: without it, « un senbei » came back in tsp.
+  it('should end the line of a counted or poured food with its unit, and leave a spooned one as it was', () => {
+    const lines = formatCatalogLines([
+      { id: 'yasai-haihain', name: 'Haihain', nameJa: '野菜ハイハイン', usageCount: 5, allergens: [], unit: 'piece', gramsPerPiece: 1.7 },
+      { id: 'milk-whole', name: 'Cow milk', nameJa: '牛乳', usageCount: 0, allergens: ['milk'], unit: 'ml' },
+      { id: 'okayu-7x', name: okayuSeed.name, nameJa: okayuSeed.nameJa, usageCount: 3, allergens: [] },
+    ]).split('\n');
+    expect(lines).toEqual([
+      'yasai-haihain | Haihain | 野菜ハイハイン | family uses: 5 | unit: piece',
+      'milk-whole | Cow milk | 牛乳 | family uses: 0 | unit: ml',
+      `okayu-7x | ${okayuSeed.name} | ${okayuSeed.nameJa} | family uses: 3`,
+    ]);
   });
 
   it('should neutralise separators, line breaks and angle brackets in names, like typed text', () => {

@@ -155,6 +155,66 @@ describe('food seed table', () => {
 });
 
 /**
+ * A food's natural unit and piece weight (design: 2026-12-03-food-natural-units). tsp is the
+ * default and is never written; a counted food without a weight would fall back to 30 g a piece,
+ * the very bug these fields fix. Every weight is cited in the review table, not in code.
+ */
+describe('food seed natural units', () => {
+  const unitOf = (id: string) => FOOD_SEED.find((f) => f.id === id)?.unit;
+
+  it('should write only piece or ml as a unit, tsp being the default', () => {
+    for (const food of FOOD_SEED) {
+      if (food.unit === undefined) continue;
+      expect(['piece', 'ml'], food.id).toContain(food.unit);
+    }
+  });
+
+  it('should give every counted food a piece weight', () => {
+    const counted = FOOD_SEED.filter((f) => f.unit === 'piece');
+    expect(counted.length).toBeGreaterThan(0);
+    for (const food of counted) {
+      expect(food.gramsPerPiece, food.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('should keep every piece weight between 0.1 g and 400 g', () => {
+    for (const food of FOOD_SEED) {
+      if (food.gramsPerPiece === undefined) continue;
+      expect(food.gramsPerPiece, food.id).toBeGreaterThanOrEqual(0.1);
+      expect(food.gramsPerPiece, food.id).toBeLessThanOrEqual(400);
+    }
+  });
+
+  it.each([
+    ['apple', 298],
+    ['persimmon', 218],
+    ['quail-egg-boiled', 10],
+    ['mikan', 82.5],
+  ])('should weigh one %s at %s g edible', (id, grams) => {
+    expect(FOOD_SEED.find((f) => f.id === id)?.gramsPerPiece).toBe(grams);
+  });
+
+  it('should count the baby senbei at its label weight, not 30 g', () => {
+    expect(unitOf('yasai-haihain')).toBe('piece');
+    expect(FOOD_SEED.find((f) => f.id === 'yasai-haihain')?.gramsPerPiece).toBe(1.7);
+  });
+
+  it('should pour every milk and drink in ml', () => {
+    const drinks = [
+      'human-milk', 'formula-prepared', 'milk-whole', 'milk-low-fat', 'goat-milk', 'soymilk-unsweetened',
+      'water', 'barley-tea', 'apple-juice', 'orange-juice', 'vegetable-juice', 'oral-rehydration-solution',
+    ];
+    for (const id of drinks) expect(unitOf(id), id).toBe('ml');
+  });
+
+  it('should leave porridge, seasonings and kombu dashi spooned in tsp', () => {
+    for (const id of ['okayu-10x', 'soy-sauce-koikuchi', 'kombu-dashi', 'sesame-oil']) {
+      expect(unitOf(id), id).toBeUndefined();
+    }
+  });
+});
+
+/**
  * The okayu dilutions are the one place in the table where the rows are
  * arithmetically related: each step thickens the porridge, so each carries
  * more rice per 100 g than the one before it. A ratio entered the wrong way

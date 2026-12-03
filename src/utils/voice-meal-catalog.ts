@@ -1,8 +1,10 @@
 import type { Food, SeedFood } from '../types/food';
 import type { CatalogEntry } from '../types/voice-meal';
+import { unitFields } from './natural-unit';
 
 /**
- * The food list sent to the model: every seed food plus the family's own.
+ * The food list sent to the model: every seed food plus the family's own. A catalog food has its
+ * natural unit and piece weight joined from its seed row on read.
  * A catalog row shadows its seed row (keeping the seed's Japanese name);
  * entries are sorted by id so the prompt is deterministic.
  */
@@ -11,13 +13,15 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
   const catalogIds = new Set(foods.map((f) => f.id));
 
   const fromCatalog = foods.map((f): CatalogEntry => {
-    const nameJa = seedById.get(f.id)?.nameJa;
+    const seedRow = seedById.get(f.id);
     return {
       id: f.id,
       name: f.name,
-      ...(nameJa ? { nameJa } : {}),
+      ...(seedRow?.nameJa ? { nameJa: seedRow.nameJa } : {}),
+      ...(seedRow ? { seed: true } : {}),
       usageCount: f.usageCount,
       allergens: f.allergens,
+      ...unitFields(f),
     };
   });
 
@@ -29,6 +33,8 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       nameJa: s.nameJa,
       usageCount: 0,
       allergens: s.allergens,
+      ...unitFields(s),
+      seed: true,
     }));
 
   return [...fromCatalog, ...fromSeed].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -40,9 +46,13 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
  */
 const cleanName = (name: string) => name.replace(/[\r\n]+/g, ' ').replace(/\|/g, '/').replace(/[<>]/g, '').trim();
 
-/** One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name). */
+/**
+ * One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name), then
+ * `| unit: piece` or `| unit: ml` for a counted or poured food. A spooned food says nothing.
+ */
 export function formatCatalogLines(entries: CatalogEntry[]): string {
   return entries
-    .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}`)
+    .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}`
+      + (e.unit ? ` | unit: ${e.unit}` : ''))
     .join('\n');
 }

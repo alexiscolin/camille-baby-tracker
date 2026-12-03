@@ -34,8 +34,14 @@ describe('toGrams', () => {
     expect(toGrams(item({ quantity: 50, unit: 'ml' }), kabocha)).toBe(50);
   });
 
-  it('should treat a piece as 30 g by default', () => {
+  it('should weigh a piece at the food gramsPerPiece', () => {
+    const senbei = { ...kabocha, gramsPerPiece: 1.7 } as Food;
+    expect(toGrams(item({ quantity: 2, unit: 'piece' }), senbei)).toBeCloseTo(3.4, 5);
+  });
+
+  it('should fall back to 30 g a piece for a food without gramsPerPiece, such as a custom food', () => {
     expect(toGrams(item({ quantity: 2, unit: 'piece' }), kabocha)).toBe(60);
+    expect(toGrams(item({ quantity: 1, unit: 'piece' }), undefined)).toBe(30);
   });
 });
 

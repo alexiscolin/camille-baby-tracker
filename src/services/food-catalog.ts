@@ -10,6 +10,10 @@ import { db } from './firebase';
 import { FOOD_GROUPS, FOOD_STATUSES } from '../types/food';
 import type { Food, SeedFood, FoodGroup, FoodStatus } from '../types/food';
 import { repairCustomFood } from '../utils/custom-food';
+import { unitFields } from '../utils/natural-unit';
+import { FOOD_SEED } from '../data/food-seed';
+
+const seedById = new Map(FOOD_SEED.map((s) => [s.id, s]));
 
 const VALID_GROUPS = new Set<FoodGroup>(FOOD_GROUPS);
 const VALID_STATUSES = new Set<FoodStatus>(FOOD_STATUSES);
@@ -53,6 +57,20 @@ export function foodFromSeed(
   };
 }
 
+/**
+ * The seed row's natural unit and piece weight, joined by id on read. foodFromSeed leaves them
+ * out on purpose: they stay in the committed seed, so no rules change, no migration, and a
+ * corrected weight reaches every catalog and every past meal. A stored copy is ignored, so the
+ * seed stays the single source.
+ */
+function withSeedUnits(stored: Food): Food {
+  const food = { ...stored };
+  delete food.unit;
+  delete food.gramsPerPiece;
+  const seed = seedById.get(food.id);
+  return seed ? { ...food, ...unitFields(seed) } : food;
+}
+
 export function isValidFoodData(data: Record<string, unknown>): boolean {
   return (
     typeof data.name === 'string' &&
@@ -74,8 +92,11 @@ export function isValidFoodData(data: Record<string, unknown>): boolean {
   );
 }
 
+/** Never writes the natural unit or the piece weight: they are joined from the seed on read. */
 export function upsertFood(familyId: string, food: Food) {
   const { id, ...data } = food;
+  delete data.unit;
+  delete data.gramsPerPiece;
   return setDoc(doc(foodsCollection(familyId), id), data, { merge: true });
 }
 
@@ -84,9 +105,9 @@ export function upsertFood(familyId: string, food: Food) {
  * (see firebase/firestore) so callers can bump them atomically on the
  * server instead of read-then-write from a client snapshot, which is what
  * let two concurrent devices both compute the same "next" value and lose
- * one real exposure.
+ * one real exposure. The natural unit and piece weight are never written: they come from the seed.
  */
-type FoodUpdateData = Partial<Omit<Food, 'usageCount' | 'exposureCount'>> & {
+type FoodUpdateData = Partial<Omit<Food, 'usageCount' | 'exposureCount' | 'unit' | 'gramsPerPiece'>> & {
   usageCount?: number | FieldValue;
   exposureCount?: number | FieldValue;
 };
@@ -118,7 +139,7 @@ export function subscribeToFoods(
       for (const d of snapshot.docs) {
         const raw = d.data();
         if (!isValidFoodData(raw)) continue;
-        foods.push(repairCustomFood({ id: d.id, ...raw } as Food));
+        foods.push(withSeedUnits(repairCustomFood({ id: d.id, ...raw } as Food)));
       }
       callback({
         foods,
