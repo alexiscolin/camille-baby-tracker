@@ -235,14 +235,18 @@ describe('analyseMeal', () => {
 });
 
 describe('classifyVoiceError on the errors @firebase/ai throws', () => {
-  // Built with the SDK's own AIError and the messages makeRequest gives them (@firebase/ai 2.13.0,
-  // dist/esm/index.esm.js 1746 and 1754-1760), so an SDK change that moves them shows up here.
+  // Built by hand with the SDK's own AIError and the messages makeRequest gave them in @firebase/ai
+  // 2.13.0 (dist/esm/index.esm.js 1746 and 1754-1760). They pin the classifier, not the SDK: an
+  // upgrade that rewords the messages passes here. The cases below run the SDK's real request.
   const url = 'https://firebasevertexai.googleapis.com/v1beta/projects/p/models/m:generateContent';
 
   it.each([
     ['an App Check token refused and throttled', 'error',
       `Error fetching from ${url}: AppCheck: Requests throttled due to previous 403 error. Attempts allowed again after 23h:59m:59s (appCheck/throttled).`,
       undefined, 'auth'],
+    ['an App Check token exchange backing off after a 503', 'error',
+      `Error fetching from ${url}: AppCheck: Requests throttled due to previous 503 error. Attempts allowed again after 00m:02s (appCheck/throttled).`,
+      undefined, 'connection'],
     ['a request that got no response', 'error', `Error fetching from ${url}: Load failed`, undefined, 'connection'],
     ['a 401', 'fetch-error', `Error fetching from ${url}: [401 Unauthorized] denied`, { status: 401, statusText: 'Unauthorized' }, 'auth'],
     ['a 429', 'fetch-error', `Error fetching from ${url}: [429 Too Many Requests] quota`, { status: 429, statusText: 'Too Many Requests' }, 'limit'],
@@ -251,6 +255,48 @@ describe('classifyVoiceError on the errors @firebase/ai throws', () => {
     const { classifyVoiceError } = await import('../utils/voice-meal-errors');
 
     expect(classifyVoiceError(new AIError(code, message, data), true)).toBe(expected);
+  });
+
+  describe('from a real request of the installed SDK, with fetch stubbed', () => {
+    // Nothing leaves the machine: fetch is replaced, and each test checks the stub was the one called.
+    let app: import('firebase/app').FirebaseApp | undefined;
+
+    afterEach(async () => {
+      vi.unstubAllGlobals();
+      if (app) await (await import('firebase/app')).deleteApp(app);
+      app = undefined;
+    });
+
+    /** A model built as voice-meal-ai builds it, request timeout included, without App Check. */
+    const realModel = async (timeout: number) => {
+      const { initializeApp } = await import('firebase/app');
+      const real = await vi.importActual<typeof import('firebase/ai')>('firebase/ai');
+      app = initializeApp({ apiKey: 'test-key', projectId: 'p', appId: '1:1:web:1' }, `contract-${crypto.randomUUID()}`);
+      return real.getGenerativeModel(real.getAI(app, { backend: new real.GoogleAIBackend() }), { model: 'm' }, { timeout });
+    };
+    const failureOf = async (fetch: (url: string, init: RequestInit) => Promise<Response>, timeout = 30_000) => {
+      const stub = vi.fn(fetch);
+      vi.stubGlobal('fetch', stub);
+      const model = await realModel(timeout);
+      const err: unknown = await model.generateContent('x').then(() => undefined, (e: unknown) => e);
+      expect(stub).toHaveBeenCalledTimes(1);
+      const { classifyVoiceError } = await import('../utils/voice-meal-errors');
+      return classifyVoiceError(err, true);
+    };
+
+    it('should read a request that got no response as a connection problem', async () => {
+      expect(await failureOf(async () => { throw new TypeError('Load failed'); })).toBe('connection');
+    });
+    it('should read the SDK request timeout as a connection problem', async () => {
+      const neverAnswers = (_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
+      expect(await failureOf(neverAnswers, 5)).toBe('connection');
+    });
+    it.each([[401, 'auth'], [429, 'limit']] as const)('should read a %i answer as %s', async (status, expected) => {
+      const answer = async () => new Response(JSON.stringify({ error: { message: 'no' } }), { status });
+      expect(await failureOf(answer)).toBe(expected);
+    });
   });
 });
 
