@@ -23,13 +23,16 @@ const STATUS_CLASS: Record<FoodStatus, string> = {
   untried: styles.none,
 };
 
-/** A milk credited by the setting alone has no logged taste, so "Not introduced" would contradict it. */
-function creditedAlone(status: AllergenStatus): boolean {
-  return status.viaMilk === true && status.status === 'untried' && status.exposureCount === 0;
+/**
+ * A milk credited by the setting reads the same however many dairy foods are logged:
+ * more evidence must never look less positive. The credit is already off when milk is flagged.
+ */
+function credited(status: AllergenStatus): boolean {
+  return status.viaMilk === true;
 }
 
 function statusText(status: AllergenStatus, milkName: string): string {
-  return creditedAlone(status) ? `Introduced (daily ${milkName})` : statusLabel(status);
+  return credited(status) ?`Introduced (daily ${milkName})` : statusLabel(status);
 }
 
 interface AllergenGridProps {
@@ -50,7 +53,7 @@ export function AllergenGrid({ statuses, milkName, onSelect }: AllergenGridProps
             data-testid="allergen-token"
             className={[
               styles.token,
-              creditedAlone(s) ? styles.clear : STATUS_CLASS[s.status],
+              credited(s) ? styles.clear : STATUS_CLASS[s.status],
               s.mandatory ? styles.mandatory : '',
               s.needsMaintenance ? styles.lapsed : '',
             ].join(' ')}
