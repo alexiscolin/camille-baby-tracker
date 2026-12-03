@@ -359,6 +359,25 @@ describe('toVoiceDraft', () => {
         ctx({ catalog: inUse() }));
       expect(choiceIds(d)).toEqual(['soba-boiled', 'homemade-noodles']);
     });
+    it('should offer the one catalog food a shortened foodId starts with, next to Add (« soba » → soba-boiled)', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des soba', foodId: 'soba', newFoodName: 'Soba', alternatives: [] })] }),
+        ctx({ catalog: inUse() }));
+      expect(d.ready).toEqual([]);
+      // Still asked: the model's id is not exact, so it is a choice, never a ready row.
+      expect(d.questions[0].pick?.kind).toBe('unknown');
+      expect(choiceIds(d)).toEqual(['soba-boiled', 'soba']);
+    });
+    it('should not offer that catalog food twice when the model also listed it', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'des soba', foodId: 'soba', newFoodName: 'Soba', alternatives: ['soba-boiled', 'udon-boiled'] })],
+      }), ctx({ catalog: inUse() }));
+      expect(choiceIds(d)).toEqual(['soba-boiled', 'udon-boiled', 'soba']);
+    });
+    it('should not guess between several ids a shortened foodId starts with', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des udon', foodId: 'udon', newFoodName: 'Udon', alternatives: [] })] }),
+        ctx({ catalog: inUse() }));
+      expect(choiceIds(d)).toEqual(['udon']);
+    });
   });
 
   describe('variant named by the words', () => {

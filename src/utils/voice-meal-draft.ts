@@ -174,7 +174,10 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    question.pick = { kind: 'unknown', choices: withNewFood(item, alternatives, catalog, addLabel) };
+    // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
+    const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
+    const entries = named ? [named, ...alternatives.filter((a) => a !== named)] : alternatives;
+    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
   }
   // This family's first time with an allergen food: a wrong row there records a false first
