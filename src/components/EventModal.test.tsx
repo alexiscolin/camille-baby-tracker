@@ -1268,6 +1268,117 @@ describe('EventModal — dictating a meal', () => {
   });
 });
 
+describe('EventModal — meal slot', () => {
+  const addMeal = { ...baseProps, mode: 'add' as const, initialType: 'meal' as const };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockUseVoiceMeal.mockImplementation(() => voiceState());
+    mockAddEvent.mockResolvedValue({ id: 'meal-1' });
+    mockUpdateEvent.mockResolvedValue(undefined);
+  });
+
+  const openAt = (h: number, m = 0) =>
+    render(
+      <EventModal
+        {...addMeal}
+        date={new Date(2026, 2, 14, h, m)}
+        initialItems={[{ foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp' }]}
+      />,
+    );
+  const setTime = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
+    const input = screen.getByLabelText(/time/i);
+    await user.clear(input);
+    await user.type(input, value);
+  };
+  const save = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: /^save$/i }));
+
+  it('should open on the slot nearest the form time', async () => {
+    const user = userEvent.setup();
+    openAt(18, 30);
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('dinner');
+  });
+
+  it('should keep lunch at noon', async () => {
+    const user = userEvent.setup();
+    openAt(12);
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('lunch');
+  });
+
+  it('should follow a time change', async () => {
+    const user = userEvent.setup();
+    openAt(12);
+    await setTime(user, '07:30');
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('breakfast');
+  });
+
+  it('should stop following once a slot is picked', async () => {
+    const user = userEvent.setup();
+    openAt(12);
+    await user.click(screen.getByText('Snack'));
+    await setTime(user, '19:00');
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('snack');
+  });
+
+  it('should take the slot from a dictated time when no slot is said', async () => {
+    const user = userEvent.setup();
+    openAt(12);
+    dictate({ ready: [kabochaRow], time: '08:00' });
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('breakfast');
+  });
+
+  it('should keep a dictated slot when the time changes afterwards', async () => {
+    const user = userEvent.setup();
+    openAt(12);
+    dictate({ ready: [kabochaRow], mealSlot: 'dinner' });
+    await setTime(user, '08:00');
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('dinner');
+  });
+
+  it('should never re-slot an edited meal when its time changes', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    await setTime(user, '08:00');
+    await user.click(screen.getByRole('button', { name: /^update$/i }));
+    expect((mockUpdateEvent.mock.calls[0][2] as SavedMeal).mealSlot).toBe('dinner');
+  });
+  it('should keep the slot of a copied meal when the time changes', async () => {
+    const user = userEvent.setup();
+    const snack: MealEvent = {
+      ...makeMealEvent(),
+      mealSlot: 'snack',
+      timestamp: Timestamp.fromDate(new Date(2026, 3, 1, 10, 0)),
+    };
+    render(<EventModal {...baseProps} mode="add" date={new Date(2026, 2, 14, 10, 0)} seed={snack} />);
+    await setTime(user, '10:15');
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('snack');
+  });
+
+  it('should let a dictated slot beat a dictated time in the same draft', async () => {
+    const user = userEvent.setup();
+    openAt(12);
+    dictate({ ready: [kabochaRow], mealSlot: 'snack', time: '17:30' });
+    await save(user);
+    expect(savedMeal().mealSlot).toBe('snack');
+  });
+
+  it('should leave the slot alone when the time is cleared', async () => {
+    const user = userEvent.setup();
+    openAt(18, 30);
+    await user.clear(screen.getByLabelText(/time/i));
+    expect(screen.getByRole('button', { name: 'Dinner' }).className).toMatch(/segmentActive/);
+  });
+});
+
 describe('EventModal — acceptance and exposure', () => {
   const addMeal = { ...baseProps, mode: 'add' as const, initialType: 'meal' as const };
   const liver = (acceptance: MealItem['acceptance']): MealItem =>

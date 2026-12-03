@@ -1,5 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { getTimeString, addMinutesToTime, computeDurationMinutes } from './time';
+import { getTimeString, addMinutesToTime, computeDurationMinutes, timeToMinutes } from './time';
+
+describe('timeToMinutes', () => {
+  it('should convert HH:mm to minutes since midnight', () => {
+    expect(timeToMinutes('00:00')).toBe(0);
+    expect(timeToMinutes('18:30')).toBe(1110);
+  });
+
+  it('should return null for an empty or malformed time', () => {
+    expect(timeToMinutes('')).toBeNull();
+    expect(timeToMinutes('7:5')).toBeNull();
+    expect(timeToMinutes('ab:cd')).toBeNull();
+  });
+});
 
 describe('getTimeString', () => {
   it('should format date as HH:MM', () => {
