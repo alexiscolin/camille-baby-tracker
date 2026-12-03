@@ -32,21 +32,42 @@ function toChoices(entries: CatalogEntry[]): FoodChoice[] {
 }
 
 /**
- * Known catalog entries named as alternatives, without the chosen one or repeats, then capped.
- * Foods already in the meal stay in: whether to ask is decided on everything the model hesitated
- * between.
+ * The catalog entry for an id the model wrote: exact, else the one id that starts with it
+ * (« soba » → soba-boiled, « egg-whole » → egg-whole-boiled). Several matches are not guessed.
  */
-function knownAlternatives(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
-  const seen = new Set<string | null>([item.foodId]);
-  const entries: CatalogEntry[] = [];
-  for (const id of item.alternatives) {
-    const entry = catalog.get(id);
-    if (!entry || seen.has(id)) continue;
-    seen.add(id);
-    entries.push(entry);
-    if (entries.length === MAX_ALTERNATIVES) break;
+function resolveId(id: string, catalog: Map<string, CatalogEntry>): CatalogEntry | undefined {
+  const exact = catalog.get(id);
+  if (exact) return exact;
+  const prefix = `${id}-`;
+  let match: CatalogEntry | undefined;
+  for (const [key, entry] of catalog) {
+    if (!key.startsWith(prefix)) continue;
+    if (match) return undefined;
+    match = entry;
   }
-  return entries;
+  return match;
+}
+
+/**
+ * Catalog entries named as alternatives, without the chosen one or repeats, then capped. Foods
+ * already in the meal stay in: whether to ask is decided on everything the model hesitated between.
+ * `unknown`: the model also named an id that matches nothing, so it hesitated all the same.
+ */
+function readAlternatives(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>) {
+  const known: CatalogEntry[] = [];
+  let unknown = false;
+  for (const id of item.alternatives) {
+    if (id === item.foodId) continue;
+    const entry = resolveId(id, catalog);
+    if (!entry) {
+      unknown = true;
+      continue;
+    }
+    if (entry.id === item.foodId || known.includes(entry)) continue;
+    known.push(entry);
+    if (known.length === MAX_ALTERNATIVES) break;
+  }
+  return { known, unknown };
 }
 
 /** A French article said before a food: « du », « de la », « de l' », « des », « un », « une ». */
@@ -82,8 +103,13 @@ function namesOnlyChosen(heard: string, chosen: CatalogEntry, alternatives: Cata
   return !alternatives.some((alternative) => comparableNames(alternative).some((name) => name.includes(said)));
 }
 
-/** Ambiguity worth a question: an allergen on either side, a never-used food, or a more-used alternative. */
-function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]): boolean {
+/**
+ * Ambiguity worth a question: an allergen on either side, a never-used food, or a more-used
+ * alternative. An allergen food is also asked when the model named an alternative the catalog does
+ * not have: its hesitation must not vanish with the unknown id.
+ */
+function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[], unknownAlternative: boolean): boolean {
+  if (unknownAlternative && chosen.allergens.length > 0) return true;
   if (alternatives.length === 0) return false;
   return chosen.allergens.length > 0
     || chosen.usageCount === 0
@@ -96,7 +122,7 @@ function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]
  * names the food it creates (« Add “Crepe” »), so a name the model wrote is seen before the tap.
  */
 function unknownFoodChoices(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): FoodChoice[] {
-  const entries = knownAlternatives(item, catalog);
+  const entries = readAlternatives(item, catalog).known;
   const name = (item.newFoodName?.trim() || item.heard.trim()).slice(0, MAX_FOOD_NAME_LENGTH).trim();
   const sameId = name ? slugify(name) : '';
   const existing = catalog.get(sameId);
@@ -134,9 +160,9 @@ function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEnt
     question.pick = { kind: 'unknown', choices: unknownFoodChoices(item, catalog) };
     return { kind: 'question', settles: null, question };
   }
-  const alternatives = knownAlternatives(item, catalog);
+  const { known: alternatives, unknown } = readAlternatives(item, catalog);
   // Only an exact name that no alternative shares skips the question: « tofu » is still asked.
-  if (!namesOnlyChosen(item.heard, chosen, alternatives) && needsVariantQuestion(chosen, alternatives)) {
+  if (!namesOnlyChosen(item.heard, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown)) {
     const question = baseQuestion(item, amount);
     question.pick = { kind: 'variant', choices: toChoices([chosen, ...alternatives].sort(byUsageThenName)) };
     return { kind: 'question', settles: null, question };

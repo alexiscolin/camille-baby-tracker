@@ -217,6 +217,51 @@ describe('toVoiceDraft', () => {
     });
   });
 
+  describe('alternative ids the catalog does not have', () => {
+    // The real seed, with the chosen foods already in use: only the model's hesitation decides.
+    const inUse = (...ids: string[]) =>
+      buildCatalog([], FOOD_SEED).map((e) => (ids.includes(e.id) ? { ...e, usageCount: 3 } : e));
+    const choiceIds = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0]?.pick?.choices.map((c) => c.foodId);
+
+    it('should read a shortened id as the one catalog id that starts with it (« soba » → soba-boiled)', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des nouilles', foodId: 'udon-boiled', alternatives: ['soba'] })] }),
+        ctx({ catalog: inUse('udon-boiled') }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(choiceIds(d)).toEqual(['udon-boiled', 'soba-boiled']);
+    });
+    it('should ask which egg when the other eggs are named without their suffix', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['egg-whole', 'egg-white'] })] }),
+        ctx({ catalog: inUse('egg-yolk') }));
+      expect(d.ready).toEqual([]);
+      expect(choiceIds(d)).toEqual(['egg-yolk', 'egg-white-boiled', 'egg-whole-boiled']);
+    });
+    it('should still ask about an allergen food when an alternative matches nothing', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: "de l'œuf", foodId: 'egg-yolk', alternatives: ['nonsense'] })] }),
+        ctx({ catalog: inUse('egg-yolk') }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(choiceIds(d)).toEqual(['egg-yolk']);
+    });
+    it('should not guess between several ids that start with the alternative', () => {
+      // « udon » starts both udon-boiled and udon-dried: unresolved, so still a hesitation.
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des nouilles', foodId: 'soba-boiled', alternatives: ['udon'] })] }),
+        ctx({ catalog: inUse('soba-boiled') }));
+      expect(choiceIds(d)).toEqual(['soba-boiled']);
+    });
+    it('should not count an alternative that resolves to the chosen food as hesitation', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'des soba', foodId: 'soba-boiled', alternatives: ['soba'] })] }),
+        ctx({ catalog: inUse('soba-boiled') }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['soba-boiled']);
+    });
+    it('should offer a shortened alternative on an unknown food too', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'nouilles maison', foodId: null, newFoodName: 'Homemade noodles', alternatives: ['soba'] })] }),
+        ctx({ catalog: inUse() }));
+      expect(choiceIds(d)).toEqual(['soba-boiled', 'homemade-noodles']);
+    });
+  });
+
   describe('variant named by the words', () => {
     const silkenTofu = (over: Partial<VoiceMealResponseItem> = {}) =>
       item({ heard: 'silken tofu', foodId: 'tofu-silken', alternatives: ['tofu-firm'], ...over });
