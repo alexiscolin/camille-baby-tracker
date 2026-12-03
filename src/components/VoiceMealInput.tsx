@@ -21,7 +21,7 @@ const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed'>, string> = {
 };
 
 /** Retry cannot fix these; their message already says what to do instead. */
-const NO_RETRY: readonly VoiceErrorKind[] = ['mic-unsupported', 'auth', 'outdated'];
+const NO_RETRY: readonly VoiceErrorKind[] = ['mic-unsupported', 'auth', 'outdated', 'browser-unsupported'];
 
 const OFFLINE_REASON = 'Needs a connection';
 

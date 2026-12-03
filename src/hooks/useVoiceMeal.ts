@@ -20,6 +20,12 @@ interface Args {
   onDraft: (draft: VoiceDraft) => void;
 }
 
+/**
+ * The AI SDK calls AbortSignal.any on every request, which iOS only has from 17.4. Checked before
+ * anything starts, so an older iPhone never loads reCAPTCHA or App Check for nothing.
+ */
+const canCallModel = () => typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function';
+
 /** The lazily loaded service. A rejected import is a stale build after a deploy: Retry cannot fix it. */
 const loadService = () => import('../services/voice-meal-ai').catch((err: unknown) => {
   throw new OutdatedAppError(err);
@@ -80,36 +86,42 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     cancelRecorder(); // the offline error replaces any earlier microphone error
     setOwn({ phase: 'error', error: 'offline', canResend: lastInput.current !== null });
   }, [cancelRecorder]);
+  const refuseBrowser = useCallback(() => {
+    setOwn({ phase: 'error', error: 'browser-unsupported', canResend: false });
+  }, []);
   const isBusy = () => busy.current || latest.current.recording;
 
   /** Loads the AI chunk, reCAPTCHA and App Check ahead of the request; failures surface on the real call. */
   const prepare = useCallback(() => {
-    if (!latest.current.online) return;
+    if (!latest.current.online || !canCallModel()) return;
     loadService().then((m) => m.prepareVoiceMeal()).catch(() => {});
   }, []);
 
   const startRecording = useCallback(() => {
     if (isBusy()) return;
+    if (!canCallModel()) return refuseBrowser();
     if (!latest.current.online) return goOffline();
     lastInput.current = null; // a new recording replaces the old input
     setLastDraft(null);
     setOwn({ phase: 'idle' });
     prepare(); // while the parent speaks
     startRecorder();
-  }, [goOffline, prepare, startRecorder]);
+  }, [goOffline, prepare, refuseBrowser, startRecorder]);
 
   const analyseText = useCallback((text: string) => {
     if (isBusy()) return;
+    if (!canCallModel()) return refuseBrowser();
     if (!latest.current.online) return goOffline();
     void run({ kind: 'text', text });
-  }, [goOffline, run]);
+  }, [goOffline, refuseBrowser, run]);
 
   const retry = useCallback(() => {
     const input = lastInput.current;
     if (!input || isBusy()) return;
+    if (!canCallModel()) return refuseBrowser();
     if (!latest.current.online) return goOffline();
     void run(input);
-  }, [goOffline, run]);
+  }, [goOffline, refuseBrowser, run]);
 
   const cancel = useCallback(() => {
     token.current++;

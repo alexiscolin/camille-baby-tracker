@@ -610,6 +610,51 @@ describe('useVoiceMeal', () => {
     expect(service.analyseMeal).not.toHaveBeenCalled();
   });
 
+  describe('without AbortSignal.any (iOS before 17.4)', () => {
+    // The AI SDK calls AbortSignal.any on every request: without it, every dictation would fail.
+    let any: PropertyDescriptor | undefined;
+    beforeEach(() => {
+      any = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+      Reflect.deleteProperty(AbortSignal, 'any');
+    });
+    afterEach(() => {
+      if (any) Object.defineProperty(AbortSignal, 'any', any);
+    });
+
+    it('should say dictation needs a newer iOS, without opening the microphone or starting App Check', async () => {
+      const hook = setup();
+
+      await act(async () => { hook.result.current.startRecording(); });
+      await flush();
+
+      expect(hook.result.current.phase).toBe('error');
+      expect(hook.result.current.error).toBe('browser-unsupported');
+      expect(hook.result.current.canResend).toBe(false);
+      expect(media.getUserMedia).not.toHaveBeenCalled();
+      expect(service.prepareVoiceMeal).not.toHaveBeenCalled();
+    });
+
+    it('should refuse typed text the same way, without calling the model', async () => {
+      const hook = setup();
+
+      await text(hook);
+      await flush();
+
+      expect(hook.result.current.error).toBe('browser-unsupported');
+      expect(service.analyseMeal).not.toHaveBeenCalled();
+      expect(service.prepareVoiceMeal).not.toHaveBeenCalled();
+    });
+
+    it('should not warm the service up when the text box opens', async () => {
+      const hook = setup();
+
+      await act(async () => { hook.result.current.prepare(); });
+      await flush();
+
+      expect(service.prepareVoiceMeal).not.toHaveBeenCalled();
+    });
+  });
+
   it('should surface a recorder that cannot be created or started as an error', async () => {
     FakeRecorder.throwOnStart = true;
     const hook = setup();

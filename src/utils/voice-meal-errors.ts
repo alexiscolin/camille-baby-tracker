@@ -57,6 +57,8 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
   unavailable: 'Dictation is unavailable right now.',
   'bad-response': "Couldn't analyse. Try again, or add foods by hand.",
   outdated: 'The app was updated. Close and reopen it to dictate.',
+  // The AI SDK needs AbortSignal.any (Safari and iOS 17.4); the app itself runs on older iPhones.
+  'browser-unsupported': 'Dictation needs iOS 17.4 or later. Add foods by hand.',
 };
 
 const MIC_DENIED = ['NotAllowedError', 'SecurityError'];

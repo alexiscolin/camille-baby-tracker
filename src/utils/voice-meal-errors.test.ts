@@ -126,6 +126,7 @@ describe('VOICE_ERROR_MESSAGES', () => {
       unavailable: 'Dictation is unavailable right now.',
       'bad-response': "Couldn't analyse. Try again, or add foods by hand.",
       outdated: 'The app was updated. Close and reopen it to dictate.',
+      'browser-unsupported': 'Dictation needs iOS 17.4 or later. Add foods by hand.',
     });
   });
 });

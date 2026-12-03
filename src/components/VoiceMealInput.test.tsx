@@ -170,7 +170,7 @@ describe('VoiceMealInput', () => {
   });
 
   it('should show the error message for each error kind and keep Retry', () => {
-    const noRetry: VoiceErrorKind[] = ['mic-unsupported', 'auth', 'outdated'];
+    const noRetry: VoiceErrorKind[] = ['mic-unsupported', 'auth', 'outdated', 'browser-unsupported'];
     for (const kind of Object.keys(VOICE_ERROR_MESSAGES) as VoiceErrorKind[]) {
       const { unmount } = renderInput(voiceState({ phase: 'error', error: kind }));
       const message = VOICE_ERROR_MESSAGES[kind];
