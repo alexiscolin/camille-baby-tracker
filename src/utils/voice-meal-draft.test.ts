@@ -197,6 +197,77 @@ describe('toVoiceDraft', () => {
     });
   });
 
+  describe('variant named by the words', () => {
+    const silkenTofu = (over: Partial<VoiceMealResponseItem> = {}) =>
+      item({ heard: 'silken tofu', foodId: 'tofu-silken', alternatives: ['tofu-firm'], ...over });
+
+    it('should fill a ready row when the words are the chosen food name, whatever the alternatives', () => {
+      const d = toVoiceDraft(res({ items: [silkenTofu()] }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready).toEqual([{ foodId: 'tofu-silken', name: 'Silken tofu', quantity: 2, unit: 'tsp' }]);
+    });
+    it('should ask only how much when the words name the chosen food without an amount', () => {
+      const d = toVoiceDraft(res({ items: [silkenTofu({ quantity: null, unit: null })] }), ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions).toHaveLength(1);
+      expect(d.questions[0].pick).toBeUndefined();
+      expect(d.questions[0]).toMatchObject({ heard: 'silken tofu', amountOpen: true });
+      expect(d.questions[0].food).toEqual({ foodId: 'tofu-silken', name: 'Silken tofu', label: 'Silken tofu' });
+    });
+    it.each(['tofu', 'du tofu', 'silken', 'silken tofu bio'])(
+      'should still ask which one for « %s », which is not the name of the chosen food', (heard) => {
+        const d = toVoiceDraft(res({ items: [silkenTofu({ heard })] }), ctx());
+        expect(d.ready).toEqual([]);
+        expect(d.questions[0].pick?.kind).toBe('variant');
+        expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['tofu-silken', 'tofu-firm']);
+      });
+    it('should fill egg yolk when « egg yolk » is said, with the other eggs as alternatives', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'egg yolk', foodId: 'egg-yolk', alternatives: ['egg-white', 'egg-whole-boiled'], quantity: 1, unit: 'piece' })],
+      }), ctx());
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk']);
+    });
+    it.each(['Silken Tofu', '  SILKEN   tofu. ', '« silken tofu »', '"Silken tofu!"'])(
+      'should match « %s » ignoring case, spaces and surrounding punctuation', (heard) => {
+        const d = toVoiceDraft(res({ items: [silkenTofu({ heard })] }), ctx());
+        expect(d.questions).toEqual([]);
+        expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
+      });
+    it.each(['du silken tofu', 'de la silken tofu', "de l'silken tofu", 'de l’ silken tofu', 'des silken tofu', 'un silken tofu', 'une silken tofu'])(
+      'should match « %s » once the French article is dropped', (heard) => {
+        const d = toVoiceDraft(res({ items: [silkenTofu({ heard })] }), ctx());
+        expect(d.questions).toEqual([]);
+        expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
+      });
+    it('should match a name said without its accents, after « des » or « de l\' »', () => {
+      const catalog: CatalogEntry[] = [
+        { id: 'pates-ble', name: 'Pâtes de blé', usageCount: 0, allergens: ['wheat'] },
+        { id: 'pates-riz', name: 'Pâtes de riz', usageCount: 2, allergens: [] },
+        { id: 'avoine-entiere', name: 'Avoine entière', usageCount: 0, allergens: [] },
+        { id: 'avoine-fine', name: 'Avoine fine', usageCount: 3, allergens: [] },
+      ];
+      const d = toVoiceDraft(res({
+        items: [
+          item({ heard: 'des PATES DE BLE', foodId: 'pates-ble', alternatives: ['pates-riz'] }),
+          item({ heard: 'de l’avoine entiere', foodId: 'avoine-entiere', alternatives: ['avoine-fine'] }),
+        ],
+      }), ctx({ catalog }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['pates-ble', 'avoine-entiere']);
+    });
+    it('should match the Japanese name of the chosen food', () => {
+      const catalog = CATALOG.map((e) => (e.id === 'tofu-silken' ? { ...e, nameJa: '絹ごし豆腐' } : e));
+      const d = toVoiceDraft(res({ items: [silkenTofu({ heard: '絹ごし豆腐' })] }), ctx({ catalog }));
+      expect(d.questions).toEqual([]);
+      expect(d.ready.map((r) => r.foodId)).toEqual(['tofu-silken']);
+    });
+    it('should still ask when the words are the name of an alternative, not of the chosen food', () => {
+      const d = toVoiceDraft(res({ items: [silkenTofu({ heard: 'firm tofu' })] }), ctx());
+      expect(d.questions[0].pick?.kind).toBe('variant');
+    });
+  });
+
   describe('choices exclude foods already taken', () => {
     it('should drop a food already in the form from variant choices', () => {
       const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-whole-boiled', 'egg-white'] })] }),

@@ -47,6 +47,28 @@ function knownAlternatives(item: VoiceMealResponseItem, catalog: Map<string, Cat
   return entries;
 }
 
+/** A French article said before a food: « du », « de la », « de l' », « des », « un », « une ». */
+const LEADING_ARTICLE = /^(?:de l['’]\s*|(?:du|de la|des|une|un)\s+)/;
+/** Spaces, punctuation and symbols around the words: quotes, a final full stop. */
+const SURROUNDING_PUNCTUATION = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
+
+/** Words reduced for an exact-name comparison: lower case, no accents, single spaces, no article. */
+function comparable(words: string): string {
+  return words
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(SURROUNDING_PUNCTUATION, '')
+    .replace(LEADING_ARTICLE, '');
+}
+
+/** The words said are exactly this food's name or Japanese name (« silken tofu »): no variant to ask. */
+function namesFood(heard: string, food: CatalogEntry): boolean {
+  const said = comparable(heard);
+  return said !== '' && [food.name, food.nameJa].some((name) => name !== undefined && comparable(name) === said);
+}
+
 /** Ambiguity worth a question: an allergen on either side, a never-used food, or a more-used alternative. */
 function needsVariantQuestion(chosen: CatalogEntry, alternatives: CatalogEntry[]): boolean {
   if (alternatives.length === 0) return false;
@@ -97,7 +119,8 @@ function settleItem(item: VoiceMealResponseItem, catalog: Map<string, CatalogEnt
     return { kind: 'question', settles: null, question };
   }
   const alternatives = knownAlternatives(item, catalog);
-  if (needsVariantQuestion(chosen, alternatives)) {
+  // Only an exact name skips the question: a generic word (« tofu ») is still asked.
+  if (!namesFood(item.heard, chosen) && needsVariantQuestion(chosen, alternatives)) {
     const question = baseQuestion(item, amount);
     question.pick = { kind: 'variant', choices: toChoices([chosen, ...alternatives].sort(byUsageThenName)) };
     return { kind: 'question', settles: null, question };
