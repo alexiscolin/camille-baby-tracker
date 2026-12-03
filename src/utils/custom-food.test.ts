@@ -48,6 +48,34 @@ describe('inferCustomFood', () => {
     );
   });
 
+  // English names a dictated new food gets (« yaourt » → "Yogurt"), without a seed row of their own.
+  it.each([
+    ['Yogurt', 'milk'], ['Honey yogurt', 'milk'],
+    ['Eggs', 'egg'], ['Scrambled eggs', 'egg'],
+    ['Milk', 'milk'], ['Whole milk', 'milk'], ['Growing-up milk', 'milk'],
+    ['Cream', 'milk'], ['Ice cream', 'milk'],
+    ['Prawn', 'shrimp'], ['Prawns', 'shrimp'],
+    ['Buckwheat', 'buckwheat'], ['Buckwheat galette', 'buckwheat'],
+    ['Pistachio', 'pistachio'],
+  ] as const)('should read %s as %s', (name, allergen) => {
+    expect(inferCustomFood(name).allergens).toContain(allergen);
+  });
+
+  it.each(['Soy milk', 'Breast milk', 'Coconut milk', 'Rice milk', 'Oat milk', 'coconut-milk'])(
+    'should not read the milk in %s as cow milk',
+    (name) => {
+      expect(inferCustomFood(name).allergens).not.toContain('milk');
+    },
+  );
+
+  it.each(['Goat milk', 'Fermented goat milk'])('should still read %s as milk, though it ends in « oat milk »', (name) => {
+    expect(inferCustomFood(name).allergens).toContain('milk');
+  });
+
+  it('should not read the cream in cream-style sweetcorn as milk', () => {
+    expect(inferCustomFood('Cream-style sweetcorn').allergens).not.toContain('milk');
+  });
+
   it('should leave an unknown food as other with no allergens', () => {
     expect(inferCustomFood('mystery mash')).toEqual({ group: 'other', allergens: [] });
   });

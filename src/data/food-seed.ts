@@ -34,13 +34,18 @@ export const NUTRIENT_CEILINGS: Record<NutrientKey, number> = {
   folateUg: 2000,
 };
 
-/** Slug segment → allergen it necessarily implies. Guards the data. */
+/**
+ * Slug segment → allergen it necessarily implies. Guards the data, and names custom foods' allergens.
+ * "milk" and "cream" rely on custom-food's containment rule: soy, breast, coconut, rice and oat
+ * milk are read as longer names, so their milk is not cow milk.
+ */
 export const IMPLIED_ALLERGENS: Record<string, Allergen> = {
   tofu: 'soy', natto: 'soy', kinako: 'soy', miso: 'soy', edamame: 'soy',
-  udon: 'wheat', somen: 'wheat', bread: 'wheat', wheat: 'wheat', soba: 'buckwheat',
-  egg: 'egg',
-  yoghurt: 'milk', cheese: 'milk', butter: 'milk',
-  shrimp: 'shrimp', crab: 'crab', peanut: 'peanut', walnut: 'walnut',
+  udon: 'wheat', somen: 'wheat', bread: 'wheat', wheat: 'wheat', soba: 'buckwheat', buckwheat: 'buckwheat',
+  egg: 'egg', eggs: 'egg',
+  yoghurt: 'milk', yogurt: 'milk', cheese: 'milk', butter: 'milk', milk: 'milk', cream: 'milk',
+  shrimp: 'shrimp', prawn: 'shrimp', prawns: 'shrimp', crab: 'crab', peanut: 'peanut', walnut: 'walnut',
+  pistachio: 'pistachio',
   salmon: 'salmon', mackerel: 'mackerel', chicken: 'chicken',
   beef: 'beef', pork: 'pork', sesame: 'sesame', banana: 'banana',
   kiwi: 'kiwi', peach: 'peach', apple: 'apple', orange: 'orange',

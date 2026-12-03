@@ -35,6 +35,12 @@ const KEYWORDS: Record<string, string> = {
   'peanut butter': 'peanut-paste',
 };
 
+/**
+ * Milks that are not cow milk and have no seed row: read as a longer name, so the containment
+ * rule below drops their "milk" (soy milk and breast milk are seed names already).
+ */
+const NOT_COW_MILK = ['coconut milk', 'rice milk', 'oat milk'];
+
 interface Match {
   text: string;
   group?: FoodGroup;
@@ -59,6 +65,10 @@ function findMatches(name: string, seed: readonly SeedFood[]): Match[] {
   }
   for (const [keyword, id] of Object.entries(KEYWORDS)) {
     if (folded.includes(keyword)) add(keyword, seed.find((f) => f.id === id));
+  }
+  const phrase = ` ${typed.join(' ')} `; // whole words: "goat milk" is not "oat milk"
+  for (const milk of NOT_COW_MILK) {
+    if (phrase.includes(` ${milk} `)) matches.push({ text: milk, allergens: [] });
   }
   for (const w of typed) {
     const allergen = IMPLIED_ALLERGENS[w];
