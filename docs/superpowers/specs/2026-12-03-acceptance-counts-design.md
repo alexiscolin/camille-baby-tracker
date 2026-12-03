@@ -34,3 +34,17 @@ This was found by the 2026-12-03 gap analysis (N1). The user approved this desig
 ## Consequences
 
 - **Past meals.** Nutrition from past meals with an acceptance drops to what was eaten. Past exposure counters are not rewritten: a food refused in the past keeps the exposures it was given.
+
+## Rulings after review (2026-12-03)
+
+The review showed two non-goals rested on a wrong assumption, and found two more consequences.
+
+1. **Rules change (the "no Firestore rules change" non-goal is amended).**
+   - A refused food that a reaction made suspected has `exposureCount` 0. A stale-cache `upsertFood(foodFromSeed(...))` merge writes 0 for both counters, passes `exposureCount >= 0`, and wipes `status` and `reactionEventIds`.
+   - The `foods` update rule now also requires `usageCount` not to decrease. A refused food has `usageCount` >= 1, so the merge is rejected. The delete rule is unchanged. The rules are deployed separately.
+2. **Dictation changes (the "no change to dictation" non-goal is amended).**
+   - The allergen first-introduction check used `usageCount === 0`. A food refused earlier has usage 1 but was never eaten, so its real first ingestion would not be confirmed.
+   - `CatalogEntry` gains `introduced` (`firstTriedAt` is set), and the check uses it. `usageCount` stays for the familiarity checks.
+3. **"New foods" tile.** It counts only eaten items: a refused first try is not a new food.
+4. **Edit: refused corrected to eaten.** A food refused-only in the stored meal and not refused-only in the edited items now gets its exposure (no second `usageCount`). Eaten corrected to refused stays uncounted: a decrement is not allowed, and that is gap N14.
+

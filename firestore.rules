@@ -294,17 +294,22 @@ service cloud.firestore {
       match /foods/{foodId} {
         allow read: if isFamilyMember(familyId);
         allow create: if isFamilyMember(familyId) && isValidFood();
-        // exposureCount must not decrease. This clause is load-bearing twice:
+        // exposureCount and usageCount must not decrease. These clauses are
+        // load-bearing twice:
         //  1. the delete guard below only holds if a food can't be zeroed out
         //     via update just to unlock a delete;
-        //  2. it is the only thing stopping upsertFood's setDoc(merge: true)
+        //  2. they are the only thing stopping upsertFood's setDoc(merge: true)
         //     from wiping an established food's status and reactionEventIds.
-        //     minimalFood() and foodFromSeed() always write exposureCount: 0,
-        //     so any such merge onto an eaten food is rejected here.
+        //     minimalFood() and foodFromSeed() always write both counters as 0,
+        //     so any such merge onto a used food is rejected here.
+        //     exposureCount protects a food the baby has eaten; usageCount
+        //     protects a food that was served but never eaten (a refused
+        //     food has exposureCount 0 but usageCount >= 1, and a reaction can
+        //     still make it suspected).
         // If anyone ever makes upsertFood preserve the existing counters, that
         // second protection silently disappears with it — a re-upsert would
         // then quietly reset a confirmed_allergy back to untried.
-        // (The app only ever increments this counter — no decrement exists.)
+        // (The app only ever increments these counters — no decrement exists.)
         //
         // A confirmed_allergy/avoid status is a human's manual call, but every
         // client works from a snapshot: a derived write (applyReaction,
@@ -318,6 +323,7 @@ service cloud.firestore {
         // (see setAllergenStatus).
         allow update: if isFamilyMember(familyId) && isValidFood()
           && request.resource.data.exposureCount >= resource.data.exposureCount
+          && request.resource.data.usageCount >= resource.data.usageCount
           && (
             !(resource.data.status in ['confirmed_allergy', 'avoid'])
             || request.resource.data.status == resource.data.status

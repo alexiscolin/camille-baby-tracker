@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp, increment } from 'firebase/firestore';
 import { EventModal } from './EventModal';
 import { VisibleEventTypesProvider } from './VisibleEventTypesProvider';
 import type {
@@ -1292,11 +1292,9 @@ describe('EventModal — acceptance and exposure', () => {
     dictate({ ready: [liver('refused')] });
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-    const [update] = updatesFor('liver');
-    expect(update).toHaveProperty('usageCount');
-    expect(update).not.toHaveProperty('exposureCount');
-    expect(update).not.toHaveProperty('lastTriedAt');
-    expect(update).not.toHaveProperty('firstTriedAt');
+    const updates = updatesFor('liver');
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toEqual({ usageCount: increment(1) });
   });
 
   it('should count a food eaten in one item and refused in another as an exposure', async () => {
@@ -1334,5 +1332,43 @@ describe('EventModal — acceptance and exposure', () => {
       expect(u).not.toHaveProperty('lastTriedAt');
       expect(u).not.toHaveProperty('firstTriedAt');
     }
+  });
+
+  describe('correcting a refusal on a saved meal', () => {
+    const storedMeal = (acceptance: MealItem['acceptance']): MealEvent => ({
+      ...makeMealEvent(),
+      reaction: undefined,
+      items: [{ foodId: 'liver', name: 'Liver', quantity: 1, unit: 'tsp', acceptance }],
+    });
+    const exposureWrites = () => updatesFor('liver').filter((u) => 'exposureCount' in u);
+
+    it('should count the exposure once when a refused food turns out eaten', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
+      dictate({ ready: [liver('all')] });
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      const writes = exposureWrites();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toHaveProperty('firstTriedAt');
+      // Already counted as used when it was refused.
+      expect(writes[0]).not.toHaveProperty('usageCount');
+    });
+
+    it('should not count again when a meal that was eaten is saved unchanged', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('all')} />);
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      expect(updatesFor('liver')).toEqual([]);
+    });
+
+    it('should not count an exposure when a refused meal is saved unchanged', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      expect(updatesFor('liver')).toEqual([]);
+    });
   });
 });

@@ -354,18 +354,21 @@ export function EventModal(props: EventModalProps) {
   /**
    * Step 3: count this meal against each given food, stamping `firstTriedAt`
    * the first time. A food whose every item in this meal was refused is served
-   * but not eaten: it gets `usageCount` only. The stored counters are read from `prepared.catalog`, the
+   * but not eaten: it gets `usageCount` only. A food in `alreadyServed` was
+   * counted as used when its meal was first saved, so it gets no second
+   * `usageCount`. The stored counters are read from `prepared.catalog`, the
    * snapshot taken before any of this ran.
    */
   async function countExposures(
     prepared: NonNullable<Awaited<ReturnType<typeof prepareMeal>>>,
     ids: string[],
+    alreadyServed: ReadonlySet<string> = new Set(),
   ) {
     await runAll(ids.map((id) => () => {
       if (isRefusedOnly(prepared.items, id)) return updateFood(familyId, id, { usageCount: increment(1) });
       const food = prepared.catalog.get(id)!;
       return updateFood(familyId, id, {
-        usageCount: increment(1),
+        ...(alreadyServed.has(id) ? {} : { usageCount: increment(1) }),
         exposureCount: increment(1),
         lastTriedAt: prepared.stamp,
         ...(food.firstTriedAt ? {} : { firstTriedAt: prepared.stamp }),
@@ -519,7 +522,13 @@ export function EventModal(props: EventModalProps) {
           // double-counted.
           const previousFoodIds = new Set((editEvent as MealEvent).items.map((i) => i.foodId));
           const idsToCount = prepared.uniqueIds.filter((id) => !previousFoodIds.has(id));
-          await countExposures(prepared, idsToCount);
+          // A food refused in the stored meal and eaten in the edited one was
+          // served but never an exposure: count it now. The reverse (eaten
+          // corrected to refused) cannot be undone: counters never decrease.
+          const storedItems = (editEvent as MealEvent).items;
+          const nowEaten = prepared.uniqueIds.filter((id) =>
+            isRefusedOnly(storedItems, id) && !isRefusedOnly(prepared.items, id));
+          await countExposures(prepared, [...idsToCount, ...nowEaten], new Set(nowEaten));
           setSaved(true);
           setTimeout(onClose, 1000);
           return;
