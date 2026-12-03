@@ -58,17 +58,29 @@ export function foodFromSeed(
 }
 
 /**
- * The seed row's natural unit and piece weight, joined by id on read. foodFromSeed leaves them
- * out on purpose: they stay in the committed seed, so no rules change, no migration, and a
- * corrected weight reaches every catalog and every past meal. A stored copy is ignored, so the
- * seed stays the single source.
+ * The seed row joined by id on read, in memory only: nothing joined is written back. A seed food
+ * (nutrientSource 'seed') takes the seed's nutrients, group, piece weight, grams per tsp and stage,
+ * and the union of stored and seed allergens (stored first), so a correction to the seed reaches
+ * every food a family already eats. A manual food keeps its own values. The natural unit and piece
+ * weight always come from the seed: foodFromSeed leaves them out on purpose, and a stored copy is
+ * ignored, so the seed stays the single source.
  */
-function withSeedUnits(stored: Food): Food {
+function withSeed(stored: Food): Food {
   const food = { ...stored };
   delete food.unit;
   delete food.gramsPerPiece;
   const seed = seedById.get(food.id);
-  return seed ? { ...food, ...unitFields(seed) } : food;
+  if (!seed) return food;
+  const joined = { ...food, ...unitFields(seed) };
+  if (food.nutrientSource !== 'seed') return joined;
+  return {
+    ...joined,
+    group: seed.group,
+    nutrients: seed.nutrients,
+    gramsPerTsp: seed.gramsPerTsp,
+    minStage: seed.minStage,
+    allergens: [...new Set([...food.allergens, ...seed.allergens])],
+  };
 }
 
 export function isValidFoodData(data: Record<string, unknown>): boolean {
@@ -139,7 +151,7 @@ export function subscribeToFoods(
       for (const d of snapshot.docs) {
         const raw = d.data();
         if (!isValidFoodData(raw)) continue;
-        foods.push(withSeedUnits(repairCustomFood({ id: d.id, ...raw } as Food)));
+        foods.push(withSeed(repairCustomFood({ id: d.id, ...raw } as Food)));
       }
       callback({
         foods,

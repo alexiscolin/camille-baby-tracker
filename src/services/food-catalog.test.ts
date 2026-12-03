@@ -136,6 +136,51 @@ describe('subscribeToFoods', () => {
     expect(crepe).not.toHaveProperty('gramsPerPiece');
   });
 
+  describe('seed corrections', () => {
+    it('should take the group and the nutrients from the seed for a seed food', () => {
+      const sesame = seedRow('sesame-paste');
+      const [food] = read([
+        stored(sesame, { group: 'other', nutrients: { ...sesame.nutrients, ironMg: 0 } }),
+      ]);
+      expect(food.group).toBe(sesame.group);
+      expect(food.nutrients).toEqual(sesame.nutrients);
+    });
+
+    it('should return the union of stored and seed allergens, stored first', () => {
+      const milk = { ...seedRow('milk-whole'), allergens: ['milk' as const] };
+      expect(milk.allergens).toEqual(['milk']);
+      const [food] = read([stored(seedRow('milk-whole'), { allergens: ['egg'] })]);
+      expect(food.allergens).toEqual(['egg', ...seedRow('milk-whole').allergens]);
+      expect(food.allergens).toEqual(['egg', 'milk']);
+    });
+
+    it('should take gramsPerTsp and minStage from the seed', () => {
+      const sesame = seedRow('sesame-paste');
+      const [food] = read([stored(sesame, { gramsPerTsp: 99, minStage: 4 })]);
+      expect(food.gramsPerTsp).toBe(sesame.gramsPerTsp);
+      expect(food.minStage).toBe(sesame.minStage);
+    });
+
+    it('should keep the stored nutrients, group and allergens of a manual food with a seed id', () => {
+      const sesame = seedRow('sesame-paste');
+      const nutrients = { ...sesame.nutrients, ironMg: 0 };
+      const [food] = read([
+        stored(sesame, { name: 'Home mix', nutrientSource: 'manual', group: 'other', nutrients, allergens: ['egg'], gramsPerTsp: 99 }),
+      ]);
+      expect(food.group).toBe('other');
+      expect(food.nutrients).toEqual(nutrients);
+      expect(food.allergens).toEqual(['egg']);
+      expect(food.gramsPerTsp).toBe(99);
+    });
+
+    it('should leave a food with no seed row unchanged', () => {
+      const [food] = read([stored({ ...seed, id: 'home-soup', name: 'Home soup' }, { group: 'other', allergens: ['egg'] })]);
+      expect(food.group).toBe('other');
+      expect(food.allergens).toEqual(['egg']);
+      expect(food.nutrients).toEqual(seed.nutrients);
+    });
+  });
+
   // Nutrition is computed on read, so a meal logged before the piece weights existed is corrected:
   // one baby senbei used to count as 30 g, 17 times its iron.
   it('should weigh a past meal that logged 1 piece of yasai-haihain at its real weight', () => {
