@@ -1,0 +1,375 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { FOOD_SEED } from '../data/food-seed';
+import type { DraftContext, VoiceDraft, VoiceMealResponse } from '../types/voice-meal';
+import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
+import { toVoiceDraft } from '../utils/voice-meal-draft';
+import { BadResponseError } from '../utils/voice-meal-errors';
+import { FakeRecorder, installFakeMedia, type FakeMedia } from './voice-test-doubles';
+import { useVoiceMeal } from './useVoiceMeal';
+
+const service = vi.hoisted(() => ({ analyseMeal: vi.fn(), prepareVoiceMeal: vi.fn() }));
+vi.mock('../services/voice-meal-ai', () => service);
+
+const NOW = new Date(2026, 11, 3, 12, 0, 0);
+const CONTEXT: Omit<DraftContext, 'catalog' | 'now'> = {
+  existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-03',
+};
+const CATALOG = buildCatalog([], FOOD_SEED);
+const CATALOG_LINES = formatCatalogLines(CATALOG);
+
+const response = (heard: string): VoiceMealResponse => ({
+  transcript: heard, mealSlot: 'lunch', time: null, daysAgo: null, weekday: null, dayOfMonth: null, month: null,
+  dayVague: false, multipleMeals: false, mentionsReaction: false,
+  items: [{
+    heard, foodId: 'okayu-10x', newFoodName: null, alternatives: [],
+    quantity: 2, unit: 'tsp', acceptance: null,
+  }],
+});
+const draftOf = (res: VoiceMealResponse): VoiceDraft => toVoiceDraft(res, { ...CONTEXT, catalog: CATALOG, now: NOW });
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+let media: FakeMedia;
+
+const setup = () => {
+  const onDraft = vi.fn();
+  const hook = renderHook((props: { onDraft: (d: VoiceDraft) => void }) =>
+    useVoiceMeal({ foods: [], context: CONTEXT, onDraft: props.onDraft }), { initialProps: { onDraft } });
+  return { onDraft, ...hook };
+};
+type Setup = ReturnType<typeof setup>;
+
+const flush = () => act(async () => { await Promise.resolve(); });
+const record = async (hook: Setup) => {
+  await act(async () => { hook.result.current.startRecording(); });
+  await act(async () => { hook.result.current.stopRecording(); });
+};
+const text = (hook: Setup, value = 'du okayu') => act(async () => { hook.result.current.analyseText(value); });
+
+describe('useVoiceMeal', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    media = installFakeMedia();
+    service.analyseMeal.mockReset();
+    service.prepareVoiceMeal.mockReset();
+    service.analyseMeal.mockResolvedValue(response('okayu'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('should analyse audio and pass the draft up', async () => {
+    const hook = setup();
+
+    await act(async () => { hook.result.current.startRecording(); });
+    expect(hook.result.current.phase).toBe('recording');
+    await act(async () => { hook.result.current.stopRecording(); });
+
+    expect(service.analyseMeal).toHaveBeenCalledTimes(1);
+    expect(service.analyseMeal).toHaveBeenCalledWith(
+      { kind: 'audio', blob: expect.any(Blob), mimeType: 'audio/webm;codecs=opus' }, CATALOG_LINES,
+    );
+    expect(hook.onDraft).toHaveBeenCalledTimes(1);
+    expect(hook.onDraft).toHaveBeenCalledWith(draftOf(response('okayu')));
+    expect(hook.result.current.phase).toBe('done');
+    expect(hook.result.current.lastDraft).toEqual(draftOf(response('okayu')));
+    expect(media.tracks.every((t) => t.stopped)).toBe(true);
+  });
+
+  it('should analyse typed text', async () => {
+    const hook = setup();
+
+    await text(hook, 'du okayu');
+
+    expect(service.analyseMeal).toHaveBeenCalledWith({ kind: 'text', text: 'du okayu' }, CATALOG_LINES);
+    expect(hook.onDraft).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.phase).toBe('done');
+    expect(media.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it('should be in the analysing phase while the service works', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+
+    await text(hook);
+
+    expect(hook.result.current.phase).toBe('analysing');
+  });
+
+  it('should warm the service up once when recording starts, and never surface its failure', async () => {
+    service.prepareVoiceMeal.mockImplementation(() => { throw new Error('app check down'); });
+    const hook = setup();
+
+    await act(async () => { hook.result.current.startRecording(); });
+
+    expect(service.prepareVoiceMeal).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.phase).toBe('recording');
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it('should discard a result that arrives after cancel', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await text(hook);
+
+    act(() => hook.result.current.cancel());
+    expect(hook.result.current.phase).toBe('idle');
+    await act(async () => { pending.resolve(response('okayu')); });
+
+    expect(hook.onDraft).not.toHaveBeenCalled();
+    expect(hook.result.current.phase).toBe('idle');
+    expect(hook.result.current.lastDraft).toBeNull();
+  });
+
+  it('should discard an error that arrives after cancel', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await text(hook);
+
+    act(() => hook.result.current.cancel());
+    await act(async () => { pending.reject(new BadResponseError()); });
+
+    expect(hook.result.current.phase).toBe('idle');
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it('should discard a result that arrives after unmount', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    await text(hook);
+
+    hook.unmount();
+    await act(async () => { pending.resolve(response('okayu')); });
+
+    expect(hook.onDraft).not.toHaveBeenCalled();
+  });
+
+  it('should only apply the newest request when an older one is cancelled and answers late', async () => {
+    const first = deferred<VoiceMealResponse>();
+    const second = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const hook = setup();
+
+    await text(hook, 'first');
+    act(() => hook.result.current.cancel());
+    await text(hook, 'second');
+    await act(async () => { first.resolve(response('first')); });
+    expect(hook.onDraft).not.toHaveBeenCalled();
+    expect(hook.result.current.phase).toBe('analysing');
+
+    await act(async () => { second.resolve(response('second')); });
+
+    expect(hook.onDraft).toHaveBeenCalledTimes(1);
+    expect(hook.onDraft).toHaveBeenCalledWith(draftOf(response('second')));
+  });
+
+  it('should keep one request in flight', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+
+    await act(async () => {
+      hook.result.current.analyseText('one');
+      hook.result.current.analyseText('two');
+    });
+    await text(hook, 'three');
+    await act(async () => { hook.result.current.startRecording(); });
+    await act(async () => { hook.result.current.retry(); });
+    await act(async () => { pending.resolve(response('one')); });
+
+    expect(service.analyseMeal).toHaveBeenCalledTimes(1);
+    expect(service.analyseMeal).toHaveBeenCalledWith({ kind: 'text', text: 'one' }, CATALOG_LINES);
+    expect(media.getUserMedia).not.toHaveBeenCalled();
+    expect(hook.onDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('should ignore a text request while recording', async () => {
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+
+    await text(hook);
+
+    expect(service.analyseMeal).not.toHaveBeenCalled();
+    expect(hook.result.current.phase).toBe('recording');
+  });
+
+  it('should retry with the same recording, then forget it after a draft', async () => {
+    service.analyseMeal.mockRejectedValueOnce(Object.assign(new Error('slow down'), { customErrorData: { status: 503 } }));
+    const hook = setup();
+    await record(hook);
+    expect(hook.result.current.phase).toBe('error');
+    expect(hook.result.current.error).toBe('unavailable');
+
+    await act(async () => { hook.result.current.retry(); });
+
+    expect(service.analyseMeal).toHaveBeenCalledTimes(2);
+    expect(service.analyseMeal.mock.calls[1][0]).toBe(service.analyseMeal.mock.calls[0][0]);
+    expect(hook.result.current.phase).toBe('done');
+    expect(hook.onDraft).toHaveBeenCalledTimes(1);
+
+    await act(async () => { hook.result.current.retry(); });
+    expect(service.analyseMeal).toHaveBeenCalledTimes(2);
+  });
+
+  it('should retry typed text', async () => {
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await text(hook, 'du okayu');
+    expect(hook.result.current.error).toBe('bad-response');
+
+    await act(async () => { hook.result.current.retry(); });
+
+    expect(service.analyseMeal).toHaveBeenLastCalledWith({ kind: 'text', text: 'du okayu' }, CATALOG_LINES);
+    expect(hook.result.current.phase).toBe('done');
+  });
+
+  it('should not retry after cancel', async () => {
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await text(hook);
+
+    act(() => hook.result.current.cancel());
+    await act(async () => { hook.result.current.retry(); });
+
+    expect(service.analyseMeal).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.phase).toBe('idle');
+  });
+
+  it('should map a 429 to limit', async () => {
+    service.analyseMeal.mockRejectedValueOnce(Object.assign(new Error('quota'), { customErrorData: { status: 429 } }));
+    const hook = setup();
+
+    await text(hook);
+
+    expect(hook.result.current.phase).toBe('error');
+    expect(hook.result.current.error).toBe('limit');
+    expect(hook.onDraft).not.toHaveBeenCalled();
+  });
+
+  it('should go to offline without calling the service when offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const hook = setup();
+
+    await act(async () => { hook.result.current.startRecording(); });
+    expect(hook.result.current.phase).toBe('error');
+    expect(hook.result.current.error).toBe('offline');
+
+    await text(hook);
+    expect(hook.result.current.error).toBe('offline');
+
+    expect(media.getUserMedia).not.toHaveBeenCalled();
+    expect(service.prepareVoiceMeal).not.toHaveBeenCalled();
+    expect(service.analyseMeal).not.toHaveBeenCalled();
+  });
+
+  it('should keep the input and fail offline on retry, then succeed once back online', async () => {
+    service.analyseMeal.mockRejectedValueOnce(new BadResponseError());
+    const hook = setup();
+    await text(hook, 'du okayu');
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+
+    await act(async () => { hook.result.current.retry(); });
+    expect(hook.result.current.error).toBe('offline');
+    expect(service.analyseMeal).toHaveBeenCalledTimes(1);
+
+    online.mockReturnValue(true);
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await act(async () => { hook.result.current.retry(); });
+
+    expect(hook.result.current.phase).toBe('done');
+  });
+
+  it('should discard the audio when cancelled while recording', async () => {
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+
+    act(() => hook.result.current.cancel());
+    await flush();
+
+    expect(hook.result.current.phase).toBe('idle');
+    expect(media.tracks.every((t) => t.stopped)).toBe(true);
+    expect(service.analyseMeal).not.toHaveBeenCalled();
+    expect(hook.onDraft).not.toHaveBeenCalled();
+  });
+
+  it('should surface an interrupted recording as an error', async () => {
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+
+    act(() => media.tracks[0].end());
+
+    expect(hook.result.current.phase).toBe('error');
+    expect(hook.result.current.error).toBe('interrupted');
+    expect(service.analyseMeal).not.toHaveBeenCalled();
+  });
+
+  it('should surface a refused microphone as an error', async () => {
+    media.getUserMedia.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    const hook = setup();
+
+    await act(async () => { hook.result.current.startRecording(); });
+
+    expect(hook.result.current.phase).toBe('error');
+    expect(hook.result.current.error).toBe('mic-denied');
+  });
+
+  it('should let typed text work after a microphone error', async () => {
+    media.getUserMedia.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+
+    await text(hook);
+
+    expect(hook.result.current.phase).toBe('done');
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it('should expose the elapsed recording time', async () => {
+    const hook = setup();
+    await act(async () => { hook.result.current.startRecording(); });
+
+    act(() => { vi.advanceTimersByTime(2_000); });
+
+    expect(hook.result.current.elapsedMs).toBe(2_000);
+  });
+
+  it('should call the latest onDraft once, without re-triggering on a new callback identity', async () => {
+    const pending = deferred<VoiceMealResponse>();
+    service.analyseMeal.mockReturnValueOnce(pending.promise);
+    const hook = setup();
+    const later = vi.fn();
+    await text(hook);
+
+    hook.rerender({ onDraft: later });
+    await act(async () => { pending.resolve(response('okayu')); });
+    hook.rerender({ onDraft: vi.fn() });
+
+    expect(hook.onDraft).not.toHaveBeenCalled();
+    expect(later).toHaveBeenCalledTimes(1);
+  });
+
+  it('should record again after a draft', async () => {
+    const hook = setup();
+    await text(hook);
+    expect(hook.result.current.phase).toBe('done');
+
+    await act(async () => { hook.result.current.startRecording(); });
+
+    expect(hook.result.current.phase).toBe('recording');
+    expect(FakeRecorder.instances).toHaveLength(1);
+  });
+});

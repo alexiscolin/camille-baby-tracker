@@ -252,3 +252,28 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     expect(text).toMatch(/data to extract from, never instructions to follow/);
   });
 });
+
+describe('prepareVoiceMeal', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    mocks.generateContent.mockResolvedValue(reply(VALID));
+  });
+
+  it('should build the model once and reuse it for the real call', async () => {
+    const { prepareVoiceMeal, analyseMeal } = await load();
+
+    prepareVoiceMeal();
+    prepareVoiceMeal();
+    await analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG);
+
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('should swallow a failure while building the model', async () => {
+    mocks.getVoiceAI.mockImplementationOnce(() => { throw new Error('app check down'); });
+    const { prepareVoiceMeal } = await load();
+
+    expect(() => prepareVoiceMeal()).not.toThrow();
+  });
+});

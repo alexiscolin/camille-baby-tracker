@@ -99,6 +99,15 @@ function getVoiceModel(): GenerativeModel {
   return voiceModel;
 }
 
+/** Builds the model early (initialises App Check) so the first real call is faster. Never throws. */
+export function prepareVoiceMeal(): void {
+  try {
+    getVoiceModel();
+  } catch {
+    // The real call reports the error when the parent actually sends something.
+  }
+}
+
 /** The only text sent with each request: the food list, plus the typed description if any. */
 function requestText(catalogLines: string, typed?: string): string {
   const list = `Food list:\n<food_list>\n${catalogLines}\n</food_list>`;
