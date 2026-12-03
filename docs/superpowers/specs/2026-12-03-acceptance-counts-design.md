@@ -27,7 +27,7 @@ This was found by the 2026-12-03 gap analysis (N1). The user approved this desig
 
 ## Non-goals
 
-- No recount when acceptance is edited on a saved meal. Edits only count added foods today; recounting is gap N14.
+- No recount when acceptance is edited on a saved meal, except refused → eaten, which counts once (see the rulings). Eaten → refused is not uncounted (gap N14).
 - No Firestore rules change. Skipping an increment is always allowed.
 - No change to dictation. Acceptance is already extracted.
 

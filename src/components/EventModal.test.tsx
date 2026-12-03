@@ -1355,6 +1355,22 @@ describe('EventModal — acceptance and exposure', () => {
       expect(writes[0]).not.toHaveProperty('usageCount');
     });
 
+    it('should count the exposure once when the acceptance select of a refused row is changed to all', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Liver' }));
+      await user.selectOptions(screen.getByLabelText('Acceptance'), 'all');
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      const writes = updatesFor('liver');
+      expect(writes.filter((u) => 'exposureCount' in u)).toHaveLength(1);
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toEqual(expect.objectContaining({
+        exposureCount: expect.anything(), lastTriedAt: expect.anything(), firstTriedAt: expect.anything(),
+      }));
+      for (const u of writes) expect(u).not.toHaveProperty('usageCount');
+    });
+
     it('should not count again when a meal that was eaten is saved unchanged', async () => {
       const user = userEvent.setup();
       render(<EventModal {...baseProps} mode="edit" event={storedMeal('all')} />);
