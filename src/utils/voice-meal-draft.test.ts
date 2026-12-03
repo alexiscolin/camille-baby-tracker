@@ -558,6 +558,15 @@ describe('toVoiceDraft', () => {
       expect(d.ready.map((r) => r.foodId)).toEqual(['egg-yolk', 'egg-white', 'banana']);
       expect(d.hints).toEqual(['duplicate']);
     });
+    it('should keep 12 and hint overflow when the model lists 14 foods for an empty meal', () => {
+      const catalog: CatalogEntry[] = Array.from({ length: 14 }, (_, i) => (
+        { id: `food-${i}`, name: `Food ${i}`, usageCount: 1, allergens: [] }));
+      const items = catalog.map((e) => item({ heard: e.name, foodId: e.id }));
+      const d = toVoiceDraft(res({ items }), ctx({ catalog, capacity: 12 }));
+      expect(d.ready.map((r) => r.foodId)).toEqual(catalog.slice(0, 12).map((e) => e.id));
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['overflow']);
+    });
     it('should not hint overflow when everything fits exactly', () => {
       const d = toVoiceDraft(res({ items: [item(), item({ foodId: 'banana' })] }), ctx({ capacity: 2 }));
       expect(d.ready).toHaveLength(2);

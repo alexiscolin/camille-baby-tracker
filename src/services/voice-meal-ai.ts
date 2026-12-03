@@ -1,6 +1,6 @@
 import { getGenerativeModel, Schema, ThinkingLevel, type GenerativeModel, type InlineDataPart } from 'firebase/ai';
 import { getVoiceAI } from './ai-client';
-import { MAX_MEAL_ITEMS, MEAL_SLOTS } from '../types/food';
+import { MEAL_SLOTS } from '../types/food';
 import { MAX_VOICE_TEXT_LENGTH, type VoiceInput, type VoiceMealResponse } from '../types/voice-meal';
 import { BadResponseError, normalizeAudioMime } from '../utils/voice-meal-errors';
 import { ACCEPTANCES, MAX_ALTERNATIVES, parseVoiceMealResponse, UNITS, WEEKDAYS } from '../utils/voice-meal-response';
@@ -24,6 +24,11 @@ export const VOICE_MAX_OUTPUT_TOKENS = 4096;
 export const VOICE_REQUEST_TIMEOUT_MS = 30_000;
 /** App-side deadline over the whole analysis: reCAPTCHA, App Check token, then the request. */
 export const ANALYSIS_DEADLINE_MS = 45_000;
+/**
+ * Items the model may return: more than the 12 a meal holds (MAX_MEAL_ITEMS), so the draft sees
+ * the foods past its capacity and says they were dropped instead of losing them silently.
+ */
+const MAX_RESPONSE_ITEMS = 20;
 
 export const VOICE_MEAL_INSTRUCTIONS = `You extract one baby meal from a parent's description and return it as JSON that follows the response schema.
 
@@ -38,7 +43,7 @@ Language
 Meal
 - Extract one meal. If more than one meal is described, extract only the first one and set multipleMeals to true.
 - transcript: what was said, word for word, in the language it was said.
-- items: one entry per food that was said, at most ${MAX_MEAL_ITEMS}. Never add a food that was not said. No food said: an empty list.
+- items: one entry per food that was said: list every food said. Never add a food that was not said. No food said: an empty list.
 
 Each food
 - heard: the words used for this food, as spoken.
@@ -82,7 +87,7 @@ export const VOICE_MEAL_SCHEMA = Schema.object({
     multipleMeals: Schema.boolean(),
     mentionsReaction: Schema.boolean(),
     items: Schema.array({
-      maxItems: MAX_MEAL_ITEMS,
+      maxItems: MAX_RESPONSE_ITEMS,
       items: Schema.object({
         properties: {
           heard: Schema.string(),
