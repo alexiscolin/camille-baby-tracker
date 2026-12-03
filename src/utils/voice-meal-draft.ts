@@ -54,8 +54,11 @@ const LEADING_ARTICLE = /^(?:de l['’]\s*|(?:du|de la|des|une|un)\s+)/;
 /** Spaces, punctuation and symbols around the words: quotes, a final full stop. */
 const SURROUNDING_PUNCTUATION = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
 
-/** Words reduced for a name comparison: lower case, no accents, single spaces, no article. */
-function comparable(words: string): string {
+/**
+ * Words reduced for a name comparison: lower case, no accents, single spaces, no article.
+ * Exported for the test that pins which generic words are seed food names.
+ */
+export function comparable(words: string): string {
   return words
     .toLowerCase()
     .normalize('NFD')

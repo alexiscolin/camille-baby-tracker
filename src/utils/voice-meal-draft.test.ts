@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { toVoiceDraft } from './voice-meal-draft';
+import { comparable, toVoiceDraft } from './voice-meal-draft';
 import { parseVoiceMealResponse } from './voice-meal-response';
 import { buildCatalog } from './voice-meal-catalog';
 import { FOOD_SEED } from '../data/food-seed';
@@ -705,5 +705,34 @@ describe('toVoiceDraft', () => {
       expect(d.time).toBeUndefined();
       expect(d.hints).toEqual(['day-unclear']);
     });
+  });
+});
+
+describe('comparable', () => {
+  const seedNames = FOOD_SEED.flatMap((food) =>
+    [food.name, food.nameJa].filter((name): name is string => Boolean(name)).map((name) => ({ id: food.id, name: comparable(name) })));
+  const seedFoodsNamed = (word: string) => seedNames.filter((n) => n.name === comparable(word)).map((n) => n.id);
+
+  // A generic word that is also a seed food's exact name or Japanese name would skip the variant
+  // question whenever the model picks that food (the exact-name backstop).
+  it.each(['tofu', '豆腐', 'œuf', '卵', 'okayu', 'nouilles'])('should find no seed food named the generic « %s »', (word) => {
+    expect(seedFoodsNamed(word)).toEqual([]);
+  });
+
+  it('should find only mung bean sprouts named « もやし », the one generic word that is a seed name', () => {
+    expect(seedFoodsNamed('もやし')).toEqual(['moyashi-boiled']);
+  });
+
+  it('should still ask « もやし » against every seed variant whose name contains the word', () => {
+    const catalog = buildCatalog([], FOOD_SEED);
+    const containing = catalog
+      .filter((e) => e.id !== 'moyashi-boiled' && [e.name, e.nameJa].some((name) => name !== undefined && comparable(name).includes('もやし')))
+      .map((e) => e.id);
+    expect(containing).toContain('soybean-sprouts-boiled');
+    for (const alternative of containing) {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'もやし', foodId: 'moyashi-boiled', alternatives: [alternative] })] }), ctx({ catalog }));
+      expect(d.ready, alternative).toEqual([]);
+      expect(d.questions[0].pick?.kind, alternative).toBe('variant');
+    }
   });
 });
