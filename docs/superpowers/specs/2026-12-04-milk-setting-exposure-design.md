@@ -38,7 +38,14 @@ This was found by the 2026-12-03 gap analysis (N10). The user approved the appro
 
 ## Known limit
 
-**Hypoallergenic formula.** A baby on hypoallergenic formula (ペプチドミルク or アレルギー用ミルク) whose milk allergy is not recorded in the app would be credited too. The setting cannot tell formula types apart. Recording the milk allergy as suspected or confirmed in the app keeps the flag in charge.
+**No credit when it could mask a milk problem.** `dailyMilkCredit(source, eczema, foods)` is the single source of the flag. It is true only when `dailyMilkExposure(source)` holds, the baby has no eczema, and no milk-carrying food has a status of `watch`, `suspected`, `confirmed_allergy` or `avoid`.
+- A flagged milk on formula likely means hypoallergenic formula (ペプチドミルク or アレルギー用ミルク).
+- With eczema the "introduce milk with your doctor" gate stays: a partially hydrolysed formula is common and does not prove tolerance of intact milk protein.
+- The setting cannot tell formula types apart, so a hypoallergenic formula with no recorded flag and no eczema is still credited. Recording the milk allergy in the app removes the credit.
+
+**Pacing.** With the credit, a first dairy food is not a new allergen for pacing: it neither opens the few-days wait (`getPace`) nor takes a spacing slot in the shopping plan.
+
+**Display.** A credited milk with no logged dairy reads `Introduced (daily {name})` on the tile and in the sheet's Status row.
 
 ## Non-goals
 

@@ -34,6 +34,28 @@ export type NextFoodsInput = {
   dailyMilk?: boolean;
 };
 
+const MILK_FLAGS: readonly FoodStatus[] = ['confirmed_allergy', 'avoid', 'suspected', 'watch'];
+
+/**
+ * Whether the milk setting may stand in for logged dairy. Not when milk is flagged
+ * (formula is then likely hypoallergenic) nor with eczema (a partially hydrolysed
+ * formula does not prove tolerance, and the doctor gate must stay).
+ */
+export function dailyMilkCredit(source: MilkSource, eczema: boolean, foods: Food[]): boolean {
+  if (!dailyMilkExposure(source) || eczema) return false;
+  const milkFoods = foods.filter((f) => f.allergens.includes('milk'));
+  const status = effectiveStatus({
+    status: rollupStatus(milkFoods),
+    exposureCount: milkFoods.reduce((sum, f) => sum + f.exposureCount, 0),
+  });
+  return !MILK_FLAGS.includes(status);
+}
+
+/** What the daily milk is called to a parent: mixed feeding counts as formula. */
+export function dailyMilkName(source: MilkSource): 'formula' | "cow's milk" {
+  return source === 'cow' ? "cow's milk" : 'formula';
+}
+
 /** Formula, mixed and cow's milk are cow's milk protein every day; breast milk and none are not. */
 export function dailyMilkExposure(source: MilkSource): boolean {
   return source === 'formula' || source === 'mixed' || source === 'cow';
@@ -170,7 +192,7 @@ function rollupStatus(foods: Food[]): FoodStatus {
  * Pace informs; it never hides a suggestion. A paced allergen counts as new
  * on the day its first food was tried.
  */
-export function getPace(foods: Food[], now: Date): Pace {
+export function getPace(foods: Food[], now: Date, dailyMilk = false): Pace {
   const tried = foods.filter(isIntroduced);
   const newToday = tried.find((f) => isSameDay(f.firstTriedAt.toDate(), now)) ?? null;
 
@@ -179,6 +201,8 @@ export function getPace(foods: Food[], now: Date): Pace {
     const at = f.firstTriedAt.toDate();
     for (const a of f.allergens) {
       if (!isAllergen(a) || !isPacedAllergen(a)) continue;
+      // Milk already reaches her every day, so a first dairy food is not a new allergen.
+      if (dailyMilk && a === 'milk') continue;
       const current = firstByAllergen.get(a);
       if (!current || at < current.at) firstByAllergen.set(a, { name: f.name, at });
     }
@@ -246,7 +270,7 @@ export function rankNextFoods(
   if (dailyMilk) introducedAllergens.add('milk');
   const introducedGroups = new Set(introduced.map((f) => f.group));
   const holdBackMap = buildHoldBackMap(foods);
-  const pace = getPace(foods, now);
+  const pace = getPace(foods, now, dailyMilk);
   const doctorAllergens = new Set<Allergen>([
     ...ASK_DOCTOR_ALLERGENS,
     ...(progress.eczema ? ECZEMA_DOCTOR_ALLERGENS : []),

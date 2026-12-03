@@ -23,12 +23,23 @@ const STATUS_CLASS: Record<FoodStatus, string> = {
   untried: styles.none,
 };
 
+/** A milk credited by the setting alone has no logged taste, so "Not introduced" would contradict it. */
+function creditedAlone(status: AllergenStatus): boolean {
+  return status.viaMilk === true && status.status === 'untried' && status.exposureCount === 0;
+}
+
+function statusText(status: AllergenStatus, milkName: string): string {
+  return creditedAlone(status) ? `Introduced (daily ${milkName})` : statusLabel(status);
+}
+
 interface AllergenGridProps {
   statuses: AllergenStatus[];
+  /** What the daily milk is called, e.g. "formula"; shown only for a credited milk. */
+  milkName: string;
   onSelect: (status: AllergenStatus) => void;
 }
 
-export function AllergenGrid({ statuses, onSelect }: AllergenGridProps) {
+export function AllergenGrid({ statuses, milkName, onSelect }: AllergenGridProps) {
   return (
     <div>
       <div className={styles.grid}>
@@ -39,11 +50,11 @@ export function AllergenGrid({ statuses, onSelect }: AllergenGridProps) {
             data-testid="allergen-token"
             className={[
               styles.token,
-              STATUS_CLASS[s.status],
+              creditedAlone(s) ? styles.clear : STATUS_CLASS[s.status],
               s.mandatory ? styles.mandatory : '',
               s.needsMaintenance ? styles.lapsed : '',
             ].join(' ')}
-            aria-label={`${ALLERGEN_LABELS[s.allergen]} — ${statusLabel(s)}`}
+            aria-label={`${ALLERGEN_LABELS[s.allergen]} — ${statusText(s, milkName)}`}
             onClick={() => onSelect(s)}
           >
             {s.introduced && <Check size={12} aria-hidden data-testid="introduced-check" />}
@@ -68,8 +79,8 @@ interface AllergenSheetProps {
   /** How many catalog foods carry this allergen — 0 means nothing to update. */
   foodCount: number;
   onClose: () => void;
-  /** What the daily milk is called in the sheet, e.g. "formula"; read only when `status.viaMilk`. */
-  milkName?: string;
+  /** What the daily milk is called, e.g. "formula"; shown only when `status.viaMilk`. */
+  milkName: string;
   /** `null` clears a manual status back to whatever the log supports. */
   onSetStatus: (allergen: Allergen, status: FoodStatus | null) => void;
 }
@@ -96,7 +107,7 @@ export function AllergenSheet({ status, foodCount, onClose, milkName, onSetStatu
   }, [onClose]);
 
   const rows: [string, string][] = [
-    ['Status', statusLabel(status)],
+    ['Status', statusText(status, milkName)],
     ['First tried', status.firstTriedAt ? format(status.firstTriedAt, 'd MMM yyyy') : '—'],
     ['Last eaten', status.viaMilk ? `Daily (${milkName})` : status.lastTriedAt ? format(status.lastTriedAt, 'd MMM yyyy') : '—'],
     ['Exposures logged', String(status.exposureCount)],

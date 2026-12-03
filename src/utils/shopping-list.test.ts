@@ -87,6 +87,20 @@ describe('buildShoppingList', () => {
     expect(lines(true).some((l) => l.foodId === 'plain-yoghurt' && l.reason === 'maintenance')).toBe(false);
   });
 
+  it('should not let a dairy food use a new-allergen slot when milk is credited', () => {
+    const foods = [fromSeed('okayu-5x', 40), fromSeed('carrot', 30), fromSeed('silken-tofu', 20), fromSeed('cod', 15),
+      fromSeed('egg-yolk', 14), fromSeed('udon-boiled', 12), fromSeed('tuna-boiled', 10)];
+    const planned = (dailyMilk: boolean) => {
+      const list = build(progress(), foods, NOW, dailyMilk);
+      return [...(list?.grain ?? []), ...(list?.vegFruit ?? []), ...(list?.protein ?? [])]
+        .filter((l) => l.reason === 'new');
+    };
+    const dairy = planned(true)
+      .filter((l) => FOOD_SEED.find((s) => s.id === l.foodId)?.allergens.includes('milk'));
+    // Two dairy foods in one week: neither takes the 3-day new-allergen spacing slot.
+    expect(dairy.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('should not add a keep-up line for an allergen already on the list', () => {
     const lapsed = { lastTriedAt: Timestamp.fromDate(subDays(NOW, 10)), usageCount: 9 };
     const foods = [fromSeed('okayu-5x', 40), fromSeed('carrot', 35), fromSeed('silken-tofu', 30, lapsed)];

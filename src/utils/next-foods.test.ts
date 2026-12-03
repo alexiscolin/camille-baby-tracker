@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import { subDays } from 'date-fns';
-import { rankNextFoods, getAllergenStatus, getPace, dailyMilkExposure } from './next-foods';
+import {
+  rankNextFoods, getAllergenStatus, getPace, dailyMilkExposure, dailyMilkCredit, dailyMilkName,
+} from './next-foods';
 import type { NextFoodCandidate } from './next-foods';
 import type { WeaningProgress } from './weaning-progress';
 import { FOOD_SEED } from '../data/food-seed';
@@ -153,7 +155,15 @@ describe('rankNextFoods — allergen policy', () => {
   it('should not pace yoghurt as a new allergen when daily milk already counts', () => {
     const foods = [fromSeed('okayu-5x', 40), fromSeed('silken-tofu', 30), fromSeed('egg-yolk', 1)];
     const yoghurt = find(rankNextFoods({ seed: FOOD_SEED, foods, progress: progress(), now: NOW, dailyMilk: true }), 'plain-yoghurt');
+    expect(yoghurt.readiness).toBe('now');
     expect(yoghurt.reasons.join(' ')).not.toMatch(/between new allergens/i);
+  });
+
+  it('should not pace egg yolk behind a first yoghurt when daily milk counts', () => {
+    const foods = [fromSeed('okayu-5x', 40), fromSeed('silken-tofu', 30), fromSeed('plain-yoghurt', 0)];
+    const input = { seed: FOOD_SEED, foods, progress: progress(), now: NOW };
+    expect(find(rankNextFoods({ ...input, dailyMilk: true }), 'egg-yolk').readiness).toBe('now');
+    expect(find(rankNextFoods(input), 'egg-yolk').readiness).toBe('later');
   });
 
   it('should space new allergens and say from when', () => {
@@ -318,6 +328,46 @@ describe('dailyMilkExposure', () => {
     expect(dailyMilkExposure('cow')).toBe(true);
     expect(dailyMilkExposure('breast')).toBe(false);
     expect(dailyMilkExposure('none')).toBe(false);
+  });
+});
+
+describe('dailyMilkName', () => {
+  it('should call formula and mixed feeding formula, and cow milk cow\'s milk', () => {
+    expect(dailyMilkName('formula')).toBe('formula');
+    expect(dailyMilkName('mixed')).toBe('formula');
+    expect(dailyMilkName('cow')).toBe("cow's milk");
+  });
+});
+
+describe('dailyMilkCredit', () => {
+  const yoghurt = (status: Food['status']) => fromSeed('plain-yoghurt', 30, { status });
+
+  it('should credit a formula-fed baby with no flag and no eczema', () => {
+    expect(dailyMilkCredit('formula', false, [yoghurt('safe')])).toBe(true);
+    expect(dailyMilkCredit('cow', false, [])).toBe(true);
+  });
+
+  it('should not credit breast milk', () => {
+    expect(dailyMilkCredit('breast', false, [])).toBe(false);
+  });
+
+  it('should not credit when milk is flagged', () => {
+    for (const status of ['watch', 'suspected', 'confirmed_allergy', 'avoid'] as const) {
+      expect(dailyMilkCredit('formula', false, [yoghurt(status)]), status).toBe(false);
+    }
+  });
+
+  it('should not credit with eczema', () => {
+    expect(dailyMilkCredit('formula', true, [])).toBe(false);
+  });
+});
+
+describe('getPace — daily milk', () => {
+  it('should not make a first yoghurt the last new allergen', () => {
+    const foods = [fromSeed('plain-yoghurt', 0)];
+    expect(getPace(foods, NOW).lastAllergen?.name).toBeTruthy();
+    expect(getPace(foods, NOW, true).lastAllergen).toBeNull();
+    expect(getPace(foods, NOW, true).allergensOpenFrom).toBeNull();
   });
 });
 

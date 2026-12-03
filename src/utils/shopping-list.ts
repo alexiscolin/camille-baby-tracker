@@ -172,7 +172,8 @@ export function buildShoppingList(input: {
     const slot = slotOf(c.seed.group);
     if (!slot || !slotOpen[slot]) continue;
     if (planned.filter((p) => slotOf(p.group) === slot).length >= NEW_PER_SLOT[slot]) continue;
-    if (c.seed.allergens.some(isPacedAllergen)) {
+    // A credited milk is not new: dairy takes no spacing slot from a genuinely new allergen.
+    if (c.seed.allergens.some((a) => isPacedAllergen(a) && !(dailyMilk && a === 'milk'))) {
       if (planned.length - lastAllergenDay < NEW_ALLERGEN_SPACING_DAYS) continue;
       lastAllergenDay = planned.length;
     }
