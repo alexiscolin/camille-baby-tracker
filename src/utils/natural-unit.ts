@@ -12,10 +12,15 @@ export function newMealItem(food: { id: string; name: string; unit?: SeedUnit })
   return { foodId: food.id, name: food.name, quantity: DEFAULT_AMOUNT[unit], unit };
 }
 
+/** A food's natural unit, only when it has one: no key is ever undefined. */
+export function unitField(food: Pick<NaturalUnitFields, 'unit'>): Pick<NaturalUnitFields, 'unit'> {
+  return food.unit ? { unit: food.unit } : {};
+}
+
 /** A food's natural unit and piece weight, only those it has: no key is ever undefined. */
 export function unitFields(food: NaturalUnitFields): NaturalUnitFields {
   return {
-    ...(food.unit ? { unit: food.unit } : {}),
+    ...unitField(food),
     ...(food.gramsPerPiece ? { gramsPerPiece: food.gramsPerPiece } : {}),
   };
 }

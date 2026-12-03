@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FOOD_SEED } from '../data/food-seed';
-import { newMealItem, unitFields } from './natural-unit';
+import { newMealItem, unitField, unitFields } from './natural-unit';
 
 const seed = (id: string) => FOOD_SEED.find((s) => s.id === id)!;
 
@@ -34,6 +34,13 @@ describe('newMealItem', () => {
     for (const food of FOOD_SEED) {
       expect(newMealItem(food).unit, food.id).toBe(food.unit ?? 'tsp');
     }
+  });
+});
+
+describe('unitField', () => {
+  it('should carry the natural unit only, and no key for a spooned food', () => {
+    expect(unitField(seed('blueberry'))).toEqual({ unit: 'piece' });
+    expect(Object.keys(unitField(seed('banana')))).toEqual([]);
   });
 });
 

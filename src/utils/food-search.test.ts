@@ -71,6 +71,17 @@ describe('rankSuggestions', () => {
     expect(rankSuggestions('ｕｄｏｎ', [], udon).map((r) => r.id)).toEqual(['udon-boiled']);
   });
 
+  // A suggestion starts a new row in its natural unit; the piece weight is read from the catalog, not from it.
+  it('should carry the natural unit of a seed or catalog food, and not its piece weight', () => {
+    const berry = { ...seedFood('blueberry', 'Blueberry'), unit: 'piece', gramsPerPiece: 2.1 } as SeedFood;
+    const strawberry = { ...catalogFood('strawberry', 'Strawberry', 2), unit: 'piece', gramsPerPiece: 16.7 } as Food;
+    const [fromCatalog, fromSeed] = rankSuggestions('berry', [strawberry], [berry]);
+    expect(fromCatalog).toMatchObject({ id: 'strawberry', unit: 'piece' });
+    expect(fromSeed).toMatchObject({ id: 'blueberry', unit: 'piece' });
+    expect(fromCatalog).not.toHaveProperty('gramsPerPiece');
+    expect(fromSeed).not.toHaveProperty('gramsPerPiece');
+  });
+
   it('should give a catalog food the Japanese name of its seed row', () => {
     const result = rankSuggestions('', [catalogFood('carrot', 'Carrot, boiled', 3)],
       [seedFood('carrot', 'Carrot, boiled', 'にんじん')]);
