@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { FOOD_SEED } from '../data/food-seed';
 import { slugify } from '../utils/slugify';
 import { rankSuggestions } from '../utils/food-search';
+import { newMealItem } from '../utils/natural-unit';
 import type { FoodSuggestion } from '../utils/food-search';
 import { MAX_MEAL_ITEMS } from '../types/food';
 import type { Food, MealItem } from '../types/food';
@@ -39,7 +40,7 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
   };
 
   const selectSuggestion = (suggestion: FoodSuggestion) => {
-    commitItem({ foodId: suggestion.id, name: suggestion.name, quantity: 1, unit: 'tsp' });
+    commitItem(newMealItem(suggestion));
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -58,7 +59,8 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
       }
       const trimmed = query.trim();
       if (!trimmed) return;
-      commitItem({ foodId: slugify(trimmed), name: trimmed, quantity: 1, unit: 'tsp' });
+      // A hand-typed food has no natural unit: it is spooned.
+      commitItem(newMealItem({ id: slugify(trimmed), name: trimmed }));
     } else if (event.key === 'Escape') {
       setOpen(false);
     }

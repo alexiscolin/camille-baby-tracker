@@ -36,6 +36,37 @@ describe('FoodTagInput', () => {
     ]);
   });
 
+  it.each([
+    ['ハイハイン', 'yasai-haihain', 1, 'piece'],
+    ['牛乳', 'milk-whole', 50, 'ml'],
+  ] as const)('should start « %s » in its natural unit when picked', async (query, foodId, quantity, unit) => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<FoodTagInput items={[]} onChange={onChange} foods={foods} />);
+    await user.type(screen.getByRole('combobox'), query);
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId, quantity, unit })]);
+  });
+
+  it('should start a catalog food in the unit its seed row gives it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const strawberry = { id: 'strawberry', name: 'Strawberry', group: 'fruit', usageCount: 2, unit: 'piece' } as Food;
+    render(<FoodTagInput items={[]} onChange={onChange} foods={[strawberry]} />);
+    await user.type(screen.getByRole('combobox'), 'straw');
+    await user.click(await screen.findByRole('option', { name: /Strawberry/ }));
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'strawberry', quantity: 1, unit: 'piece' })]);
+  });
+
+  it('should start a hand-typed food at 1 tsp', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<FoodTagInput items={[]} onChange={onChange} foods={foods} />);
+    await user.type(screen.getByRole('combobox'), 'zzz biscuit maison');
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'zzz-biscuit-maison', quantity: 1, unit: 'tsp' })]);
+  });
+
   it('should add the highlighted suggestion on Enter', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

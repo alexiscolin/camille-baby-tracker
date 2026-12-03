@@ -10,9 +10,9 @@ vi.mock('../hooks/useFoods', () => ({ useFoods: vi.fn() }));
 vi.mock('../hooks/useRangeEvents', () => ({ useRangeEvents: vi.fn() }));
 /** Stands in for the meal form: shows which type it opened on and which foods it was given. */
 vi.mock('../components/EventModal', () => ({
-  EventModal: (p: { initialType?: string; initialItems?: { foodId: string }[] }) => (
+  EventModal: (p: { initialType?: string; initialItems?: { foodId: string; quantity: number; unit: string }[] }) => (
     <div role="dialog" aria-label={`${p.initialType} form`}>
-      {(p.initialItems ?? []).map((i) => i.foodId).join(',') || 'no food'}
+      {(p.initialItems ?? []).map((i) => `${i.foodId} ${i.quantity} ${i.unit}`).join(',') || 'no food'}
     </div>
   ),
 }));
@@ -82,6 +82,14 @@ describe('FoodPage', () => {
     render(<FoodPage {...props} />);
     await user.click(await screen.findByRole('button', { name: /log it/i }));
     expect(await screen.findByRole('dialog', { name: 'meal form' })).toHaveTextContent('okayu-10x');
+  });
+
+  it('should start the food from Log it at its natural amount: porridge at 1 tsp', async () => {
+    const user = userEvent.setup();
+    withFoods([]);
+    render(<FoodPage {...props} />);
+    await user.click(await screen.findByRole('button', { name: /log it/i }));
+    expect(await screen.findByRole('dialog', { name: 'meal form' })).toHaveTextContent('okayu-10x 1 tsp');
   });
 
   it('should keep suggesting on a day a new food was already tried', async () => {

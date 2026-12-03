@@ -18,6 +18,7 @@ import { AllergenGrid, AllergenSheet } from '../components/AllergenGrid';
 import { ShoppingList } from '../components/ShoppingList';
 import { IronOutlookCard } from '../components/IronOutlookCard';
 import { ironOutlook } from '../utils/iron-outlook';
+import { newMealItem } from '../utils/natural-unit';
 import { ModalFallback } from '../components/ModalFallback';
 import { withChunkReload } from '../utils/lazy-route';
 import { formatDetailedAge } from '../utils/date';
@@ -77,8 +78,7 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   const [showShopping, setShowShopping] = useState(false);
   /** The meal form being opened: when (the tap), and the foods it starts with (none for a blank meal). */
   const [logDraft, setLogDraft] = useState<{ date: Date; items: MealItem[] } | null>(null);
-  const logFood = (seed: SeedFood) =>
-    setLogDraft({ date: new Date(), items: [{ foodId: seed.id, name: seed.name, quantity: 1, unit: 'tsp' }] });
+  const logFood = (seed: SeedFood) => setLogDraft({ date: new Date(), items: [newMealItem(seed)] });
   const logMeal = () => setLogDraft({ date: new Date(), items: [] });
   const [openAllergen, setOpenAllergen] = useState<AllergenStatus | null>(null);
 
