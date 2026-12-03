@@ -6,7 +6,7 @@ import type {
   CatalogEntry, DraftContext, FoodChoice, VoiceDraft, VoiceHint, VoiceMealResponse,
   VoiceMealResponseItem, VoiceQuestion,
 } from '../types/voice-meal';
-import { shortLabels } from './voice-meal-response';
+import { MAX_ALTERNATIVES, shortLabels } from './voice-meal-response';
 import { resolveSpokenDay } from './spoken-day';
 
 /** Per-unit ceilings: above these the amount is a mis-heard number, not a real one. */
@@ -32,8 +32,9 @@ function toChoices(entries: CatalogEntry[]): FoodChoice[] {
 }
 
 /**
- * Known catalog entries named as alternatives, without the chosen one or repeats. Foods already
- * in the meal stay in: whether to ask is decided on everything the model hesitated between.
+ * Known catalog entries named as alternatives, without the chosen one or repeats, then capped.
+ * Foods already in the meal stay in: whether to ask is decided on everything the model hesitated
+ * between.
  */
 function knownAlternatives(item: VoiceMealResponseItem, catalog: Map<string, CatalogEntry>): CatalogEntry[] {
   const seen = new Set<string | null>([item.foodId]);
@@ -43,6 +44,7 @@ function knownAlternatives(item: VoiceMealResponseItem, catalog: Map<string, Cat
     if (!entry || seen.has(id)) continue;
     seen.add(id);
     entries.push(entry);
+    if (entries.length === MAX_ALTERNATIVES) break;
   }
   return entries;
 }

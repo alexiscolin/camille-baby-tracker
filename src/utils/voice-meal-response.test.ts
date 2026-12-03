@@ -68,9 +68,9 @@ describe('parseVoiceMealResponse', () => {
     expect(r?.items[0].newFoodName).toHaveLength(100);
   });
 
-  it('should keep at most 3 alternatives, dropping the extra ones', () => {
-    const r = parseVoiceMealResponse({ ...base, items: [{ ...item, alternatives: ['a', 'b', 'c', 'd', 'e'] }] });
-    expect(r?.items[0].alternatives).toEqual(['a', 'b', 'c']);
+  it('should keep every string alternative: the cap applies once repeats and unknown ids are dropped', () => {
+    const r = parseVoiceMealResponse({ ...base, items: [{ ...item, alternatives: ['a', 'a', 'b', 'c', 'd', 'e'] }] });
+    expect(r?.items[0].alternatives).toEqual(['a', 'a', 'b', 'c', 'd', 'e']);
   });
 
   it('should drop non-string alternatives', () => {

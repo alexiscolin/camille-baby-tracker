@@ -4,7 +4,10 @@ import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types
 
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
-/** Alternatives kept per food: the schema asks for at most this many, and extras are dropped. */
+/**
+ * Alternatives kept per food: the schema asks for at most this many. The draft applies the cap
+ * once repeats, unknown ids and the chosen id are dropped, so padding cannot push a real one out.
+ */
 export const MAX_ALTERNATIVES = 3;
 
 export const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -44,7 +47,7 @@ function parseItem(raw: unknown): VoiceMealResponseItem | null {
     heard: heard.slice(0, MAX_HEARD),
     foodId,
     newFoodName: newFoodName === null ? null : newFoodName.slice(0, MAX_FOOD_NAME_LENGTH),
-    alternatives: alternatives.filter(isString).slice(0, MAX_ALTERNATIVES),
+    alternatives: alternatives.filter(isString),
     quantity,
     unit,
     acceptance,

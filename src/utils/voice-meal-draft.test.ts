@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { toVoiceDraft } from './voice-meal-draft';
+import { parseVoiceMealResponse } from './voice-meal-response';
 
 // A pure function: building a draft must never start Firebase (no project config needed).
 vi.mock('../services/firebase', () => {
@@ -161,6 +162,23 @@ describe('toVoiceDraft', () => {
         items: [item({ foodId: 'egg-yolk', alternatives: ['egg-yolk', 'egg-white', 'egg-white'] })],
       }), ctx());
       expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-white']);
+    });
+    it('should still ask when padding pushes the real alternative past the cap', () => {
+      // Repeats, an unknown id and the chosen id itself must not use up the 3 alternatives.
+      const parsed = parseVoiceMealResponse({
+        ...res(),
+        items: [item({ heard: 'egg', foodId: 'egg-yolk', alternatives: ['egg-yolk', 'egg-yolk', 'nope', 'egg-white'] })],
+      });
+      expect(parsed).not.toBeNull();
+      const d = toVoiceDraft(parsed as VoiceMealResponse, ctx());
+      expect(d.ready).toEqual([]);
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['egg-yolk', 'egg-white']);
+    });
+    it('should offer at most 3 known alternatives besides the chosen food', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ foodId: 'pumpkin', alternatives: ['ghost', 'carrot', 'carrot', 'banana', 'okayu-7x', 'okayu-5x'] })],
+      }), ctx());
+      expect(d.questions[0].pick?.choices.map((c) => c.foodId)).toEqual(['okayu-7x', 'banana', 'carrot', 'pumpkin']);
     });
     it('should ask when an alternative is used more than the chosen food', () => {
       const d = toVoiceDraft(res({ items: [item({ foodId: 'okayu-5x', alternatives: ['okayu-7x'] })] }), ctx());
