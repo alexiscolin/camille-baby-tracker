@@ -36,10 +36,14 @@ const KEYWORDS: Record<string, string> = {
 };
 
 /**
- * Milks that are not cow milk and have no seed row: read as a longer name, so the containment
- * rule below drops their "milk" (soy milk and breast milk are seed names already).
+ * Plant milks and creams: their "milk" or "cream" is not dairy. The plant itself still counts, from
+ * its seed row or word: almond milk is almond, soya milk soy, cream of wheat wheat.
+ * Breast milk is a seed name already, so its row holds the milk.
  */
-const NOT_COW_MILK = ['coconut milk', 'rice milk', 'oat milk'];
+const NOT_DAIRY = [
+  'almond milk', 'cashew milk', 'coconut milk', 'hemp milk', 'oat milk', 'rice milk', 'soy milk', 'soya milk',
+  'coconut cream', 'rice cream', 'cream of rice', 'chestnut cream', 'cream of wheat',
+];
 
 interface Match {
   text: string;
@@ -67,12 +71,11 @@ function findMatches(name: string, seed: readonly SeedFood[]): Match[] {
     if (folded.includes(keyword)) add(keyword, seed.find((f) => f.id === id));
   }
   const phrase = ` ${typed.join(' ')} `; // whole words: "goat milk" is not "oat milk"
-  for (const milk of NOT_COW_MILK) {
-    if (phrase.includes(` ${milk} `)) matches.push({ text: milk, allergens: [] });
-  }
+  // Only the dairy word of a plant name is dropped: the cream in "almond milk with cream" still counts.
+  const plantWords = new Set(NOT_DAIRY.filter((p) => phrase.includes(` ${p} `)).flatMap((p) => p.split(' ')));
   for (const w of typed) {
     const allergen = IMPLIED_ALLERGENS[w];
-    if (allergen) matches.push({ text: w, allergens: [allergen] });
+    if (allergen && !(allergen === 'milk' && plantWords.has(w))) matches.push({ text: w, allergens: [allergen] });
   }
   return matches;
 }

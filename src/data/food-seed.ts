@@ -36,11 +36,11 @@ export const NUTRIENT_CEILINGS: Record<NutrientKey, number> = {
 
 /**
  * Slug segment → allergen it necessarily implies. Guards the data, and names custom foods' allergens.
- * "milk" and "cream" rely on custom-food's containment rule: soy, breast, coconut, rice and oat
- * milk are read as longer names, so their milk is not cow milk.
+ * "milk" and "cream" are dairy except in a plant name (custom-food's NOT_DAIRY: almond milk, rice
+ * cream) or a seed name (breast milk, cream-style sweetcorn).
  */
 export const IMPLIED_ALLERGENS: Record<string, Allergen> = {
-  tofu: 'soy', natto: 'soy', kinako: 'soy', miso: 'soy', edamame: 'soy',
+  tofu: 'soy', natto: 'soy', kinako: 'soy', miso: 'soy', edamame: 'soy', soya: 'soy',
   udon: 'wheat', somen: 'wheat', bread: 'wheat', wheat: 'wheat', soba: 'buckwheat', buckwheat: 'buckwheat',
   egg: 'egg', eggs: 'egg',
   yoghurt: 'milk', yogurt: 'milk', cheese: 'milk', butter: 'milk', milk: 'milk', cream: 'milk',

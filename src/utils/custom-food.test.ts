@@ -61,12 +61,38 @@ describe('inferCustomFood', () => {
     expect(inferCustomFood(name).allergens).toContain(allergen);
   });
 
-  it.each(['Soy milk', 'Breast milk', 'Coconut milk', 'Rice milk', 'Oat milk', 'coconut-milk'])(
-    'should not read the milk in %s as cow milk',
-    (name) => {
-      expect(inferCustomFood(name).allergens).not.toContain('milk');
-    },
-  );
+  it.each(['Breast milk', 'coconut-milk'])('should not read the milk in %s as cow milk', (name) => {
+    expect(inferCustomFood(name).allergens).not.toContain('milk');
+  });
+
+  // Plant milks and creams: no dairy in them, but the plant keeps its own allergen. An extra milk
+  // on an eaten food would record a false first exposure to milk.
+  it.each([
+    ['Almond milk', ['almond']],
+    ['Cashew milk', ['cashew']],
+    ['Soy milk', ['soy']],
+    ['Soya milk', ['soy']],
+    ['Hemp milk', []],
+    ['Oat milk', []],
+    ['Rice milk', []],
+    ['Coconut milk', []],
+    ['Coconut cream', []],
+    ['Rice cream', []],
+    ['Cream of rice', []],
+    ['Chestnut cream', []],
+    ['Cream of wheat', ['wheat']],
+  ] as const)('should read %s as %j only', (name, allergens) => {
+    expect(inferCustomFood(name).allergens).toEqual(allergens);
+  });
+
+  it('should keep the plant\'s own food group in a plant milk', () => {
+    expect(inferCustomFood('Almond milk').group).toBe(inferCustomFood('Almond').group);
+  });
+
+  it.each([['Almond milk with cream', 'cream'], ['Coconut cream and milk', 'milk']])(
+    'should still read the dairy word outside the plant name in %s (%s)', (name) => {
+      expect(inferCustomFood(name).allergens).toContain('milk');
+    });
 
   it.each(['Goat milk', 'Fermented goat milk'])('should still read %s as milk, though it ends in « oat milk »', (name) => {
     expect(inferCustomFood(name).allergens).toContain('milk');
