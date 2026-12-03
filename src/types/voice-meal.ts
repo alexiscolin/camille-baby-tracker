@@ -15,11 +15,11 @@ export interface VoiceQuestion {
   pick?: { kind: 'variant' | 'unknown'; choices: FoodChoice[] };  // open food question
   food?: FoodChoice;                // set once the food is settled
   amountOpen: boolean;              // true while the amount is still to answer
-  quantity?: number; unit?: FoodUnit; acceptance?: Acceptance;
+  quantity?: number; unit?: FoodUnit; acceptance?: Acceptance;  // unit alone: the unit the open amount is asked in
 }
 export type VoiceHint = 'reaction' | 'multiple-meals' | 'day-unclear' | 'day-changed' | 'time-rejected' | 'duplicate' | 'overflow' | 'empty';
 export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: VoiceQuestion[]; day?: string /* yyyy-MM-dd, only when it differs from formDay */; mealSlot?: MealSlot; time?: string; hints: VoiceHint[] }
 export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date }
-export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: 0.5 | 1 | 2 | 3 } | { type: 'remove' };
+export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number } | { type: 'remove' };
 export type VoiceInput = { kind: 'audio'; blob: Blob; mimeType: string } | { kind: 'text'; text: string };
 export type VoiceErrorKind = 'mic-denied' | 'mic-unsupported' | 'interrupted' | 'offline' | 'limit' | 'auth' | 'unavailable' | 'bad-response' | 'outdated';

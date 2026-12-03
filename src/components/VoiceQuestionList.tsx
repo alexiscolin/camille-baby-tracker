@@ -1,14 +1,14 @@
 import { useEffect, useId, useRef } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
+import { AMOUNT_OPTIONS, amountUnit, type AmountUnit } from '../utils/voice-meal-questions';
 import styles from './VoiceQuestionList.module.css';
 
-const AMOUNTS = [
-  { quantity: 0.5, label: '½ tsp' },
-  { quantity: 1, label: '1 tsp' },
-  { quantity: 2, label: '2 tsp' },
-  { quantity: 3, label: '3 tsp' },
-] as const;
+function amountLabel(quantity: number, unit: AmountUnit): string {
+  const number = quantity === 0.5 ? '½' : String(quantity);
+  if (unit === 'piece') return `${number} ${quantity === 1 ? 'piece' : 'pieces'}`;
+  return `${number} ${unit}`;
+}
 
 /** The settled food as the parent knows it: its short label, else its full name (« Add “…” » is a button, not a name). */
 const foodName = (food: FoodChoice) => (food.isNew ? food.name : food.label || food.name);
@@ -99,14 +99,14 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                         {choice.label}
                       </button>
                     ))
-                  : AMOUNTS.map(({ quantity, label }) => (
+                  : AMOUNT_OPTIONS[amountUnit(q)].map((quantity) => (
                       <button
                         key={quantity}
                         type="button"
                         className={styles.option}
                         onClick={() => answer({ type: 'amount', quantity })}
                       >
-                        {label}
+                        {amountLabel(quantity, amountUnit(q))}
                       </button>
                     ))}
               </div>

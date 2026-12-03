@@ -82,6 +82,20 @@ describe('VoiceQuestionList', () => {
     expect(screen.queryByRole('button', { name: 'Whole egg' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['ml', ['50 ml', '100 ml', '150 ml', '200 ml'], '100 ml', 100],
+    ['piece', ['1 piece', '2 pieces', '3 pieces', '4 pieces'], '2 pieces', 2],
+  ] as const)('should offer amounts in %s when the question asks in it', async (unit, labels, tapped, quantity) => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    render(<VoiceQuestionList questions={[{ ...someCarrot, unit }]} onAnswer={onAnswer} />);
+
+    const group = screen.getByRole('group', { name: CARROT_LINE });
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([...labels, 'Remove']);
+    await user.click(within(group).getByRole('button', { name: tapped }));
+    expect(onAnswer).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity });
+  });
+
   it('should name the food of an amount question by its full name when it has no short label', () => {
     render(<VoiceQuestionList questions={[{ ...someCarrot, food: { ...carrot, label: '' } }]} onAnswer={vi.fn()} />);
     expect(screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much?' })).toBeInTheDocument();

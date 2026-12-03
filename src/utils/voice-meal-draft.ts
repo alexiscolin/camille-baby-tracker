@@ -8,6 +8,7 @@ import type {
 } from '../types/voice-meal';
 import { MAX_ALTERNATIVES, shortLabels } from './voice-meal-response';
 import { resolveSpokenDay } from './spoken-day';
+import { isAmountUnit } from './voice-meal-questions';
 
 /** Per-unit ceilings: above these the amount is a mis-heard number, not a real one. */
 const MAX_QUANTITY: Record<FoodUnit, number> = { tsp: 30, g: 300, ml: 300, piece: 10 };
@@ -141,6 +142,9 @@ function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null): Voice
   if (amount) {
     question.quantity = amount.quantity;
     question.unit = amount.unit;
+  } else if (item.quantity !== null && item.unit !== null && isAmountUnit(item.unit)) {
+    // Only the number was off (« 400 ml »): the amount is asked in the unit said.
+    question.unit = item.unit;
   }
   if (item.acceptance) question.acceptance = item.acceptance;
   return question;

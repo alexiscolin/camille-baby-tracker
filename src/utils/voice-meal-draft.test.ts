@@ -568,6 +568,21 @@ describe('toVoiceDraft', () => {
       const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'], quantity: 1, unit: 'piece' })] }), ctx());
       expect(d.questions[0]).toMatchObject({ amountOpen: false, quantity: 1, unit: 'piece' });
     });
+    it.each([
+      ['ml', 400, 'ml'], ['piece', 12, 'piece'], ['tsp', 31, 'tsp'],
+    ] as const)('should ask in %s when only the number said was over the ceiling', (_label, quantity, unit) => {
+      const d = toVoiceDraft(res({ items: [item({ heard: `${quantity} ${unit}`, quantity, unit })] }), ctx());
+      expect(d.questions[0]).toMatchObject({ amountOpen: true, unit });
+      expect(d.questions[0].quantity).toBeUndefined();
+    });
+    it.each([
+      ['grams, which have no amounts to offer', { quantity: 400, unit: 'g' as const }],
+      ['no number said', { quantity: null, unit: 'ml' as const }],
+    ])('should ask in teaspoons for %s', (_label, amount) => {
+      const d = toVoiceDraft(res({ items: [item(amount)] }), ctx());
+      expect(d.questions[0].amountOpen).toBe(true);
+      expect(d.questions[0].unit).toBeUndefined();
+    });
     it('should not keep a rejected amount on the question', () => {
       const d = toVoiceDraft(res({ items: [item({ foodId: 'egg-yolk', alternatives: ['egg-white'], quantity: 9999, unit: 'g' })] }), ctx());
       expect(d.questions[0].amountOpen).toBe(true);

@@ -40,6 +40,18 @@ describe('answerQuestion', () => {
     });
   });
 
+  it.each([['ml', 100], ['piece', 2]] as const)('should turn an amount answer into a %s row when the question asks in it', (unit, quantity) => {
+    const q: VoiceQuestion = { id: 'q3', heard: 'du lait', food: pea, amountOpen: true, unit };
+    expect(answerQuestion(q, { type: 'amount', quantity })).toEqual({
+      done: { foodId: 'pea', name: 'Pea', quantity, unit },
+    });
+  });
+
+  it('should keep the unit to ask in once the food is picked', () => {
+    const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: 'ml' });
+    expect(answerQuestion(q, { type: 'food', choice: pea }).next).toMatchObject({ food: pea, amountOpen: true, unit: 'ml' });
+  });
+
   it('should mark a new food row with its slug id and name', () => {
     const kiwi: FoodChoice = { foodId: 'kiwi-gold', name: 'Gold kiwi', label: 'Gold kiwi', isNew: true };
     const q = foodQuestion({ pick: { kind: 'unknown', choices: [kiwi] } });

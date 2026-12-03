@@ -1,5 +1,21 @@
-import type { MealItem } from '../types/food';
+import type { FoodUnit, MealItem } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
+
+/**
+ * Amounts offered when one must be asked: in the unit said when only its number was off (over the
+ * ceiling), else in teaspoons. Grams have no set of their own and are asked in teaspoons.
+ */
+export const AMOUNT_OPTIONS = {
+  tsp: [0.5, 1, 2, 3],
+  ml: [50, 100, 150, 200],
+  piece: [1, 2, 3, 4],
+} as const satisfies Partial<Record<FoodUnit, readonly number[]>>;
+export type AmountUnit = keyof typeof AMOUNT_OPTIONS;
+
+export const isAmountUnit = (unit: FoodUnit): unit is AmountUnit => unit in AMOUNT_OPTIONS;
+
+/** The unit an open amount is asked in, and saved in. */
+export const amountUnit = (q: VoiceQuestion): AmountUnit => (q.unit && isAmountUnit(q.unit) ? q.unit : 'tsp');
 
 function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealItem['unit']): MealItem {
   const row: MealItem = { foodId: food.foodId, name: food.name, quantity, unit };
@@ -13,7 +29,7 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
 
   if (a.type === 'amount') {
     if (!q.food) return { next: q };
-    return { done: toRow(q.food, q, a.quantity, 'tsp') };
+    return { done: toRow(q.food, q, a.quantity, amountUnit(q)) };
   }
 
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };
