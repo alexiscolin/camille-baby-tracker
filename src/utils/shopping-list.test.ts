@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import { subDays } from 'date-fns';
-import { buildShoppingList } from './shopping-list';
+import { buildShoppingList, servingGrams } from './shopping-list';
 import { isPacedAllergen } from './next-foods';
 import type { WeaningProgress } from './weaning-progress';
 import { FOOD_SEED } from '../data/food-seed';
@@ -108,5 +108,62 @@ describe('buildShoppingList', () => {
   it('should carry the preparation note', () => {
     const foods = [fromSeed('okayu-5x', 40), fromSeed('shirasu', 30), fromSeed('carrot', 30)];
     expect(build(progress(), foods)?.protein.find((l) => l.foodId === 'shirasu')?.note).toMatch(/desalt/i);
+  });
+});
+
+describe('servingGrams', () => {
+  const serving = (id: string, stage: 1 | 2 | 3 | 4) => {
+    const s = FOOD_SEED.find((f) => f.id === id);
+    if (!s) throw new Error(id);
+    return servingGrams(s, stage);
+  };
+
+  it('should serve a pinch food as one teaspoon', () => {
+    expect(serving('aonori-dried', 3)).toBe(1);
+  });
+
+  it('should serve ground sesame as a teaspoon, not a fish portion', () => {
+    expect(serving('sesame-ground', 3)).toBe(3);
+  });
+
+  it('should serve liver as a meat portion', () => {
+    expect(serving('pork-liver-boiled', 3)).toBe(15);
+  });
+
+  it('should serve natto as a tofu-row portion', () => {
+    expect(serving('natto', 3)).toBe(45);
+  });
+
+  it('should serve a vegetable as a veg portion', () => {
+    expect(serving('komatsuna-boiled', 2)).toBe(30);
+  });
+
+  it('should serve egg yolk as a share of an egg', () => {
+    expect(serving('egg-yolk', 3)).toBeCloseTo(0.5 * 18.6, 6);
+  });
+});
+
+describe('servingGrams eggs and egg-containing products', () => {
+  const seed = (id: string) => {
+    const s = FOOD_SEED.find((f) => f.id === id);
+    if (!s) throw new Error(id);
+    return s;
+  };
+
+  it('should serve egg yolk by the teaspoon at stage 1, when egg is not yet portioned', () => {
+    expect(servingGrams(seed('egg-yolk'), 1)).toBe(seed('egg-yolk').gramsPerTsp);
+  });
+
+  it('should serve a quail egg as a share of a chicken egg, not of a quail egg', () => {
+    expect(servingGrams(seed('quail-egg-boiled'), 3)).toBeCloseTo(0.5 * (seed('egg-whole-boiled').gramsPerPiece ?? 0), 6);
+  });
+
+  it('should serve kamaboko as fish, not egg', () => {
+    expect(servingGrams(seed('kamaboko'), 3)).toBe(15);
+  });
+
+  it('should not count kamaboko as an egg on the shopping list', () => {
+    const list = build(progress(), [fromSeed('okayu-5x', 40), fromSeed('kamaboko', 5)]);
+    expect(list?.protein.find((l) => l.foodId === 'kamaboko')?.eggs).toBeUndefined();
   });
 });

@@ -138,7 +138,7 @@ function isBlockingStatus(status: FoodStatus): boolean {
   return status === 'suspected' || isManualStatus(status);
 }
 
-function buildHoldBackMap(foods: Food[]): Map<Allergen, string> {
+export function buildHoldBackMap(foods: Food[]): Map<Allergen, string> {
   const map = new Map<Allergen, string>();
   for (const f of foods) {
     if (!isBlockingStatus(f.status)) continue;

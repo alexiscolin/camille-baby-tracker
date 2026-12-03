@@ -17,7 +17,7 @@ import type { RangeType } from '../utils/chart-helpers';
 import { AllergenGrid, AllergenSheet } from '../components/AllergenGrid';
 import { ShoppingList } from '../components/ShoppingList';
 import { IronOutlookCard } from '../components/IronOutlookCard';
-import { ironOutlook } from '../utils/iron-outlook';
+import { ironOutlook, ironPool } from '../utils/iron-outlook';
 import { newMealItem } from '../utils/natural-unit';
 import { ModalFallback } from '../components/ModalFallback';
 import { withChunkReload } from '../utils/lazy-route';
@@ -145,6 +145,13 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   /** What the last range actually came up short of, which steers the suggestions. */
   const gaps = useMemo(() => nutrientGaps(weatherRows), [weatherRows]);
 
+  const candidates = useMemo(
+    () => (progress
+      ? rankNextFoods({ seed: FOOD_SEED, foods, progress, now: today, reference, gaps })
+      : []),
+    [foods, progress, today, reference, gaps],
+  );
+
   /**
    * Iron is answered on its own, in words. On the whole-diet percentage a
    * breastfed baby's iron just reads low month after month: true, and useless
@@ -163,8 +170,10 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
       mlPerDay: milkMl,
       fromFood,
       byId: seedById,
+      pool: ironPool(candidates, foods, seedById),
+      stage: progress.stage,
     });
-  }, [progress, weatherRows, baby?.sex, milkSource, milkMl, seedById]);
+  }, [progress, weatherRows, baby?.sex, milkSource, milkMl, seedById, candidates, foods]);
 
   /**
    * The percentages are the whole diet, so the milk estimate is part of every
@@ -174,13 +183,6 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   const milkNote = milkSource === 'none'
     ? 'Meals only — no milk counted. Indicative, not medical advice.'
     : `Includes an estimated ${milkMl} ml of ${MILK_NAME[milkSource]} a day, so these move with that estimate. Indicative, not medical advice.`;
-
-  const candidates = useMemo(
-    () => (progress
-      ? rankNextFoods({ seed: FOOD_SEED, foods, progress, now: today, reference, gaps })
-      : []),
-    [foods, progress, today, reference, gaps],
-  );
 
   const hero = candidates.find((c) => c.readiness === 'now') ?? null;
   const rest = candidates.filter((c) => c !== hero);
