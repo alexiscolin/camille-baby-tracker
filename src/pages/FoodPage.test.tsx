@@ -353,6 +353,17 @@ describe('FoodPage', () => {
       expect(screen.queryByRole('button', { name: /pork liver/i })).not.toBeInTheDocument();
     });
 
+    it('should say how short the meals are on average once a past day is logged', async () => {
+      withFoods([]);
+      vi.mocked(useRangeEvents).mockReturnValue({
+        events: [{ id: 'm1', type: 'meal', mealSlot: 'lunch', timestamp: daysAgo(2),
+          items: [{ foodId: 'carrot', name: 'Carrot', quantity: 20, unit: 'g' }] }],
+        loading: false, fromCache: false, hasPendingWrites: false } as never);
+      render(<FoodPage {...babyAged(10)} />);
+      const card = (await screen.findByRole('heading', { name: 'Iron' })).closest('section') as HTMLElement;
+      expect(within(card).getByText(/On average her meals are/)).toBeInTheDocument();
+    });
+
     it('should not claim a shortfall when meals are logged only today', async () => {
       withFoods([]);
       vi.mocked(useRangeEvents).mockReturnValue({

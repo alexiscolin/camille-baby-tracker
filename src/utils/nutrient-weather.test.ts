@@ -157,9 +157,11 @@ describe('buildNutrientWeather', () => {
   });
 
   it('should average the logged days, not sum them', () => {
-    // 4.5 mg on one logged day against a 5 mg/day target; the six empty days do not count.
-    const [iron] = buildNutrientWeather([meal(3, 'liver', 50)], byId, days, targets, zero(), later);
-    expect(iron.ratio).toBeCloseTo(4.5 / 5, 6);
+    // 4.5 mg and 2.25 mg on two logged days against 5 mg/day; the five empty days do not count.
+    const meals = [meal(3, 'liver', 50), meal(5, 'liver', 25)];
+    const [iron] = buildNutrientWeather(meals, byId, days, targets, zero(), later);
+    expect(iron.perDay).toBeCloseTo(3.375, 6);
+    expect(iron.ratio).toBeCloseTo(3.375 / 5, 6);
   });
 
   it('should leave a context row ungraded', () => {
@@ -244,7 +246,12 @@ describe('nutrientGaps', () => {
   });
 
   it('should never name a limit or a context nutrient', () => {
-    const rows = buildNutrientWeather([], byId, days, targets, zero(), later);
+    // Kabocha has no sodium, so the limit row sits at 0 % and would lead the gaps if kind were ignored.
+    const rows = buildNutrientWeather(
+      days.map((_, i) => meal(i + 1, 'kabocha', 40)), byId, days, targets, zero(), later,
+    );
+    expect(rows.find((r) => r.key === 'sodiumMg')!.ratio).toBe(0);
+    expect(nutrientGaps(rows)).toContain('ironMg');
     expect(nutrientGaps(rows)).not.toContain('sodiumMg');
     expect(nutrientGaps(rows)).not.toContain('carbsG');
   });
@@ -341,6 +348,13 @@ describe('only logged past days count', () => {
     expect(iron.cells[1].logged).toBe(true);
     expect(iron.days).toBe(2);
     expect(iron.perDay).toBeCloseTo(2.25, 6);
+  });
+
+  it('should not count a day that has only a non-meal event', () => {
+    const feeding = { id: 'f', type: 'feeding', timestamp: Timestamp.fromDate(day(2)) } as BabyEvent;
+    const [iron] = buildNutrientWeather([feeding, meal(3, 'liver', 50)], byId, days, targets, zero(), today);
+    expect(iron.cells[1].logged).toBe(false);
+    expect(iron.days).toBe(1);
   });
 
   it('should grade nothing when only today has meals', () => {

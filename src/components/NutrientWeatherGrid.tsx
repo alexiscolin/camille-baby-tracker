@@ -134,7 +134,7 @@ export const NutrientWeatherGrid = memo(function NutrientWeatherGrid({
 
               <td className={styles.verdict}>
                 {row.days === 0 ? (
-                  <span className={styles.ungraded}>—</span>
+                  <span className={styles.ungraded} aria-label="no logged days yet">—</span>
                 ) : row.ratio === null ? (
                   <span className={styles.ungraded}>
                     {formatAmount(row.perDay)} {NUTRIENT_UNIT[row.key]}

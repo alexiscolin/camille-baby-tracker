@@ -44,6 +44,10 @@
 .verdict {
   width: 4.25rem;
   text-align: right;
+}
+
+/* The header may wrap ("3 of 30 days"); the figure itself never does. */
+.verdict {
   white-space: nowrap;
 }
 
@@ -89,14 +93,18 @@
   border: 1.5px dotted var(--color-border-light);
 }
 
-/* Ungraded rows have no verdict, but "some" versus "none" still reads. */
+/* Not logged is not a verdict: a short flat line, never a circle, so it cannot
+   be mistaken for "little" or "nothing that day" at five pixels. */
 .cell[data-band='unlogged'] .dot {
-  /* Hollow like "little", but dashed and fainter: not logged is not a verdict. */
-  background: transparent;
-  border: 1.5px dashed var(--color-border-light);
-  opacity: 0.6;
+  height: 2px;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 1px;
+  background: var(--color-text-muted);
+  opacity: 0.5;
 }
 
+/* Ungraded rows have no verdict, but "some" versus "none" still reads. */
 .cell[data-band='some'] .dot {
   background: var(--color-text-muted);
   opacity: 0.45;

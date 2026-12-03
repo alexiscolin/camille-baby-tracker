@@ -190,6 +190,11 @@ describe('NutrientWeatherGrid', () => {
       expect(within(screen.getByRole('row', { name: /iron/i })).getByText('—')).toBeInTheDocument();
     });
 
+    it('should say in words that no day is logged yet', () => {
+      render(<NutrientWeatherGrid rows={[row({ days: 0, ratio: null, trend: null, perDay: 0 })]} days={days} />);
+      expect(screen.getByLabelText('no logged days yet')).toHaveTextContent('—');
+    });
+
     it('should explain the averaging under the grid', () => {
       render(<NutrientWeatherGrid rows={[row()]} days={days} />);
       expect(screen.getByText('Averaged over the days with a meal logged; today counts once it is over.'))
