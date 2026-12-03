@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { toGrams } from './meal-nutrition';
+import { eatenGrams } from './meal-nutrition';
 import { NON_SOLID_IDS } from './weaning-rules';
 import { NUTRIENT_KEYS, FOOD_GROUPS } from '../types/food';
 import type { BabyEvent } from '../types/events';
@@ -38,7 +38,7 @@ export function buildGroupIntake(
     for (const item of event.items) {
       const food = byId.get(item.foodId);
       if (!food || NON_SOLID_IDS.has(item.foodId)) continue;
-      totals[food.group] += toGrams(item, food);
+      totals[food.group] += eatenGrams(item, food);
     }
   }
 
@@ -48,7 +48,7 @@ export function buildGroupIntake(
   });
 }
 
-/** Cumulative count of distinct foods ever eaten, up to and including each day, drinks left out as above. */
+/** Cumulative count of distinct foods ever eaten (a refused one is not), up to and including each day, drinks left out as above. */
 export function buildVarietyCurve(
   events: BabyEvent[],
   days: { date: Date; label: string }[],
@@ -63,7 +63,7 @@ export function buildVarietyCurve(
     const eaten = eatenByDay.get(key);
     if (!eaten) continue;
     for (const item of event.items) {
-      if (!NON_SOLID_IDS.has(item.foodId)) eaten.add(item.foodId);
+      if (!NON_SOLID_IDS.has(item.foodId) && item.acceptance !== 'refused') eaten.add(item.foodId);
     }
   }
 
