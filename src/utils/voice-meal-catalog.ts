@@ -1,6 +1,12 @@
 import type { Food, SeedFood } from '../types/food';
 import type { CatalogEntry } from '../types/voice-meal';
 
+/** The natural unit and piece weight, only when set: a catalog food has them joined from its seed row on read. */
+const units = (food: Pick<Food, 'unit' | 'gramsPerPiece'>): Pick<CatalogEntry, 'unit' | 'gramsPerPiece'> => ({
+  ...(food.unit ? { unit: food.unit } : {}),
+  ...(food.gramsPerPiece ? { gramsPerPiece: food.gramsPerPiece } : {}),
+});
+
 /**
  * The food list sent to the model: every seed food plus the family's own.
  * A catalog row shadows its seed row (keeping the seed's Japanese name);
@@ -18,6 +24,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       ...(nameJa ? { nameJa } : {}),
       usageCount: f.usageCount,
       allergens: f.allergens,
+      ...units(f),
     };
   });
 
@@ -29,6 +36,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       nameJa: s.nameJa,
       usageCount: 0,
       allergens: s.allergens,
+      ...units(s),
     }));
 
   return [...fromCatalog, ...fromSeed].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -40,9 +48,13 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
  */
 const cleanName = (name: string) => name.replace(/[\r\n]+/g, ' ').replace(/\|/g, '/').replace(/[<>]/g, '').trim();
 
-/** One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name). */
+/**
+ * One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name), then
+ * `| unit: piece` or `| unit: ml` for a counted or poured food. A spooned food says nothing.
+ */
 export function formatCatalogLines(entries: CatalogEntry[]): string {
   return entries
-    .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}`)
+    .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}`
+      + (e.unit ? ` | unit: ${e.unit}` : ''))
     .join('\n');
 }

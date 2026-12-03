@@ -12,15 +12,23 @@ import { isAmountUnit } from './voice-meal-questions';
 
 /** Per-unit ceilings: above these the amount is a mis-heard number, not a real one. */
 const MAX_QUANTITY: Record<FoodUnit, number> = { tsp: 30, g: 300, ml: 300, piece: 10 };
+/** Tiny pieces (bolo, baby senbei, berries, raisins) are eaten by the handful: up to 40. */
+const MAX_SMALL_PIECES = 40;
+const SMALL_PIECE_GRAMS = 2;
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type Amount = { quantity: number; unit: FoodUnit };
 
-/** The amount when it is usable, null when it must be asked. */
-function validAmount(item: VoiceMealResponseItem): Amount | null {
+function maxQuantity(unit: FoodUnit, food: CatalogEntry | undefined): number {
+  const small = unit === 'piece' && food?.gramsPerPiece !== undefined && food.gramsPerPiece <= SMALL_PIECE_GRAMS;
+  return small ? MAX_SMALL_PIECES : MAX_QUANTITY[unit];
+}
+
+/** The amount when it is usable, null when it must be asked. `food`: the catalog food it is for, if any. */
+function validAmount(item: VoiceMealResponseItem, food: CatalogEntry | undefined): Amount | null {
   const { quantity, unit } = item;
   if (quantity === null || unit === null) return null;
-  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_QUANTITY[unit]) return null;
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > maxQuantity(unit, food)) return null;
   return { quantity, unit };
 }
 
@@ -29,7 +37,7 @@ const byUsageThenName = (a: CatalogEntry, b: CatalogEntry) =>
 
 function toChoices(entries: CatalogEntry[]): FoodChoice[] {
   const labels = shortLabels(entries.map((e) => e.name));
-  return entries.map((e, i) => ({ foodId: e.id, name: e.name, label: labels[i] }));
+  return entries.map((e, i) => ({ foodId: e.id, name: e.name, label: labels[i], ...(e.unit ? { unit: e.unit } : {}) }));
 }
 
 /**
@@ -145,8 +153,11 @@ function withNewFood(
   return choices;
 }
 
-/** Question fields shared by every kind: what was heard, what is still open, what was understood. */
-function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null): VoiceQuestion {
+/**
+ * Question fields shared by every kind: what was heard, what is still open, what was understood.
+ * `food`: the settled food, whose natural unit an open amount is asked in unless one was said.
+ */
+function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?: CatalogEntry): VoiceQuestion {
   const question: VoiceQuestion = { id: crypto.randomUUID(), heard: item.heard, amountOpen: amount === null };
   if (amount) {
     question.quantity = amount.quantity;
@@ -154,6 +165,8 @@ function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null): Voice
   } else if (item.quantity !== null && item.unit !== null && isAmountUnit(item.unit)) {
     // Only the number was off (« 400 ml »): the amount is asked in the unit said.
     question.unit = item.unit;
+  } else if (food?.unit) {
+    question.unit = food.unit;
   }
   if (item.acceptance) question.acceptance = item.acceptance;
   return question;
@@ -170,12 +183,12 @@ type Settled =
 
 function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
-  const amount = validAmount(item);
+  // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
+  const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
+  const amount = validAmount(item, named);
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
-    // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
-    const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
     const entries = named ? [named, ...alternatives.filter((a) => a !== named)] : alternatives;
     question.pick = { kind: 'unknown', choices: withNewFood(item, entries, catalog, addLabel) };
     return { kind: 'question', settles: null, question };
@@ -193,7 +206,7 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
     return { kind: 'question', settles: null, question };
   }
   if (!amount) {
-    const question = baseQuestion(item, null);
+    const question = baseQuestion(item, null, chosen);
     question.food = toChoices([chosen])[0];
     return { kind: 'question', settles: chosen.id, question };
   }

@@ -1,14 +1,16 @@
-import type { Acceptance, FoodUnit, MealItem, MealSlot } from './food';
+import type { Acceptance, FoodUnit, MealItem, MealSlot, SeedUnit } from './food';
 import type { Allergen } from '../utils/allergens';
 
 /** Typed meal descriptions are cut to this many characters before they reach the model. */
 export const MAX_VOICE_TEXT_LENGTH = 1000;
 
-export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; allergens: Allergen[] }
+/** `unit`: counted or poured, from the seed (absent: spooned); `gramsPerPiece` sets its piece ceiling. */
+export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null }
 export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[] }
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true }
+/** `unit`: the food's natural unit, which its amount is asked in once it is picked. */
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit }
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;

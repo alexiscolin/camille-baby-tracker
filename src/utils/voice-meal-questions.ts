@@ -3,7 +3,8 @@ import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal
 
 /**
  * Amounts offered when one must be asked: in the unit said when only its number was off (over the
- * ceiling), else in teaspoons. Grams have no set of their own and are asked in teaspoons.
+ * ceiling), else in the food's natural unit, else in teaspoons. Grams have no set of their own and
+ * are asked in teaspoons.
  */
 export const AMOUNT_OPTIONS = {
   tsp: [0.5, 1, 2, 3],
@@ -38,5 +39,7 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   }
   const next: VoiceQuestion = { ...q, food: a.choice, amountOpen: true };
   delete next.pick;
+  // Nothing said: the amount is asked in the picked food's natural unit (a senbei in pieces).
+  if (!next.unit && a.choice.unit) next.unit = a.choice.unit;
   return { next };
 }

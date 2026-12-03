@@ -52,6 +52,19 @@ describe('answerQuestion', () => {
     expect(answerQuestion(q, { type: 'food', choice: pea }).next).toMatchObject({ food: pea, amountOpen: true, unit: 'ml' });
   });
 
+  it('should ask the amount in the picked food natural unit when none was said', () => {
+    const senbei: FoodChoice = { foodId: 'yasai-haihain', name: 'Haihain', label: 'Haihain', unit: 'piece' };
+    const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined, pick: { kind: 'variant', choices: [senbei, pea] } });
+    expect(answerQuestion(q, { type: 'food', choice: senbei }).next).toMatchObject({ food: senbei, unit: 'piece' });
+    expect(answerQuestion(q, { type: 'food', choice: pea }).next?.unit).toBeUndefined();
+  });
+
+  it('should keep the unit said over the picked food natural unit', () => {
+    const senbei: FoodChoice = { foodId: 'yasai-haihain', name: 'Haihain', label: 'Haihain', unit: 'piece' };
+    const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: 'tsp', pick: { kind: 'variant', choices: [senbei] } });
+    expect(answerQuestion(q, { type: 'food', choice: senbei }).next?.unit).toBe('tsp');
+  });
+
   it('should mark a new food row with its slug id and name', () => {
     const kiwi: FoodChoice = { foodId: 'kiwi-gold', name: 'Gold kiwi', label: 'Gold kiwi', isNew: true };
     const q = foodQuestion({ pick: { kind: 'unknown', choices: [kiwi] } });
