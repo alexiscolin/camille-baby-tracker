@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FOOD_SEED } from '../data/food-seed';
 import type { Food } from '../types/food';
-import type { DraftContext, VoiceDraft, VoiceErrorKind, VoiceInput } from '../types/voice-meal';
+import type { DraftContext, MealErrorKind, MealInput, VoiceDraft, VoiceMealResponse } from '../types/voice-meal';
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
-import { classifyVoiceError, OutdatedAppError } from '../utils/voice-meal-errors';
+import { classifyVoiceError, OutdatedAppError, PhotoUnreadableError } from '../utils/voice-meal-errors';
+import { preparePhoto } from '../utils/photo-prep';
 import { useOnlineStatus } from './useOnlineStatus';
 import { useVoiceRecorder } from './useVoiceRecorder';
 
 type VoicePhase = 'idle' | 'starting' | 'recording' | 'analysing' | 'done' | 'error';
-/** `canResend`: the failed input is still kept, so Retry can send it again. */
+/** `canResend`: the failed input is still kept, so Retry can send it again. `unreadablePhoto`: counts from 1. */
 type OwnState =
   | { phase: 'idle' | 'analysing' | 'done' }
-  | { phase: 'error'; error: VoiceErrorKind; canResend: boolean };
+  | { phase: 'error'; error: MealErrorKind; canResend: boolean; unreadablePhoto?: number };
 
 interface Args {
   foods: Food[];
@@ -26,12 +27,25 @@ interface Args {
  */
 const canCallModel = () => typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function';
 
-/** The lazily loaded service. A rejected import is a stale build after a deploy: Retry cannot fix it. */
+/** The lazily loaded services. A rejected import is a stale build after a deploy: Retry cannot fix it. */
 const loadService = () => import('../services/voice-meal-ai').catch((err: unknown) => {
   throw new OutdatedAppError(err);
 });
+const loadPhotoService = () => import('../services/photo-meal-ai').catch((err: unknown) => {
+  throw new OutdatedAppError(err);
+});
 
-/** Record or type a meal, analyse it, and hand a draft up. One request at a time; late answers are dropped. */
+/** Audio and text go to the voice call, photos to the photo call; both answer in the voice shape. */
+async function analyseInput(input: MealInput, catalogLines: () => string): Promise<VoiceMealResponse> {
+  if (input.kind === 'images') {
+    const { analysePhotos } = await loadPhotoService();
+    return (await analysePhotos(input.images, catalogLines())).response;
+  }
+  const { analyseMeal } = await loadService();
+  return analyseMeal(input, catalogLines());
+}
+
+/** Record, type or photograph a meal, analyse it, and hand a draft up. One request at a time; late answers are dropped. */
 export function useVoiceMeal({ foods, context, onDraft }: Args) {
   const online = useOnlineStatus();
   const [own, setOwn] = useState<OwnState>({ phase: 'idle' });
@@ -41,12 +55,12 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   const latest = useRef({ foods, context, onDraft, online, recording: false, cancelRecorder: () => {} });
 
   // Kept for retry, with when its words were complete: a relative day counts from then.
-  const lastInput = useRef<{ input: VoiceInput; saidAt: Date } | null>(null);
+  const lastInput = useRef<{ input: MealInput; saidAt: Date } | null>(null);
   const token = useRef(0); // a result is applied only while its token is the current one
   const busy = useRef(false); // synchronous "a request is in flight" guard
 
   /** `saidAt` defaults to now: typed text is complete when Analyse is tapped. */
-  const run = useCallback(async (input: VoiceInput, saidAt = new Date()) => {
+  const run = useCallback(async (input: MealInput, saidAt = new Date()) => {
     const mine = ++token.current;
     busy.current = true;
     lastInput.current = { input, saidAt };
@@ -54,12 +68,15 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     setLastDraft(null);
     setOwn({ phase: 'analysing' });
     try {
-      const { analyseMeal } = await loadService();
       const catalog = buildCatalog(latest.current.foods, FOOD_SEED);
-      const res = await analyseMeal(input, formatCatalogLines(catalog));
+      const res = await analyseInput(input, () => formatCatalogLines(catalog));
       if (mine !== token.current) return;
       // The form may have changed during the analysis: read its context now, keep the catalog as sent.
-      const draft = toVoiceDraft(res, { ...latest.current.context, catalog, now: new Date(), saidAt });
+      const draft = toVoiceDraft(res, {
+        ...latest.current.context, catalog, now: new Date(), saidAt,
+        // Photos never show what was eaten: no amount is asked, as for a food added by hand.
+        ...(input.kind === 'images' ? { defaultAmounts: true as const } : {}),
+      });
       busy.current = false;
       lastInput.current = null;
       setLastDraft(draft);
@@ -95,10 +112,18 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   const isBusy = () => busy.current || latest.current.recording;
 
   /** Loads the AI chunk, reCAPTCHA and App Check ahead of the request; failures surface on the real call. */
-  const prepare = useCallback(() => {
+  const prepare = useCallback((kind: 'voice' | 'photo' = 'voice') => {
     if (!latest.current.online || !canCallModel()) return;
-    loadService().then((m) => m.prepareVoiceMeal()).catch(() => {});
+    if (kind === 'photo') loadPhotoService().then((m) => m.preparePhotoMeal()).catch(() => {});
+    else loadService().then((m) => m.prepareVoiceMeal()).catch(() => {});
   }, []);
+
+  /** Before the photo picker opens: an iPhone that cannot call the model is told now, not after six photos. */
+  const checkBrowser = useCallback(() => {
+    if (canCallModel()) return true;
+    refuseBrowser();
+    return false;
+  }, [refuseBrowser]);
 
   const startRecording = useCallback(() => {
     if (isBusy()) return;
@@ -116,6 +141,36 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     if (!canCallModel()) return refuseBrowser();
     if (!latest.current.online) return goOffline();
     void run({ kind: 'text', text });
+  }, [goOffline, refuseBrowser, run]);
+
+  /**
+   * Re-encodes each photo (JPEG, no metadata), one at a time, then sends them all. A photo the
+   * browser cannot read stops the batch before anything is sent, naming that photo.
+   */
+  const analysePhotos = useCallback(async (files: File[]) => {
+    if (isBusy() || files.length === 0) return;
+    if (!canCallModel()) return refuseBrowser();
+    if (!latest.current.online) return goOffline();
+    const mine = ++token.current;
+    busy.current = true;
+    lastInput.current = null;
+    latest.current.cancelRecorder();
+    setLastDraft(null);
+    setOwn({ phase: 'analysing' });
+    const images: Blob[] = [];
+    try {
+      for (const [i, file] of files.entries()) {
+        images.push(await preparePhoto(file, i + 1));
+        if (mine !== token.current) return;
+      }
+    } catch (err) {
+      if (mine !== token.current) return;
+      busy.current = false;
+      const photo = err instanceof PhotoUnreadableError ? err.photo : images.length + 1;
+      setOwn({ phase: 'error', error: 'photo-unreadable', canResend: false, unreadablePhoto: photo });
+      return;
+    }
+    void run({ kind: 'images', images });
   }, [goOffline, refuseBrowser, run]);
 
   const retry = useCallback(() => {
@@ -136,7 +191,8 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   }, [cancelRecorder]);
 
   let phase: VoicePhase = own.phase;
-  let error: VoiceErrorKind | null = own.phase === 'error' ? own.error : null;
+  let error: MealErrorKind | null = own.phase === 'error' ? own.error : null;
+  const unreadablePhoto = own.phase === 'error' ? own.unreadablePhoto ?? null : null;
   let canResend = own.phase === 'error' && own.canResend;
   if (recording) {
     // 'starting' while the permission prompt is open or the microphone warms up: nothing is captured yet.
@@ -150,7 +206,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   }
 
   return {
-    phase, error, canResend, elapsedMs: recorder.elapsedMs, lastDraft,
-    prepare, startRecording, stopRecording: recorder.stop, cancel, analyseText, retry,
+    phase, error, canResend, unreadablePhoto, elapsedMs: recorder.elapsedMs, lastDraft,
+    prepare, checkBrowser, startRecording, stopRecording: recorder.stop, cancel, analyseText, analysePhotos, retry,
   };
 }

@@ -6,7 +6,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { Food } from '../types/food';
 import { MAX_VOICE_TEXT_LENGTH } from '../types/voice-meal';
-import type { DraftContext, VoiceDraft, VoiceErrorKind, VoiceHint } from '../types/voice-meal';
+import type { DraftContext, MealErrorKind, VoiceDraft, VoiceHint } from '../types/voice-meal';
 import { VOICE_ERROR_MESSAGES } from '../utils/voice-meal-errors';
 import styles from './VoiceMealInput.module.css';
 
@@ -22,7 +22,7 @@ const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed' | 'label-allergens'
 };
 
 /** Retry cannot fix these; their message already says what to do instead. */
-const NO_RETRY: readonly VoiceErrorKind[] = ['mic-unsupported', 'auth', 'outdated', 'browser-unsupported'];
+const NO_RETRY: readonly MealErrorKind[] = ['mic-unsupported', 'auth', 'outdated', 'browser-unsupported', 'photo-unreadable'];
 
 const OFFLINE_REASON = 'Needs a connection';
 
@@ -33,6 +33,12 @@ type FocusTarget = 'dictate' | 'stop' | 'panel' | 'textarea' | 'typeInstead';
 type Phase = ReturnType<typeof useVoiceMeal>['phase'];
 
 const isBusy = (phase: Phase) => phase === 'starting' || phase === 'recording' || phase === 'analysing';
+
+/** `photo` counts from 1, as the tray shows the photos. */
+function errorMessage(error: MealErrorKind, photo: number | null): string {
+  if (error !== 'photo-unreadable') return VOICE_ERROR_MESSAGES[error];
+  return photo === null ? "Couldn't read a photo. Remove it or pick another." : `Couldn't read photo ${photo}. Remove it or pick another.`;
+}
 
 function questionsToAnswer(count: number): string {
   if (count === 0) return '';
@@ -211,7 +217,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
       </div>
     );
   } else {
-    if (phase === 'error' && error) announcement = VOICE_ERROR_MESSAGES[error];
+    if (phase === 'error' && error) announcement = errorMessage(error, voice.unreadablePhoto);
     if (phase === 'done') {
       const questions = questionsToAnswer(lastDraft?.questions.length ?? 0);
       announcement = [heard, ...hints.map((h) => h.text), questions].filter(Boolean).join(' ');
@@ -248,7 +254,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
         <div className={styles.error}>
           <p className={styles.errorText}>
             <CircleAlert size={16} className={styles.errorIcon} aria-hidden="true" />
-            {VOICE_ERROR_MESSAGES[error]}
+            {errorMessage(error, voice.unreadablePhoto)}
           </p>
           {!NO_RETRY.includes(error) && (
             <button type="button" className={styles.softBtn} disabled={unavailable} onClick={retry}>
