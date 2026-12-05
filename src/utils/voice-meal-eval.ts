@@ -1,4 +1,5 @@
 import type { Acceptance, FoodUnit } from '../types/food';
+import { isAllergen, type Allergen } from './allergens';
 import { normalizeAudioMime } from './voice-meal-errors';
 import type { CatalogEntry, VoiceDraft, VoiceMealResponse } from '../types/voice-meal';
 
@@ -32,6 +33,10 @@ export interface EvalCaseScore {
   questions: number;
   /** null when the expectation does not say whether a reaction is mentioned. */
   reactionRight: boolean | null;
+  /** Label allergens read right, expected, and read but not on the label: all 0 unless the case states them. */
+  labelRight: number;
+  labelExpected: number;
+  labelFalse: number;
 }
 
 export interface EvalSummary {
@@ -53,11 +58,31 @@ export interface EvalSummary {
   /** Cases whose expectation states whether a reaction is mentioned, and how many got it right. */
   reactionTotal: number;
   reactionRight: number;
+  /** Photos: share of the stated label allergens read, and allergens read that no label declares. */
+  labelRecall: number | null;
+  labelFalse: number;
+  /** Photos: mean prompt tokens per case (images included), null when no usage was reported. */
+  promptTokensPerCase: number | null;
   /** Clean only if something was scored and nothing errored, went missing, or was a wrong/extra ready row. */
   pass: boolean;
 }
 
 type ExpectedItem = EvalExpectation['items'][number];
+
+/** One photo case: the photos of one meal, in order, sent as one request. */
+export interface PhotoEvalExpectation {
+  files: string[];
+  /**
+   * An optional food may or may not be listed (a minor ingredient, a fourth one): filled, it is
+   * neither extra nor correct; not filled, it is not missed.
+   */
+  items: (ExpectedItem & { optional?: true })[];
+  /** The allergens the label itself declares; label scores stay 0 without it. */
+  labelAllergens?: Allergen[];
+}
+
+/** What scoring reads from either kind of case. */
+type ScoredExpectation = Pick<EvalExpectation, 'mentionsReaction' | 'when'> & Pick<PhotoEvalExpectation, 'items' | 'labelAllergens'>;
 
 /** A food the draft fills without asking which one: a ready row, or the food behind a « how much? » question. */
 interface FilledFood { foodId: string; quantity?: number; unit?: FoodUnit; acceptance?: Acceptance }
@@ -88,7 +113,7 @@ function isVariant(filledId: string, item: ExpectedItem, catalog: CatalogEntry[]
  * acceptance are scored on exactly matched foods only.
  */
 export function scoreEvalCase(
-  expected: EvalExpectation,
+  expected: ScoredExpectation,
   res: VoiceMealResponse,
   draft: VoiceDraft,
   catalog: CatalogEntry[],
@@ -96,13 +121,15 @@ export function scoreEvalCase(
   const score: EvalCaseScore = {
     correct: 0, wrongReady: 0, variantMiss: 0, asked: 0, missed: 0, extraReady: 0,
     amountRight: 0, amountTotal: 0, acceptanceRight: 0, acceptanceTotal: 0, whenRight: 0, whenTotal: 0,
-    questions: draft.questions.length, reactionRight: null,
+    questions: draft.questions.length, reactionRight: null, labelRight: 0, labelExpected: 0, labelFalse: 0,
   };
 
   const unmatchedRows: FilledFood[] = filledFoods(draft);
   let unmatchedExpected: ExpectedItem[] = [];
+  const required = expected.items.filter((item) => !item.optional);
+  const optional = expected.items.filter((item) => item.optional);
 
-  for (const item of expected.items) {
+  for (const item of required) {
     const at = unmatchedRows.findIndex((r) => r.foodId === item.foodId);
     if (at === -1) {
       unmatchedExpected.push(item);
@@ -120,6 +147,12 @@ export function scoreEvalCase(
       score.acceptanceTotal++;
       if (r.acceptance === item.acceptance) score.acceptanceRight++;
     }
+  }
+
+  // An optional food, or a listed variant of it, takes its row off extra and counts nothing.
+  for (const item of optional) {
+    const at = unmatchedRows.findIndex((r) => r.foodId === item.foodId || isVariant(r.foodId, item, catalog));
+    if (at !== -1) unmatchedRows.splice(at, 1);
   }
 
   // Variants first so a wrong-food pairing never steals a variant's expected item.
@@ -152,6 +185,14 @@ export function scoreEvalCase(
 
   if (expected.mentionsReaction !== undefined) {
     score.reactionRight = res.mentionsReaction === expected.mentionsReaction;
+  }
+
+  if (expected.labelAllergens) {
+    const stated = new Set(expected.labelAllergens);
+    const read = new Set(res.labelAllergens ?? []);
+    score.labelExpected = stated.size;
+    score.labelRight = [...stated].filter((a) => read.has(a)).length;
+    score.labelFalse = [...read].filter((a) => !stated.has(a)).length;
   }
   return score;
 }
@@ -196,10 +237,12 @@ function percentile(values: number[], p: number): number {
 const sum = (scores: EvalCaseScore[], key: keyof EvalCaseScore) =>
   scores.reduce((n, s) => n + (typeof s[key] === 'number' ? (s[key] as number) : 0), 0);
 
+/** `promptTokens`: one per scored photo case whose response reported usage. */
 export function summarizeEval(
   scores: EvalCaseScore[],
   latenciesMs: number[],
   problems: { errors?: number; missing?: number } = {},
+  promptTokens: number[] = [],
 ): EvalSummary {
   const errors = problems.errors ?? 0;
   const missing = problems.missing ?? 0;
@@ -221,36 +264,70 @@ export function summarizeEval(
     missing,
     reactionTotal: scores.filter((s) => s.reactionRight !== null).length,
     reactionRight: scores.filter((s) => s.reactionRight === true).length,
+    labelRecall: rate(sum(scores, 'labelRight'), sum(scores, 'labelExpected')),
+    labelFalse: sum(scores, 'labelFalse'),
+    promptTokensPerCase: promptTokens.length === 0 ? null : promptTokens.reduce((a, b) => a + b, 0) / promptTokens.length,
     pass: scores.length > 0 && errors === 0 && missing === 0 && wrongReady === 0 && extraReady === 0,
   };
 }
 
-/** Parses expectations.json, throwing one clear message when the shape is wrong. */
-export function parseEvalExpectations(text: string): EvalExpectation[] {
+function parseList(text: string, name: string): unknown[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error('expectations.json is not valid JSON');
+    throw new Error(`${name} is not valid JSON`);
   }
-  if (!Array.isArray(parsed)) throw new Error('expectations.json must be an array');
+  if (!Array.isArray(parsed)) throw new Error(`${name} must be an array`);
+  return parsed;
+}
+
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
+
+/** `where` names the entry in every message: « expectations.json entry 2 (a.m4a) ». */
+function checkItems(items: unknown, where: string, allowOptional: boolean): void {
+  if (!Array.isArray(items)) throw new Error(`${where}: "items" must be an array`);
+  items.forEach((item: unknown, j) => {
+    const it = item as { foodId?: unknown; variants?: unknown; optional?: unknown } | null;
+    if (!it || typeof it.foodId !== 'string') throw new Error(`${where}: item ${j + 1} needs a string "foodId"`);
+    if (it.variants !== undefined && !isStringList(it.variants)) {
+      throw new Error(`${where}: item ${j + 1} "variants" must be a list of food ids`);
+    }
+    if (allowOptional && it.optional !== undefined && typeof it.optional !== 'boolean') {
+      throw new Error(`${where}: item ${j + 1} "optional" must be true or false`);
+    }
+  });
+}
+
+/** Parses expectations.json, throwing one clear message when the shape is wrong. */
+export function parseEvalExpectations(text: string): EvalExpectation[] {
+  const parsed = parseList(text, 'expectations.json');
   parsed.forEach((entry: unknown, i) => {
     const e = entry as { file?: unknown; items?: unknown } | null;
     const where = `expectations.json entry ${i + 1}`;
     if (!e || typeof e.file !== 'string') throw new Error(`${where}: "file" must be a string`);
-    if (!Array.isArray(e.items)) throw new Error(`${where} (${e.file}): "items" must be an array`);
-    e.items.forEach((item: unknown, j) => {
-      const it = item as { foodId?: unknown; variants?: unknown } | null;
-      if (!it || typeof it.foodId !== 'string') {
-        throw new Error(`${where} (${e.file}): item ${j + 1} needs a string "foodId"`);
-      }
-      const { variants } = it;
-      if (variants !== undefined && !(Array.isArray(variants) && variants.every((v) => typeof v === 'string'))) {
-        throw new Error(`${where} (${e.file}): item ${j + 1} "variants" must be a list of food ids`);
-      }
-    });
+    checkItems(e.items, `${where} (${e.file})`, false);
   });
   return parsed as EvalExpectation[];
+}
+
+/** Parses photo-expectations.json, throwing one clear message when the shape is wrong. */
+export function parsePhotoEvalExpectations(text: string): PhotoEvalExpectation[] {
+  const parsed = parseList(text, 'photo-expectations.json');
+  parsed.forEach((entry: unknown, i) => {
+    const e = entry as { files?: unknown; items?: unknown; labelAllergens?: unknown } | null;
+    const where = `photo-expectations.json entry ${i + 1}`;
+    if (!e || !isStringList(e.files) || e.files.length === 0) {
+      throw new Error(`${where}: "files" must be a non-empty list of photo names`);
+    }
+    const named = `${where} (${e.files.join(', ')})`;
+    checkItems(e.items, named, true);
+    const labels = e.labelAllergens;
+    if (labels !== undefined && !(Array.isArray(labels) && labels.every((a) => typeof a === 'string' && isAllergen(a)))) {
+      throw new Error(`${named}: "labelAllergens" must be a list of allergen keys`);
+    }
+  });
+  return parsed as PhotoEvalExpectation[];
 }
 
 const duplicates = (names: string[]) => [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];

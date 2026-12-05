@@ -26,12 +26,15 @@ const SettingsPage = lazy(withChunkReload(() => import('./pages/SettingsPage').t
 const MilestonesPage = lazy(withChunkReload(() => import('./pages/MilestonesPage').then((m) => ({ default: m.MilestonesPage }))));
 
 /**
- * Dev-only eval page. The lazy import sits behind `import.meta.env.DEV`, which
+ * Dev-only eval pages. Each lazy import sits behind `import.meta.env.DEV`, which
  * Vite replaces with `false` in a production build, so the page and its chunk
  * are dropped from `dist`.
  */
 const VoiceMealEvalPage = import.meta.env.DEV
   ? lazy(withChunkReload(() => import('./dev/VoiceMealEvalPage').then((m) => ({ default: m.VoiceMealEvalPage }))))
+  : null;
+const PhotoMealEvalPage = import.meta.env.DEV
+  ? lazy(withChunkReload(() => import('./dev/PhotoMealEvalPage').then((m) => ({ default: m.PhotoMealEvalPage }))))
   : null;
 
 /**
@@ -143,6 +146,12 @@ function AppContent() {
             <Route
               path="/dev/voice-eval"
               element={suspended(<VoiceMealEvalPage familyId={family.id} />)}
+            />
+          )}
+          {PhotoMealEvalPage && (
+            <Route
+              path="/dev/photo-eval"
+              element={suspended(<PhotoMealEvalPage familyId={family.id} />)}
             />
           )}
         </Routes>
