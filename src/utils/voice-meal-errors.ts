@@ -42,6 +42,16 @@ export class OutdatedAppError extends Error {
   }
 }
 
+/** A picked photo the browser could not decode or re-encode. `photo` counts from 1, as the tray shows it. */
+export class PhotoUnreadableError extends Error {
+  readonly photo: number;
+  constructor(photo: number, cause?: unknown) {
+    super(`Photo ${photo} could not be read`, { cause });
+    this.name = 'PhotoUnreadableError';
+    this.photo = photo;
+  }
+}
+
 export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
   'mic-denied': 'Microphone blocked. Allow it in Settings, or type instead.',
   'mic-unsupported': 'No microphone here. Type instead.',
