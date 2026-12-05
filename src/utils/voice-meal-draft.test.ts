@@ -1294,3 +1294,106 @@ describe('comparable', () => {
     }
   });
 });
+
+describe('toVoiceDraft with defaultAmounts (photos)', () => {
+  const PHOTO_CATALOG: CatalogEntry[] = [
+    ...CATALOG,
+    { id: 'senbei', name: 'Baby senbei', usageCount: 2, introduced: true, allergens: [], unit: 'piece', gramsPerPiece: 2 },
+    { id: 'formula', name: 'Formula', usageCount: 30, introduced: true, allergens: ['milk'], unit: 'ml' },
+    { id: 'udon-boiled', name: 'Udon, boiled', usageCount: 3, introduced: true, allergens: ['wheat'] },
+    { id: 'udon-dried', name: 'Udon, dried', usageCount: 0, introduced: true, allergens: ['wheat'] },
+  ];
+  const photo = (over: Partial<DraftContext> = {}) => ctx({ catalog: PHOTO_CATALOG, defaultAmounts: true, ...over });
+  const noAmount = { quantity: null, unit: null } as const;
+
+  it('should give a known food without an amount its default amount, as when added by hand', () => {
+    const d = toVoiceDraft(res({
+      items: [
+        item({ heard: 'にんじん', ...noAmount }),
+        item({ heard: 'せんべい', foodId: 'senbei', ...noAmount }),
+        item({ heard: 'ミルク', foodId: 'formula', ...noAmount, acceptance: 'all' }),
+      ],
+    }), photo());
+    expect(d.ready).toEqual([
+      { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp' },
+      { foodId: 'senbei', name: 'Baby senbei', quantity: 1, unit: 'piece' },
+      { foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml', acceptance: 'all' },
+    ]);
+    expect(d.questions).toEqual([]);
+    expect(d.hints).toEqual(['default-amounts']);
+  });
+
+  it('should keep an amount the photo gave, without the defaults hint', () => {
+    const d = toVoiceDraft(res({ items: [item({ quantity: 2, unit: 'tsp' })] }), photo());
+    expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' }]);
+    expect(d.hints).toEqual([]);
+  });
+
+  it('should still ask which variant, without an amount step', () => {
+    const d = toVoiceDraft(res({
+      items: [item({ heard: '全卵', foodId: 'egg-whole-boiled', alternatives: ['egg-yolk'], ...noAmount })],
+    }), photo());
+    expect(d.ready).toEqual([]);
+    const [q] = d.questions;
+    expect(q.pick?.kind).toBe('variant');
+    expect(q.amountOpen).toBe(false);
+    expect(q.defaultAmount).toBe(true);
+    expect(q).not.toHaveProperty('unit');
+    expect(q).not.toHaveProperty('quantity');
+    expect(d.hints).toEqual(['default-amounts']);
+  });
+
+  it('should still ask about an unknown food, without an amount step', () => {
+    const d = toVoiceDraft(res({
+      items: [item({ heard: 'かぼちゃペースト', foodId: null, newFoodName: 'Pumpkin paste', ...noAmount })],
+    }), photo());
+    const [q] = d.questions;
+    expect(q.pick?.kind).toBe('unknown');
+    expect(q.amountOpen).toBe(false);
+    expect(q.defaultAmount).toBe(true);
+  });
+
+  it('should leave a voice draft as it was without the flag', () => {
+    const d = toVoiceDraft(res({ items: [item({ ...noAmount })] }), ctx({ catalog: PHOTO_CATALOG }));
+    expect(d.ready).toEqual([]);
+    expect(d.questions[0].amountOpen).toBe(true);
+    expect(d.questions[0]).not.toHaveProperty('defaultAmount');
+    expect(d.hints).toEqual([]);
+  });
+
+  describe('label allergens', () => {
+    it('should hint the allergens no food of the meal carries', () => {
+      const d = toVoiceDraft(res({ items: [item()], labelAllergens: ['wheat', 'soy'] }), photo());
+      expect(d.labelAllergens).toEqual(['wheat', 'soy']);
+      expect(d.hints).toContain('label-allergens');
+    });
+
+    it('should not hint an allergen a ready row carries', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'Udon, boiled', foodId: 'udon-boiled' })], labelAllergens: ['wheat', 'soy'],
+      }), photo());
+      expect(d.ready.map((r) => r.foodId)).toEqual(['udon-boiled']);
+      expect(d.labelAllergens).toEqual(['soy']);
+    });
+
+    it('should not hint an allergen a choice of an open question carries', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'うどん', foodId: 'udon-boiled', alternatives: ['udon-dried'] })], labelAllergens: ['wheat', 'soy'],
+      }), photo());
+      expect(d.questions).toHaveLength(1);
+      expect(d.labelAllergens).toEqual(['soy']);
+    });
+
+    it('should not hint an allergen a food already in the form carries', () => {
+      const d = toVoiceDraft(res({ items: [item()], labelAllergens: ['wheat'] }), photo({ existingFoodIds: ['udon-boiled'] }));
+      expect(d).not.toHaveProperty('labelAllergens');
+      expect(d.hints).not.toContain('label-allergens');
+    });
+
+    it('should not set labelAllergens when the label lists none', () => {
+      const d = toVoiceDraft(res({ items: [item()], labelAllergens: [] }), photo());
+      expect(d).not.toHaveProperty('labelAllergens');
+      expect(d.hints).toEqual([]);
+    });
+  });
+});

@@ -69,7 +69,7 @@ Required configuration checklist: these must be configured before dictation ship
 - No secret exists in the client; the Gemini key is held by Firebase.
 
 ### Data sent to the model
-- Instructions, the catalog lines (food id, names, family usage counts) and the meal audio or text. No baby name and no dates. The catalog does include the family's own custom food names and how often each food was used.
+- Instructions, the catalog lines (food id, names, family usage counts) and the meal audio, text or photos (photos re-encoded in the browser as JPEG, at most 1600 px, with no metadata, so no location). No baby name and no dates. The catalog does include the family's own custom food names and how often each food was used.
 - The app stores neither the audio (sent inline) nor the transcript. On Google's side, the prompt and response content stay out of Cloud Logging only with the AI monitoring exclusion filter in the checklist above.
 
 ### Model output and prompt injection

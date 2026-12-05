@@ -42,6 +42,16 @@ export class OutdatedAppError extends Error {
   }
 }
 
+/** A picked photo the browser could not decode or re-encode. `photo` counts from 1, as the tray shows it. */
+export class PhotoUnreadableError extends Error {
+  readonly photo: number;
+  constructor(photo: number, cause?: unknown) {
+    super(`Photo ${photo} could not be read`, { cause });
+    this.name = 'PhotoUnreadableError';
+    this.photo = photo;
+  }
+}
+
 export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
   'mic-denied': 'Microphone blocked. Allow it in Settings, or type instead.',
   'mic-unsupported': 'No microphone here. Type instead.',
@@ -60,6 +70,15 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
   outdated: 'The app was updated. Close and reopen it to dictate.',
   // The AI SDK needs AbortSignal.any (Safari and iOS 17.4); the app itself runs on older iPhones.
   'browser-unsupported': 'Dictation needs iOS 17.4 or later. Add foods by hand.',
+};
+
+/** The same errors after photos: the voice wording, without « dictation » where it says it. */
+export const PHOTO_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
+  ...VOICE_ERROR_MESSAGES,
+  auth: "Photos couldn't verify this app. Add foods by hand, or reopen the app.",
+  unavailable: 'Photo reading is unavailable right now.',
+  outdated: 'The app was updated. Close and reopen it to use photos.',
+  'browser-unsupported': 'Photos need iOS 17.4 or later. Add foods by hand.',
 };
 
 const MIC_DENIED = ['NotAllowedError', 'SecurityError'];

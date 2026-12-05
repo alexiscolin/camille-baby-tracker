@@ -25,6 +25,7 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
     phase: 'idle',
     error: null,
     canResend: false,
+    unreadablePhoto: null,
     elapsedMs: 0,
     lastDraft: null,
     prepare: vi.fn(),
@@ -32,6 +33,8 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
     stopRecording: vi.fn(),
     cancel: vi.fn(),
     analyseText: vi.fn(),
+    analysePhotos: vi.fn(),
+    checkBrowser: vi.fn(() => true),
     retry: vi.fn(),
     ...over,
   };

@@ -82,7 +82,8 @@ interface MealFieldsProps {
   onAnswerQuestion: (id: string, answer: VoiceAnswer) => void;
   onVoiceDraft: (draft: VoiceDraft) => void;
   /** True while a dictation is recording or analysing: saving then would drop it. */
-  onVoiceBusyChange: (busy: boolean) => void;
+  /** `kind` is 'photo' while photos are analysed, absent for a dictation or typed text. */
+  onVoiceBusyChange: (busy: boolean, kind?: 'photo') => void;
   /** Baby's age in whole months at the meal's date. Unknown without a birth date. */
   ageMonths?: number;
   /** `disabled`: the catalog is loading or the meal is saving. */

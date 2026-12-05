@@ -32,6 +32,7 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
     phase: 'idle',
     error: null,
     canResend: false,
+    unreadablePhoto: null,
     elapsedMs: 0,
     lastDraft: null,
     prepare: vi.fn(),
@@ -39,6 +40,8 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
     stopRecording: vi.fn(),
     cancel: vi.fn(),
     analyseText: vi.fn(),
+    analysePhotos: vi.fn(),
+    checkBrowser: vi.fn(() => true),
     retry: vi.fn(),
     ...over,
   };
@@ -964,7 +967,7 @@ describe('EventModal — dictating a meal', () => {
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
-    for (const name of ['Dictate', 'Type instead', 'Retry']) {
+    for (const name of ['Dictate', 'Photo', 'Type instead', 'Retry']) {
       expect(screen.getByRole('button', { name }), name).toBeDisabled();
     }
   });
@@ -992,6 +995,23 @@ describe('EventModal — dictating a meal', () => {
       expect(save, phase).toHaveClass('saveBtnBlocked');
       unmount();
     }
+  });
+
+  it('should say Save waits for the photos while they are analysed', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const { rerender } = render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+    const file = new File(['img'], 'pouch.jpg', { type: 'image/jpeg' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
+
+    mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'analysing' }));
+    rerender(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+
+    const save = screen.getByRole('button', { name: 'Save · analysing…' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveClass('saveBtnBlocked');
   });
 
   it('should keep the plain faded Save when nothing is blocking it but the form', () => {

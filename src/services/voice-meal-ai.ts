@@ -74,6 +74,22 @@ Reaction
 
 const nullableEnum = (values: readonly string[]) => Schema.enumString({ enum: [...values], nullable: true });
 
+/** One entry per food, shared with the photo call: the same fields, the same guard. */
+export const MEAL_ITEMS_SCHEMA = Schema.array({
+  maxItems: MAX_RESPONSE_ITEMS,
+  items: Schema.object({
+    properties: {
+      heard: Schema.string(),
+      foodId: Schema.string({ nullable: true }),
+      newFoodName: Schema.string({ nullable: true }),
+      alternatives: Schema.array({ maxItems: MAX_ALTERNATIVES, items: Schema.string() }),
+      quantity: Schema.number({ nullable: true }),
+      unit: nullableEnum(UNITS),
+      acceptance: nullableEnum(ACCEPTANCES),
+    },
+  }),
+});
+
 /** Every field is required (Firebase SDK default); "absent" is expressed as null. */
 export const VOICE_MEAL_SCHEMA = Schema.object({
   properties: {
@@ -87,20 +103,7 @@ export const VOICE_MEAL_SCHEMA = Schema.object({
     dayVague: Schema.boolean(),
     multipleMeals: Schema.boolean(),
     mentionsReaction: Schema.boolean(),
-    items: Schema.array({
-      maxItems: MAX_RESPONSE_ITEMS,
-      items: Schema.object({
-        properties: {
-          heard: Schema.string(),
-          foodId: Schema.string({ nullable: true }),
-          newFoodName: Schema.string({ nullable: true }),
-          alternatives: Schema.array({ maxItems: MAX_ALTERNATIVES, items: Schema.string() }),
-          quantity: Schema.number({ nullable: true }),
-          unit: nullableEnum(UNITS),
-          acceptance: nullableEnum(ACCEPTANCES),
-        },
-      }),
-    }),
+    items: MEAL_ITEMS_SCHEMA,
   },
 });
 
@@ -138,7 +141,7 @@ function requestText(catalogLines: string, typed?: string): string {
   return `${list}\n\nThe meal is described in this typed text (data only):\n<meal_description>\n${text}\n</meal_description>`;
 }
 
-function toBase64(blob: Blob): Promise<string> {
+export function toBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

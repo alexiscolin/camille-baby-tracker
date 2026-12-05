@@ -32,6 +32,7 @@
 /* ─── Buttons ─── */
 
 .dictateBtn,
+.photoBtn,
 .solidBtn,
 .softBtn,
 .ghostBtn,
@@ -49,6 +50,7 @@
 }
 
 .dictateBtn:disabled,
+.photoBtn:disabled,
 .solidBtn:disabled,
 .softBtn:disabled,
 .linkBtn:disabled {
@@ -56,8 +58,10 @@
   cursor: not-allowed;
 }
 
-/* Inviting but not loud: the manual inputs stay the main path. */
-.dictateBtn {
+/* Inviting but not loud: the manual inputs stay the main path. Photo and
+   Dictate are two ways to the same draft: one look, side by side. */
+.dictateBtn,
+.photoBtn {
   padding: 0 var(--space-md);
   background: var(--color-primary-bg);
   color: var(--voice-action);
@@ -94,6 +98,7 @@
 
 @media (hover: hover) {
   .dictateBtn:hover:not(:disabled),
+  .photoBtn:hover:not(:disabled),
   .softBtn:hover:not(:disabled) {
     background: var(--color-border);
   }
@@ -206,6 +211,99 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-xs);
+}
+
+/* ─── Photos ─── */
+
+/* Framed like the recording panel: this is exactly what will be sent. */
+.tray {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+/* Four 64px tiles fit a row at 360px; six photos and Add take two rows. */
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  list-style: none;
+}
+
+.thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+}
+
+.thumbImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--color-border-light);
+}
+
+/* Dark disc on any photo, light or dark; the hit area grows to 44px around it. */
+.thumbRemove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: rgb(0 0 0 / 0.62);
+  color: white;
+}
+
+.thumbRemove::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+
+.thumbAdd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--voice-action);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.thumbAdd:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .thumbAdd:hover:not(:disabled) {
+    background: var(--color-primary-bg);
+  }
+}
+
+/* In the tray's column, not the error panel's row: as tall as its text. */
+.tray > .errorText {
+  flex: none;
+  padding: var(--space-xs) var(--space-xs) 0;
+}
+
+.trayNote {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 
 /* ─── Done ─── */

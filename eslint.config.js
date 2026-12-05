@@ -12,6 +12,8 @@ const VOICE_SDK_FILES = [
   'src/services/ai-client.test.ts',
   'src/services/voice-meal-ai.ts',
   'src/services/voice-meal-ai.test.ts',
+  'src/services/photo-meal-ai.ts',
+  'src/services/photo-meal-ai.test.ts',
 ]
 // Those two modules are the chunk: a static import of either, from any path, pulls both SDKs
 // into the importing chunk. Elsewhere they are loaded with `await import()`; `import type` is
@@ -40,14 +42,14 @@ export default defineConfig([
             'firebase/ai', 'firebase/ai/*', '@firebase/ai', '@firebase/ai/*',
             'firebase/app-check', 'firebase/app-check/*', '@firebase/app-check', '@firebase/app-check/*',
           ],
-          message: 'firebase/ai and firebase/app-check must stay in the lazy voice chunk: import them only in src/services/ai-client.ts or src/services/voice-meal-ai.ts (loaded with `await import()`).',
+          message: 'firebase/ai and firebase/app-check must stay in the lazy voice chunk: import them only in src/services/ai-client.ts, src/services/voice-meal-ai.ts or src/services/photo-meal-ai.ts (loaded with `await import()`).',
         }],
       }],
       '@typescript-eslint/no-restricted-imports': ['error', {
         patterns: [{
-          group: ['**/voice-meal-ai', '**/voice-meal-ai.[jt]s', '**/ai-client', '**/ai-client.[jt]s'],
+          group: ['**/voice-meal-ai', '**/voice-meal-ai.[jt]s', '**/photo-meal-ai', '**/photo-meal-ai.[jt]s', '**/ai-client', '**/ai-client.[jt]s'],
           allowTypeImports: true,
-          message: 'services/voice-meal-ai and services/ai-client are the lazy voice chunk: load them with `await import()` (`import type { … }` is fine).',
+          message: 'services/voice-meal-ai, services/photo-meal-ai and services/ai-client are the lazy voice chunk: load them with `await import()` (`import type { … }` is fine).',
         }],
       }],
       '@typescript-eslint/no-import-type-side-effects': 'error',

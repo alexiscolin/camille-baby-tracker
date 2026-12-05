@@ -163,7 +163,8 @@ export function EventModal(props: EventModalProps) {
   /** Set once a dictation named another day, or one it could not tell: the parent must see it. */
   const [showDayField, setShowDayField] = useState(false);
   /** A dictation is recording or analysing: saving now would leave its foods behind. */
-  const [voiceBusy, setVoiceBusy] = useState(false);
+  // What the meal input is busy with, if anything: Save waits for it and names it.
+  const [voiceBusy, setVoiceBusy] = useState<'voice' | 'photo' | null>(null);
   const [notes, setNotes] = useState(source?.notes ?? '');
   const [milestoneTitle, setMilestoneTitle] = useState(
     source?.type === 'milestone' ? source.title : '',
@@ -668,7 +669,7 @@ export function EventModal(props: EventModalProps) {
 
   const saveLabel = mode === 'edit' ? 'Update' : 'Save';
   const openQuestions = selectedType === 'meal' ? voiceQuestions.length : 0;
-  const dictating = selectedType === 'meal' && voiceBusy;
+  const dictating = selectedType === 'meal' && voiceBusy !== null;
   // Save blocked for a reason its label names: keep that label readable.
   const saveBlocked = !saving && (dictating || openQuestions > 0);
 
@@ -814,7 +815,7 @@ export function EventModal(props: EventModalProps) {
                   questions={voiceQuestions}
                   onAnswerQuestion={handleAnswerQuestion}
                   onVoiceDraft={handleVoiceDraft}
-                  onVoiceBusyChange={setVoiceBusy}
+                  onVoiceBusyChange={(busy, kind) => setVoiceBusy(busy ? kind ?? 'voice' : null)}
                   ageMonths={mealAgeMonths}
                   // A dictation started during a save would be lost when the form closes.
                   voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading || saving }}
@@ -884,13 +885,13 @@ export function EventModal(props: EventModalProps) {
               disabled={
                 saving
                 || (selectedType === 'medication' && (!medicationName.trim() || !dose.trim()))
-                || (selectedType === 'meal' && (foodsLoading || voiceBusy || openQuestions > 0))
+                || (selectedType === 'meal' && (foodsLoading || voiceBusy !== null || openQuestions > 0))
               }
             >
               {saving
                 ? 'Saving...'
                 : dictating
-                  ? `${saveLabel} · dictating…`
+                  ? `${saveLabel} · ${voiceBusy === 'photo' ? 'analysing' : 'dictating'}…`
                   : openQuestions > 0 ? `${saveLabel} · ${openQuestions} to answer` : saveLabel}
             </button>
 

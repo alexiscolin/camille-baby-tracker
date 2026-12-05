@@ -1,9 +1,9 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
-  createRequestPacer, describeFileMismatches, evalAudioMime, EVAL_REQUEST_SPACING_MS, parseEvalExpectations, scoreEvalCase,
-  summarizeEval,
+  createRequestPacer, describeFileMismatches, evalAudioMime, EVAL_REQUEST_SPACING_MS, parseEvalExpectations,
+  parsePhotoEvalExpectations, scoreEvalCase, summarizeEval,
 } from './voice-meal-eval';
-import type { EvalCaseScore, EvalExpectation } from './voice-meal-eval';
+import type { EvalCaseScore, EvalExpectation, PhotoEvalExpectation } from './voice-meal-eval';
 import type { CatalogEntry, VoiceDraft, VoiceMealResponse, VoiceQuestion } from '../types/voice-meal';
 import type { MealItem } from '../types/food';
 
@@ -158,7 +158,7 @@ describe('scoreEvalCase', () => {
 const score = (extra: Partial<EvalCaseScore> = {}): EvalCaseScore => ({
   correct: 0, wrongReady: 0, variantMiss: 0, asked: 0, missed: 0, extraReady: 0,
   amountRight: 0, amountTotal: 0, acceptanceRight: 0, acceptanceTotal: 0, whenRight: 0, whenTotal: 0,
-  questions: 0, reactionRight: null, ...extra,
+  questions: 0, reactionRight: null, labelRight: 0, labelExpected: 0, labelFalse: 0, ...extra,
 });
 
 describe('summarizeEval', () => {
@@ -310,5 +310,94 @@ describe('createRequestPacer', () => {
     await pace();
 
     expect(Date.now()).toBe(8_000);
+  });
+});
+
+describe('scoring photos', () => {
+  const photoCase = (items: PhotoEvalExpectation['items'], extra: Partial<PhotoEvalExpectation> = {}): PhotoEvalExpectation => ({
+    files: ['pouch-front.jpg'], items, ...extra,
+  });
+
+  it('should take an optional food that was filled off extra, without counting it correct', () => {
+    const s = scoreEvalCase(
+      photoCase([{ foodId: 'carrot-boiled' }, { foodId: 'tofu-silken', optional: true }]),
+      response(), draft([row('carrot-boiled'), row('tofu-silken')]), catalog,
+    );
+    expect(s).toMatchObject({ correct: 1, extraReady: 0, wrongReady: 0, missed: 0 });
+  });
+
+  it('should count nothing for an optional food that was not filled', () => {
+    const s = scoreEvalCase(photoCase([{ foodId: 'carrot-boiled' }, { foodId: 'tofu-silken', optional: true }]), response(), draft([row('carrot-boiled')]), catalog);
+    expect(s).toMatchObject({ correct: 1, missed: 0, asked: 0, extraReady: 0 });
+  });
+
+  it('should never pair a wrong food with an optional item', () => {
+    const s = scoreEvalCase(photoCase([{ foodId: 'tofu-silken', optional: true }]), response(), draft([row('carrot-boiled')]), catalog);
+    expect(s).toMatchObject({ wrongReady: 0, extraReady: 1 });
+  });
+
+  it('should take a listed variant of an optional food off extra too', () => {
+    const s = scoreEvalCase(
+      photoCase([{ foodId: 'okayu-5x', variants: ['okayu-7x'], optional: true }]), response(), draft([row('okayu-7x')]), catalog,
+    );
+    expect(s).toMatchObject({ variantMiss: 0, extraReady: 0, wrongReady: 0 });
+  });
+
+  it('should count the label allergens read, expected and invented when the case states them', () => {
+    const s = scoreEvalCase(
+      photoCase([], { labelAllergens: ['soy', 'wheat', 'milk'] }),
+      response({ labelAllergens: ['soy', 'wheat', 'egg'] }), draft([]), catalog,
+    );
+    expect(s).toMatchObject({ labelRight: 2, labelExpected: 3, labelFalse: 1 });
+  });
+
+  it('should leave the label counts at zero when the case does not state label allergens', () => {
+    const s = scoreEvalCase(photoCase([]), response({ labelAllergens: ['soy'] }), draft([]), catalog);
+    expect(s).toMatchObject({ labelRight: 0, labelExpected: 0, labelFalse: 0 });
+  });
+
+  it('should sum label recall, invented allergens and prompt tokens per case, the pass rule unchanged', () => {
+    const s = summarizeEval(
+      [score({ correct: 1, labelRight: 2, labelExpected: 3, labelFalse: 1 }), score({ correct: 1, labelRight: 1, labelExpected: 1 })],
+      [100, 200], {}, [3000, 5000],
+    );
+    expect(s.labelRecall).toBe(0.75);
+    expect(s.labelFalse).toBe(1);
+    expect(s.promptTokensPerCase).toBe(4000);
+    expect(s.pass).toBe(true);
+  });
+
+  it('should return null label recall and tokens when nothing gives them', () => {
+    const s = summarizeEval([score({ correct: 1 })], [100]);
+    expect(s.labelRecall).toBeNull();
+    expect(s.promptTokensPerCase).toBeNull();
+  });
+});
+
+describe('parsePhotoEvalExpectations', () => {
+  it('should parse a case of several photos with an optional item and label allergens', () => {
+    const list = parsePhotoEvalExpectations(
+      '[{"files":["a.jpg","b.jpg"],"items":[{"foodId":"carrot-boiled"},{"foodId":"onion","optional":true}],"labelAllergens":["wheat","soy"]}]',
+    );
+    expect(list[0]).toEqual({
+      files: ['a.jpg', 'b.jpg'],
+      items: [{ foodId: 'carrot-boiled' }, { foodId: 'onion', optional: true }],
+      labelAllergens: ['wheat', 'soy'],
+    });
+  });
+
+  it.each([
+    ['not an array', '{"files":["a.jpg"]}'],
+    ['no files', '[{"items":[]}]'],
+    ['empty files', '[{"files":[],"items":[]}]'],
+    ['files that are not strings', '[{"files":[1],"items":[]}]'],
+    ['no items array', '[{"files":["a.jpg"]}]'],
+    ['item without foodId', '[{"files":["a.jpg"],"items":[{"optional":true}]}]'],
+    ['variants that are not strings', '[{"files":["a.jpg"],"items":[{"foodId":"x","variants":[1]}]}]'],
+    ['optional that is not a boolean', '[{"files":["a.jpg"],"items":[{"foodId":"x","optional":"yes"}]}]'],
+    ['label allergens that are not a list', '[{"files":["a.jpg"],"items":[],"labelAllergens":"soy"}]'],
+    ['an unknown label allergen', '[{"files":["a.jpg"],"items":[],"labelAllergens":["soya"]}]'],
+  ])('should reject %s with one clear message', (_name, text) => {
+    expect(() => parsePhotoEvalExpectations(text)).toThrow(/photo-expectations\.json/);
   });
 });

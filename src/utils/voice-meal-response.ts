@@ -1,6 +1,7 @@
 import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Acceptance, FoodUnit, MealSlot } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
+import { isAllergen, type Allergen } from './allergens';
 
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
@@ -75,18 +76,50 @@ export function parseVoiceMealResponse(raw: unknown): VoiceMealResponse | null {
   if (mealSlot === undefined || time === undefined || daysAgo === undefined
     || weekday === undefined || dayOfMonth === undefined || month === undefined) return null;
 
-  const parsedItems: VoiceMealResponseItem[] = [];
-  for (const entry of items) {
-    const parsed = parseItem(entry);
-    if (!parsed) return null;
-    parsedItems.push(parsed);
-  }
+  const parsedItems = parseItems(items);
+  if (!parsedItems) return null;
 
   return {
     transcript: transcript.slice(0, MAX_TRANSCRIPT),
     mealSlot, time, daysAgo, weekday, dayOfMonth, month,
     dayVague, multipleMeals, mentionsReaction,
     items: parsedItems,
+  };
+}
+
+/** Items of an answer, or null when any one fails its check. */
+function parseItems(items: unknown[]): VoiceMealResponseItem[] | null {
+  const parsed: VoiceMealResponseItem[] = [];
+  for (const entry of items) {
+    const item = parseItem(entry);
+    if (!item) return null;
+    parsed.push(item);
+  }
+  return parsed;
+}
+
+/**
+ * Trust boundary for a photo answer: transcript, items and the label's allergens. Returned in the
+ * voice shape, with nothing said about the day, slot or time and no reaction or second meal, so
+ * the draft treats it like any meal. Unknown and repeated allergens are dropped, not fatal.
+ */
+export function parsePhotoMealResponse(raw: unknown): VoiceMealResponse | null {
+  let data = raw;
+  if (typeof raw === 'string') {
+    try { data = JSON.parse(raw); } catch { return null; }
+  }
+  if (!isRecord(data)) return null;
+  const { transcript, items, labelAllergens } = data;
+  if (typeof transcript !== 'string' || !Array.isArray(items) || !Array.isArray(labelAllergens)) return null;
+  const parsedItems = parseItems(items);
+  if (!parsedItems) return null;
+  const allergens = [...new Set(labelAllergens.filter((a): a is Allergen => typeof a === 'string' && isAllergen(a)))];
+  return {
+    transcript: transcript.slice(0, MAX_TRANSCRIPT),
+    mealSlot: null, time: null, daysAgo: null, weekday: null, dayOfMonth: null, month: null,
+    dayVague: false, multipleMeals: false, mentionsReaction: false,
+    items: parsedItems,
+    labelAllergens: allergens,
   };
 }
 

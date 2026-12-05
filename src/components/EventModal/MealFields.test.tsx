@@ -12,6 +12,7 @@ const mockUseVoiceMeal = vi.fn<(args: VoiceArgs) => VoiceState>(() => ({
   phase: 'idle',
   error: null,
   canResend: false,
+  unreadablePhoto: null,
   elapsedMs: 0,
   lastDraft: null,
   prepare: vi.fn(),
@@ -19,6 +20,8 @@ const mockUseVoiceMeal = vi.fn<(args: VoiceArgs) => VoiceState>(() => ({
   stopRecording: vi.fn(),
   cancel: vi.fn(),
   analyseText: vi.fn(),
+  analysePhotos: vi.fn(),
+  checkBrowser: vi.fn(() => true),
   retry: vi.fn(),
 }));
 vi.mock('../../hooks/useVoiceMeal', () => ({

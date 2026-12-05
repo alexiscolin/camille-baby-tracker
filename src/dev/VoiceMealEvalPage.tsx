@@ -8,7 +8,8 @@ import { toVoiceDraft } from '../utils/voice-meal-draft';
 import {
   createRequestPacer, describeFileMismatches, evalAudioMime, parseEvalExpectations, scoreEvalCase, summarizeEval,
 } from '../utils/voice-meal-eval';
-import type { EvalCaseScore, EvalSummary } from '../utils/voice-meal-eval';
+import type { EvalCaseScore } from '../utils/voice-meal-eval';
+import { EvalReportView, type EvalReport, type EvalRow } from './EvalReportView';
 
 /**
  * Dev-only: runs recorded meal descriptions through the production path
@@ -16,37 +17,6 @@ import type { EvalCaseScore, EvalSummary } from '../utils/voice-meal-eval';
  * when `import.meta.env.DEV`. Nothing is stored; the only network call is
  * `analyseMeal`.
  */
-
-interface EvalRow {
-  file: string;
-  score?: EvalCaseScore;
-  latencyMs?: number;
-  transcript?: string;
-  ready?: string[];
-  questions?: string[];
-  error?: string;
-}
-
-interface EvalReport { summary: EvalSummary; rows: EvalRow[]; notes: string[] }
-
-function pct(rate: number | null): string {
-  return rate === null ? 'n/a' : `${Math.round(rate * 100)}%`;
-}
-
-function headline(s: EvalSummary): string {
-  if (s.wrongReady > 0 || s.extraReady > 0) return `FAIL: ${s.wrongReady} wrong, ${s.extraReady} extra ready rows`;
-  if (s.pass) return 'PASS: no wrong or extra ready row';
-  return `INCOMPLETE: ${s.cases} scored, ${s.errors} errored, ${s.missing} files missing`;
-}
-
-function downloadJson(report: EvalReport) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `voice-eval-${format(new Date(), 'yyyyMMdd-HHmmss')}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
   const { foods, loading } = useFoods(familyId);
@@ -141,48 +111,7 @@ export function VoiceMealEvalPage({ familyId }: { familyId: string }) {
       {progress && <p>{progress}</p>}
       {fatal && <p role="alert">Error: {fatal}</p>}
 
-      {report && (
-        <>
-          <h2 style={{ color: report.summary.pass ? 'green' : 'crimson' }}>
-            {headline(report.summary)}
-          </h2>
-          <ul>
-            <li>Cases scored: {report.summary.cases} (errors {report.summary.errors}, files missing {report.summary.missing})</li>
-            <li>Variant miss rate: {pct(report.summary.variantMissRate)}</li>
-            <li>Amount accuracy: {pct(report.summary.amountAccuracy)}</li>
-            <li>Acceptance accuracy: {pct(report.summary.acceptanceAccuracy)}</li>
-            <li>When accuracy: {pct(report.summary.whenAccuracy)}</li>
-            <li>Questions per meal: {report.summary.questionsPerMeal.toFixed(2)}</li>
-            <li>Reaction mentions: {report.summary.reactionRight} / {report.summary.reactionTotal} right</li>
-            <li>Latency p50 / p95: {report.summary.p50LatencyMs} / {report.summary.p95LatencyMs} ms</li>
-          </ul>
-          {report.notes.map((n) => <p key={n}>{n}</p>)}
-          <button type="button" onClick={() => downloadJson(report)}>Download report (JSON)</button>
-          <table style={{ borderCollapse: 'collapse', marginTop: 12 }}>
-            <thead>
-              <tr>
-                {['File', 'Heard', 'Ready', 'Questions', 'ok / wrong / variant / asked / missed / extra', 'ms'].map((h) => (
-                  <th key={h} style={{ border: '1px solid #999', padding: 4, textAlign: 'left' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {report.rows.map((r, i) => (
-                <tr key={`${i}-${r.file}`} style={{ background: r.error || r.score?.wrongReady || r.score?.extraReady ? '#fdd' : undefined }}>
-                  <td style={{ border: '1px solid #999', padding: 4 }}>{r.file}</td>
-                  <td style={{ border: '1px solid #999', padding: 4 }}>{r.error ?? r.transcript}</td>
-                  <td style={{ border: '1px solid #999', padding: 4 }}>{r.ready?.join('; ')}</td>
-                  <td style={{ border: '1px solid #999', padding: 4 }}>{r.questions?.join('; ')}</td>
-                  <td style={{ border: '1px solid #999', padding: 4 }}>
-                    {r.score && [r.score.correct, r.score.wrongReady, r.score.variantMiss, r.score.asked, r.score.missed, r.score.extraReady].join(' / ')}
-                  </td>
-                  <td style={{ border: '1px solid #999', padding: 4 }}>{r.latencyMs}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
+      {report && <EvalReportView report={report} kind="voice" />}
     </div>
   );
 }

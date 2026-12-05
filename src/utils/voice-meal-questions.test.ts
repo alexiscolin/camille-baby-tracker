@@ -122,3 +122,34 @@ describe('answerQuestion', () => {
     expect(answerQuestion(q, { type: 'food', choice: other })).toEqual({ next: q });
   });
 });
+
+describe('answerQuestion with defaultAmount (photos)', () => {
+  const udonBoiled: FoodChoice = { foodId: 'udon-boiled', name: 'Udon, boiled', label: 'Udon, boiled' };
+  const udonDried: FoodChoice = { foodId: 'udon-dried', name: 'Udon, dried', label: 'Udon, dried' };
+  const photoQuestion = (choices: FoodChoice[], over: Partial<VoiceQuestion> = {}): VoiceQuestion => ({
+    id: 'p1', heard: 'うどん', pick: { kind: 'variant', choices }, amountOpen: false, defaultAmount: true, ...over,
+  });
+
+  it("should finish with the picked food's default amount", () => {
+    const r = answerQuestion(photoQuestion([udonBoiled, udonDried]), { type: 'food', choice: udonDried });
+    expect(r).toEqual({ done: { foodId: 'udon-dried', name: 'Udon, dried', quantity: 1, unit: 'tsp' } });
+  });
+
+  it('should give a picked drink 50 ml', () => {
+    const milk: FoodChoice = { foodId: 'formula', name: 'Formula', label: 'Formula', unit: 'ml' };
+    expect(answerQuestion(photoQuestion([milk]), { type: 'food', choice: milk }).done)
+      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml' });
+  });
+
+  it('should give a new food 1 tsp', () => {
+    const added: FoodChoice = { isNew: true, foodId: 'pumpkin-paste', name: 'Pumpkin paste', label: 'Add “Pumpkin paste”' };
+    const q = photoQuestion([added], { pick: { kind: 'unknown', choices: [added] } });
+    expect(answerQuestion(q, { type: 'food', choice: added }).done)
+      .toEqual({ foodId: 'pumpkin-paste', name: 'Pumpkin paste', quantity: 1, unit: 'tsp' });
+  });
+
+  it('should keep the acceptance on the row', () => {
+    const r = answerQuestion(photoQuestion([udonBoiled], { acceptance: 'half' }), { type: 'food', choice: udonBoiled });
+    expect(r.done?.acceptance).toBe('half');
+  });
+});
