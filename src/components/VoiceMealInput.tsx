@@ -229,7 +229,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     const picked = Array.from(e.target.files ?? []);
     e.target.value = ''; // the same photo can be picked again after its removal
     if (picked.length === 0) return;
-    setLastKind('photo');
+    // lastKind waits for Analyse: an earlier dictation's result stays « Heard: », and is not announced again.
     setTyping(false);
     focusNext.current = 'panel';
     changePhotos([...photos, ...picked.map((file) => ({ id: crypto.randomUUID(), file }))].slice(0, MAX_PHOTOS));
@@ -351,7 +351,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           max={MAX_PHOTOS}
           disabled={unavailable}
           error={failed ? message : undefined}
-          onRetry={failed && voice.canResend ? retry : undefined}
+          onRetry={failed && voice.canResend && !NO_RETRY.includes(error) ? retry : undefined}
           blocked={failed && NO_RETRY.includes(error)}
           onAdd={openPicker}
           onRemove={removePhoto}
@@ -406,7 +406,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           ref={photoRef}
           type="button"
           className={styles.photoBtn}
-          disabled={unavailable || busy}
+          disabled={unavailable || busy || photos.length >= MAX_PHOTOS}
           title={online ? undefined : OFFLINE_REASON}
           onClick={openPicker}
         >

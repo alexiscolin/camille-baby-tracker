@@ -178,9 +178,11 @@ describe('VoiceMealInput with photos', () => {
     expect(visibleText('Label also lists: soy, salmon roe — not added as foods.')).toBeInTheDocument();
   });
 
-  it('should word the shared errors for photos', () => {
+  it('should word the shared errors for photos', async () => {
+    const user = userEvent.setup();
     const { rerenderWith } = renderInput(voiceState());
     pick(images(1));
+    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
     rerenderWith(voiceState({ phase: 'error', error: 'auth' }));
     expect(visibleText("Photos couldn't verify this app. Add foods by hand, or reopen the app.")).toBeInTheDocument();
     rerenderWith(voiceState({ phase: 'error', error: 'outdated' }));
@@ -253,14 +255,35 @@ describe('VoiceMealInput with photos', () => {
     expect(screen.queryAllByRole('img')).toHaveLength(0);
   });
 
-  it('should not offer to send again after an error Retry cannot fix', async () => {
+  it.each(['auth', 'outdated'] as const)('should not offer to send again after %s, which Retry cannot fix', async (error) => {
+    // As the hook reports it: every request error keeps the photos (canResend), whatever its kind.
     const user = userEvent.setup();
     const { rerenderWith } = renderInput(voiceState());
     pick(images(1));
     await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
-    rerenderWith(voiceState({ phase: 'error', error: 'auth' }));
+    rerenderWith(voiceState({ phase: 'error', error, canResend: true }));
     expect(screen.getByRole('button', { name: 'Analyse 1 photo' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('should keep a dictation labelled Heard, and not announce it again, when photos are picked then cancelled', async () => {
+    const user = userEvent.setup();
+    renderInput(voiceState({ phase: 'done', lastDraft: { transcript: 'du tofu', ready: [], questions: [], hints: [] } }));
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Heard: « du tofu »');
+
+    pick(images(1));
+    expect(status).toHaveTextContent('Heard: « du tofu »');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(visibleText(/Heard:/)).toBeInTheDocument();
+  });
+
+  it('should disable Photo once the tray holds six photos, as Add', () => {
+    // Picks past six would be dropped without a word.
+    renderInput(voiceState());
+    pick(images(6));
+    expect(photoBtn()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add photos' })).toBeDisabled();
   });
 
   it('should change nothing when the picker is cancelled', async () => {
