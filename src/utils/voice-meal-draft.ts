@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 import { slugify } from './slugify';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
-import type { MealItem } from '../types/food';
+import type { MealItem, ProductLabel } from '../types/food';
 import type {
   CatalogEntry, DraftContext, FoodChoice, VoiceDraft, VoiceHint, VoiceMealResponse,
   VoiceMealResponseItem, VoiceQuestion,
@@ -204,8 +204,14 @@ function withNewFood(
     existing && !entries.includes(existing) ? [...entries, existing] : entries,
     siblings.filter((food) => food !== existing),
   );
-  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: label(name) });
+  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...productFields(item.product) });
   return choices;
+}
+
+/** A product read from its pack is counted in pieces of its label's weight; without one it is spooned. */
+function productFields(product: ProductLabel | undefined): Pick<FoodChoice, 'unit' | 'gramsPerPiece' | 'product'> {
+  if (!product) return {};
+  return product.gramsPerPiece === null ? { product } : { unit: 'piece', gramsPerPiece: product.gramsPerPiece, product };
 }
 
 /**
@@ -341,8 +347,8 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
 
 /**
  * The label's allergens that no food of the meal carries: one in the form already, a ready row,
- * or any food a question still offers (whichever is picked, the parent sees it there). In the
- * label's order.
+ * or any food a question still offers, a new product with its own label's allergens included
+ * (whichever is picked, the parent sees it there). In the label's order.
  */
 function labelAllergensLeft(
   res: VoiceMealResponse, ctx: DraftContext, ready: MealItem[], questions: VoiceQuestion[],
@@ -354,7 +360,8 @@ function labelAllergensLeft(
     ...ready.map((r) => r.foodId),
     ...questions.flatMap((q) => q.pick?.choices.map((c) => c.foodId) ?? []),
   ];
-  const carried = new Set(foodIds.flatMap((id) => catalog.get(id)?.allergens ?? []));
+  const products = questions.flatMap((q) => q.pick?.choices.flatMap((c) => c.product?.allergens ?? []) ?? []);
+  const carried = new Set([...foodIds.flatMap((id) => catalog.get(id)?.allergens ?? []), ...products]);
   return res.labelAllergens.filter((a) => !carried.has(a));
 }
 

@@ -18,8 +18,9 @@ export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | nu
  * `unit`: the food's natural unit, which its amount is asked in once it is picked. `unit`,
  * `gramsPerPiece` and `seed`: what an amount kept on the question is checked against once picked.
  * `sibling`: offered only because its name holds the words heard, not named by the model.
+ * `product`: a new food read from its pack (photos), created with its label on Save.
  */
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; sibling?: true }
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; sibling?: true; product?: ProductLabel }
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;

@@ -115,6 +115,8 @@ export interface MealItem {
   unit: FoodUnit;
   acceptance?: Acceptance;
   firstTry?: boolean;
+  /** In memory only: a new food read from its pack, created with its label on Save. Never saved on the meal. */
+  product?: ProductLabel;
 }
 
 export const FOOD_STATUSES = [

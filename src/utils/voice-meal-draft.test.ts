@@ -12,6 +12,7 @@ vi.mock('../services/firebase', () => {
   throw new Error('voice-meal-draft must not import services/firebase');
 });
 import type { CatalogEntry, DraftContext, FoodChoice, VoiceMealResponse, VoiceMealResponseItem } from '../types/voice-meal';
+import type { Nutrients, ProductLabel } from '../types/food';
 
 const CATALOG: CatalogEntry[] = [
   { id: 'carrot', name: 'Carrot', usageCount: 3, introduced: true, allergens: [] },
@@ -1394,6 +1395,56 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
       const d = toVoiceDraft(res({ items: [item()], labelAllergens: [] }), photo());
       expect(d).not.toHaveProperty('labelAllergens');
       expect(d.hints).toEqual([]);
+    });
+  });
+
+  describe('label products', () => {
+    const IRON: Nutrients = {
+      energyKcal: 382, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0.5, sugarsG: 0, ironMg: 20, calciumMg: 0,
+      zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
+    };
+    const product = (over: Partial<ProductLabel> = {}): ProductLabel => ({
+      nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'], nutrients: IRON, gramsPerPiece: 1.7, ...over,
+    });
+    const NAME = 'Rice cracker, apple, iron-fortified';
+    const productItem = (p: ProductLabel) =>
+      item({ heard: 'りんごハイハイン', foodId: null, newFoodName: NAME, ...noAmount, product: p });
+    const addChoice = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0].pick!.choices.find((c) => c.isNew)!;
+
+    it('should carry the product, counted in pieces of its weight, on its Add choice', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product())] }), photo());
+      expect(addChoice(d)).toEqual({
+        isNew: true, foodId: slugify(NAME), name: NAME, label: `Add “${NAME}”`,
+        unit: 'piece', gramsPerPiece: 1.7, product: product(),
+      });
+    });
+
+    it('should give a 1-piece row carrying the product once Add is picked', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product())] }), photo());
+      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
+        foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'piece', product: product(),
+      });
+    });
+
+    it('should give a 1 tsp row to a product whose label gives no piece weight', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product({ gramsPerPiece: null }))] }), photo());
+      expect(addChoice(d)).not.toHaveProperty('unit');
+      expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
+      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
+        foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'tsp', product: product({ gramsPerPiece: null }),
+      });
+    });
+
+    it('should not hint an allergen the product itself carries', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product())], labelAllergens: ['apple', 'soy'] }), photo());
+      expect(d.labelAllergens).toEqual(['soy']);
+    });
+
+    it('should drop the product of a food the catalog has: the catalog food wins', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'せんべい', foodId: 'senbei', ...noAmount, product: product() })],
+      }), photo());
+      expect(d.ready).toEqual([{ foodId: 'senbei', name: 'Baby senbei', quantity: 1, unit: 'piece' }]);
     });
   });
 });
