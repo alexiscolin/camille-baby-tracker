@@ -192,14 +192,16 @@ describe('analysePhotos', () => {
     expect(mocks.generateContent).toHaveBeenCalledTimes(2);
   });
 
-  it('should limit labelAllergens to the 29 allergen keys', async () => {
+  // The live API answers 400 « too many states for serving » to a 29-item cap on a 29-value enum
+  // list (checked 2026-12-05): every photo request failed. The guard drops repeats instead.
+  it('should take labelAllergens from the 29 allergen keys, with no item cap the API would reject', async () => {
     const { PHOTO_MEAL_SCHEMA } = await load();
     const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
-      properties: { labelAllergens: { maxItems: number; items: { enum: string[] } } };
+      properties: { labelAllergens: { maxItems?: number; items: { enum: string[] } } };
     };
 
     expect(json.properties.labelAllergens.items.enum).toEqual([...ALLERGENS]);
-    expect(json.properties.labelAllergens.maxItems).toBe(29);
+    expect(json.properties.labelAllergens).not.toHaveProperty('maxItems');
   });
 
   it('should pin the photo rules in the instructions', async () => {

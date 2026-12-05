@@ -64,7 +64,9 @@ export const PHOTO_MEAL_SCHEMA = Schema.object({
   properties: {
     transcript: Schema.string(),
     items: MEAL_ITEMS_SCHEMA,
-    labelAllergens: Schema.array({ maxItems: ALLERGENS.length, items: Schema.enumString({ enum: [...ALLERGENS] }) }),
+    // No maxItems: with it the API rejects the schema (« too many states for serving »). The guard
+    // drops unknown and repeated keys, so the list can never hold more than the 29.
+    labelAllergens: Schema.array({ items: Schema.enumString({ enum: [...ALLERGENS] }) }),
   },
 });
 
