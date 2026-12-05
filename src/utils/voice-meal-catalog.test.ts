@@ -39,6 +39,23 @@ describe('buildCatalog', () => {
     expect(catalog).toHaveLength(FOOD_SEED.length + 1);
   });
 
+  it('should list a family product with its own Japanese name, counted in pieces', () => {
+    const catalog = buildCatalog(
+      [food({ id: 'senbei-apple', name: 'Rice cracker, apple, iron-fortified', usageCount: 1, nameJa: 'りんごハイハイン', unit: 'piece', gramsPerPiece: 1.7 })],
+      FOOD_SEED,
+    );
+    const product = catalog.find((e) => e.id === 'senbei-apple')!;
+    expect(product).toMatchObject({ nameJa: 'りんごハイハイン', unit: 'piece', gramsPerPiece: 1.7 });
+    expect(product).not.toHaveProperty('seed');
+    expect(formatCatalogLines([product]))
+      .toBe('senbei-apple | Rice cracker, apple, iron-fortified | りんごハイハイン | family uses: 1 | unit: piece');
+  });
+
+  it('should keep the seed Japanese name over a stored one for a seed food', () => {
+    const catalog = buildCatalog([food({ id: 'okayu-7x', name: 'Okayu', usageCount: 1, nameJa: 'べつ' })], FOOD_SEED);
+    expect(catalog.find((e) => e.id === 'okayu-7x')!.nameJa).toBe(okayuSeed.nameJa);
+  });
+
   it('should carry the natural unit and piece weight, from the catalog food or the seed row', () => {
     const haihainSeed = FOOD_SEED.find((s) => s.id === 'yasai-haihain')!;
     const catalog = buildCatalog(

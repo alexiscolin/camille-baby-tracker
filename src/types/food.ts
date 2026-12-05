@@ -143,11 +143,14 @@ export interface Food {
   nutrientSource: 'seed' | 'manual';
   sourceRef?: string;
   /**
-   * Joined from the seed row by id when the catalog is read, in memory only: never written to
-   * Firestore, so a correction to the seed reaches every family and every past meal.
+   * A seed food's are joined from its seed row by id when the catalog is read, in memory only:
+   * never written to Firestore, so a correction to the seed reaches every family and every past
+   * meal. A family food with no seed row (a product read from its pack) keeps its own, written
+   * and read back.
    */
   unit?: SeedUnit;
   gramsPerPiece?: number;
+  nameJa?: string;
 }
 
 /** A food's natural unit and piece weight, as the seed gives them. */
