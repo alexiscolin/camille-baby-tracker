@@ -106,10 +106,10 @@ async function toRequest(images: Blob[], catalogLines: string): Promise<[string,
   return [requestText(catalogLines, images.length), ...parts];
 }
 
-async function analyse(images: Blob[], catalogLines: string): Promise<PhotoAnalysis> {
+async function analyse(images: Blob[], catalogLines: string, signal: AbortSignal): Promise<PhotoAnalysis> {
   const request = await toRequest(images, catalogLines);
   const model = await getPhotoModel();
-  const result = await model.generateContent(request);
+  const result = await model.generateContent(request, { signal });
   const response = parsePhotoMealResponse(result.response.text());
   if (!response) throw new BadResponseError();
   const usage = result.response.usageMetadata;
@@ -122,16 +122,25 @@ async function analyse(images: Blob[], catalogLines: string): Promise<PhotoAnaly
 /**
  * Sends one batch of prepared photos (JPEG, see utils/photo-prep) to the model; the answer passes
  * the photo guard or is rejected. Rejects after 60 s whatever is stuck (reCAPTCHA, the App Check
- * token, the upload, the model).
+ * token, the upload, the model). `signal` (the parent's Cancel) and the deadline both stop the
+ * upload itself, not only the wait: photos are the heaviest thing this app sends.
  */
-export async function analysePhotos(images: Blob[], catalogLines: string): Promise<PhotoAnalysis> {
+export async function analysePhotos(images: Blob[], catalogLines: string, signal?: AbortSignal): Promise<PhotoAnalysis> {
+  const upload = new AbortController();
+  const stop = () => upload.abort();
+  if (signal?.aborted) stop();
+  signal?.addEventListener('abort', stop);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('Photo analysis timed out')), PHOTO_ANALYSIS_DEADLINE_MS);
+    timer = setTimeout(() => {
+      reject(new Error('Photo analysis timed out'));
+      stop();
+    }, PHOTO_ANALYSIS_DEADLINE_MS);
   });
   try {
-    return await Promise.race([analyse(images, catalogLines), deadline]);
+    return await Promise.race([analyse(images, catalogLines, upload.signal), deadline]);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
   }
 }

@@ -43,6 +43,8 @@ export async function preparePhoto(file: Blob, photo: number): Promise<Blob> {
     canvas.height = size.height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No 2D canvas');
+    // A 4032 px photo shrinks 2.5×: the default (low) smoothing blurs small label text into noise.
+    context.imageSmoothingQuality = 'high';
     context.drawImage(img, 0, 0, size.width, size.height);
     const jpeg = await toJpeg(canvas);
     if (!jpeg) throw new Error('JPEG encoding failed');

@@ -73,7 +73,7 @@ describe('useVoiceMeal with photos', () => {
     await send(hook, picked);
 
     expect(prep.preparePhoto.mock.calls).toEqual([[picked[0], 1], [picked[1], 2]]);
-    expect(photoService.analysePhotos).toHaveBeenCalledWith([jpegOf(picked[0]), jpegOf(picked[1])], CATALOG_LINES);
+    expect(photoService.analysePhotos).toHaveBeenCalledWith([jpegOf(picked[0]), jpegOf(picked[1])], CATALOG_LINES, expect.any(AbortSignal));
     expect(voiceService.analyseMeal).not.toHaveBeenCalled();
     expect(hook.onDraft).toHaveBeenCalledWith(photoDraft());
     expect(photoDraft().ready[0]).toMatchObject({ foodId: 'carrot', quantity: 1, unit: 'tsp' });
@@ -122,6 +122,31 @@ describe('useVoiceMeal with photos', () => {
     expect(hook.result.current.phase).toBe('idle');
   });
 
+  it('should stop the upload on Cancel', async () => {
+    photoService.analysePhotos.mockImplementationOnce(() => new Promise(() => {}));
+    const hook = setup();
+    await send(hook, files(1));
+    await vi.waitFor(() => expect(photoService.analysePhotos).toHaveBeenCalled());
+    const signal = photoService.analysePhotos.mock.calls[0][2] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+
+    act(() => hook.result.current.cancel());
+
+    expect(signal.aborted).toBe(true);
+    expect(hook.result.current.phase).toBe('idle');
+  });
+
+  it('should stop the upload when the form closes', async () => {
+    photoService.analysePhotos.mockImplementationOnce(() => new Promise(() => {}));
+    const hook = setup();
+    await send(hook, files(1));
+    await vi.waitFor(() => expect(photoService.analysePhotos).toHaveBeenCalled());
+
+    hook.unmount();
+
+    expect((photoService.analysePhotos.mock.calls[0][2] as AbortSignal).aborted).toBe(true);
+  });
+
   it('should retry with the photos already prepared', async () => {
     photoService.analysePhotos.mockRejectedValueOnce(new Error('boom'));
     const hook = setup();
@@ -133,7 +158,8 @@ describe('useVoiceMeal with photos', () => {
 
     expect(prep.preparePhoto).toHaveBeenCalledTimes(2);
     expect(photoService.analysePhotos).toHaveBeenCalledTimes(2);
-    expect(photoService.analysePhotos.mock.calls[1]).toEqual(photoService.analysePhotos.mock.calls[0]);
+    // The same photos and food list; each attempt has its own abort signal.
+    expect(photoService.analysePhotos.mock.calls[1].slice(0, 2)).toEqual(photoService.analysePhotos.mock.calls[0].slice(0, 2));
     expect(hook.onDraft).toHaveBeenCalledTimes(1);
   });
 

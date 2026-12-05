@@ -36,10 +36,11 @@ const loadPhotoService = () => import('../services/photo-meal-ai').catch((err: u
 });
 
 /** Audio and text go to the voice call, photos to the photo call; both answer in the voice shape. */
-async function analyseInput(input: MealInput, catalogLines: () => string): Promise<VoiceMealResponse> {
+/** `signal` stops a photo upload; a dictation is small enough to be dropped instead. */
+async function analyseInput(input: MealInput, catalogLines: () => string, signal: AbortSignal): Promise<VoiceMealResponse> {
   if (input.kind === 'images') {
     const { analysePhotos } = await loadPhotoService();
-    return (await analysePhotos(input.images, catalogLines())).response;
+    return (await analysePhotos(input.images, catalogLines(), signal)).response;
   }
   const { analyseMeal } = await loadService();
   return analyseMeal(input, catalogLines());
@@ -58,10 +59,14 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   const lastInput = useRef<{ input: MealInput; saidAt: Date } | null>(null);
   const token = useRef(0); // a result is applied only while its token is the current one
   const busy = useRef(false); // synchronous "a request is in flight" guard
+  const upload = useRef<AbortController | null>(null); // the request in flight, aborted by Cancel and unmount
 
   /** `saidAt` defaults to now: typed text is complete when Analyse is tapped. */
   const run = useCallback(async (input: MealInput, saidAt = new Date()) => {
     const mine = ++token.current;
+    upload.current?.abort();
+    const controller = new AbortController();
+    upload.current = controller;
     busy.current = true;
     lastInput.current = { input, saidAt };
     latest.current.cancelRecorder(); // a stale microphone error must not mask this request
@@ -69,7 +74,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
     setOwn({ phase: 'analysing' });
     try {
       const catalog = buildCatalog(latest.current.foods, FOOD_SEED);
-      const res = await analyseInput(input, () => formatCatalogLines(catalog));
+      const res = await analyseInput(input, () => formatCatalogLines(catalog), controller.signal);
       if (mine !== token.current) return;
       // The form may have changed during the analysis: read its context now, keep the catalog as sent.
       const draft = toVoiceDraft(res, {
@@ -100,7 +105,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
   const recording = recorder.status !== 'idle';
   useEffect(() => { latest.current = { foods, context, onDraft, online, recording, cancelRecorder }; });
 
-  useEffect(() => () => { token.current++; busy.current = false; }, []);
+  useEffect(() => () => { token.current++; busy.current = false; upload.current?.abort(); }, []);
 
   const goOffline = useCallback(() => {
     cancelRecorder(); // the offline error replaces any earlier microphone error
@@ -183,6 +188,7 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
 
   const cancel = useCallback(() => {
     token.current++;
+    upload.current?.abort();
     busy.current = false;
     lastInput.current = null;
     cancelRecorder();

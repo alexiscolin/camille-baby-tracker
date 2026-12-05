@@ -181,7 +181,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
 
   function cancel() {
     if (Date.now() - phaseChangedAt.current < CANCEL_GUARD_MS) return;
-    focusNext.current = 'dictate';
+    focusNext.current = photos.length > 0 ? 'panel' : 'dictate'; // staged photos come back in the tray
     voice.cancel();
   }
 
@@ -190,6 +190,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     if (lastAction.current === 'photo' && !voice.canResend) return analysePhotos();
     // Nothing kept to re-send (the microphone failed before anything was recorded): record again.
     if (!voice.canResend) return record();
+    setLastKind(lastAction.current === 'photo' ? 'photo' : 'voice');
     focusNext.current = 'panel';
     voice.retry();
   }
@@ -205,11 +206,15 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     setTyping(false);
   }
 
-  /** The system picker: Take Photo, Photo Library (screenshots included) or Choose File on iPhone. */
+  /**
+   * The system picker: Take Photo, Photo Library (screenshots included) or Choose File on iPhone.
+   * Backing out of it changes nothing: the form only changes once photos are picked.
+   */
   function openPicker() {
-    setLastKind('photo');
-    if (!voice.checkBrowser()) return; // an iPhone before 17.4 is told now, not after six photos
-    setTyping(false);
+    if (!voice.checkBrowser()) {
+      setLastKind('photo'); // an iPhone before 17.4 is told now, not after six photos
+      return;
+    }
     voice.prepare('photo'); // load the AI chunk, reCAPTCHA and App Check while the parent picks
     fileRef.current?.click();
   }
@@ -225,6 +230,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     e.target.value = ''; // the same photo can be picked again after its removal
     if (picked.length === 0) return;
     setLastKind('photo');
+    setTyping(false);
     focusNext.current = 'panel';
     changePhotos([...photos, ...picked.map((file) => ({ id: crypto.randomUUID(), file }))].slice(0, MAX_PHOTOS));
   }
@@ -241,6 +247,12 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     changePhotos([]);
   }
 
+  function removePhoto(id: string) {
+    const next = photos.filter((p) => p.id !== id);
+    if (next.length === 0) focusNext.current = 'photo'; // the tray goes with its last photo
+    changePhotos(next);
+  }
+
   const hints = (lastDraft?.hints ?? [])
     .map((hint) => ({ hint, text: hintText(hint, lastDraft) }))
     .filter((h): h is { hint: VoiceHint; text: string } => h.text !== null);
@@ -248,8 +260,9 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   const resultLabel = lastKind === 'photo' ? 'Read:' : 'Heard:';
   const heard = lastDraft?.transcript ? `${resultLabel} « ${lastDraft.transcript} »` : '';
   const message = phase === 'error' && error ? errorMessage(error, voice.unreadablePhoto, lastKind) : '';
-  // A photo that cannot be read is named in the tray, where it can be removed.
-  const errorInTray = error === 'photo-unreadable' && photos.length > 0;
+  // One input at a time: while photos wait, they own the panel, errors about them included, so
+  // Cancel and Remove stay at hand; Dictate and Type wait for the tray to empty.
+  const staged = photos.length > 0;
   const cancelBtn = <button type="button" className={styles.ghostBtn} onClick={cancel}>Cancel</button>;
 
   // Busy panels open where Dictate or Retry was tapped (right side): Cancel goes on the left,
@@ -315,7 +328,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           </div>
         </div>
       );
-    } else if (phase === 'error' && error && !errorInTray) {
+    } else if (phase === 'error' && error && !staged) {
       panel = (
         <div className={styles.error}>
           <p className={styles.errorText}>
@@ -330,15 +343,18 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           )}
         </div>
       );
-    } else if (photos.length > 0) {
+    } else if (staged) {
+      const failed = phase === 'error' && error !== null;
       panel = (
         <PhotoTray
           photos={photos}
           max={MAX_PHOTOS}
           disabled={unavailable}
-          error={errorInTray ? message : undefined}
+          error={failed ? message : undefined}
+          onRetry={failed && voice.canResend ? retry : undefined}
+          blocked={failed && NO_RETRY.includes(error)}
           onAdd={openPicker}
-          onRemove={(id) => changePhotos(photos.filter((p) => p.id !== id))}
+          onRemove={removePhoto}
           onCancel={cancelPhotos}
           onAnalyse={analysePhotos}
         />
@@ -372,7 +388,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
         {!online ? (
           <span className={styles.offline}>{OFFLINE_REASON}</span>
         ) : (
-          !busy && !typing && (
+          !busy && !typing && !staged && (
             <button
               ref={typeInsteadRef}
               type="button"
@@ -411,7 +427,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           ref={dictateRef}
           type="button"
           className={styles.dictateBtn}
-          disabled={unavailable || busy}
+          disabled={unavailable || busy || staged}
           title={online ? undefined : OFFLINE_REASON}
           onClick={record}
         >

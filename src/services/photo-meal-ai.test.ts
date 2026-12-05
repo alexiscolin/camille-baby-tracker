@@ -42,12 +42,13 @@ const reply = (body: unknown, usageMetadata?: unknown) => ({
 const load = () => import('./photo-meal-ai');
 const jpeg = (content = 'img') => new Blob([content], { type: 'image/jpeg' });
 
-/** The one argument passed to `generateContent` on its n-th call. */
+/** The request passed to `generateContent` on its n-th call (its second argument carries the abort signal). */
 const requestOf = (call = 0): unknown[] => {
   const args: unknown[] = mocks.generateContent.mock.calls[call];
-  expect(args).toHaveLength(1);
+  expect(args).toHaveLength(2);
   return args[0] as unknown[];
 };
+const signalOf = (call = 0): AbortSignal => (mocks.generateContent.mock.calls[call][1] as { signal: AbortSignal }).signal;
 
 describe('analysePhotos', () => {
   beforeEach(() => {
@@ -152,6 +153,31 @@ describe('analysePhotos', () => {
     const err = await outcome;
     expect(err).toBeInstanceOf(Error);
     expect(classifyVoiceError(err, true)).toBe('unavailable');
+  });
+
+  it('should stop the upload when the caller aborts', async () => {
+    mocks.generateContent.mockImplementationOnce(() => new Promise(() => {}));
+    const { analysePhotos } = await load();
+    const caller = new AbortController();
+
+    void analysePhotos([jpeg()], CATALOG, caller.signal).catch(() => {});
+    await vi.waitFor(() => expect(mocks.generateContent).toHaveBeenCalled());
+    expect(signalOf().aborted).toBe(false);
+    caller.abort();
+    expect(signalOf().aborted).toBe(true);
+  });
+
+  it('should stop the upload at the 60 s deadline', async () => {
+    vi.useFakeTimers();
+    mocks.generateContent.mockImplementationOnce(() => new Promise(() => {}));
+    const { analysePhotos } = await load();
+
+    const outcome = analysePhotos([jpeg()], CATALOG).catch(() => 'rejected');
+    await vi.waitFor(() => expect(mocks.generateContent).toHaveBeenCalled());
+    expect(signalOf().aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await outcome).toBe('rejected');
+    expect(signalOf().aborted).toBe(true);
   });
 
   it('should create the model once and start over after a failed start', async () => {

@@ -30,6 +30,8 @@ describe('preparePhoto', () => {
   let toBlobResult: Blob | null;
   let drawn: { width: number; height: number } | null;
   let toBlobArgs: unknown[];
+  /** The smoothing quality in force when the photo was drawn. */
+  let smoothing: string | null;
 
   class FakeImage {
     onload: (() => void) | null = null;
@@ -51,11 +53,16 @@ describe('preparePhoto', () => {
     toBlobResult = new Blob(['jpeg'], { type: 'image/jpeg' });
     drawn = null;
     toBlobArgs = [];
+    smoothing = null;
     vi.stubGlobal('Image', FakeImage);
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
-      return { drawImage: () => { drawn = { width: this.width, height: this.height }; } } as unknown as CanvasRenderingContext2D;
+      const context = {
+        imageSmoothingQuality: 'low',
+        drawImage: () => { drawn = { width: this.width, height: this.height }; smoothing = context.imageSmoothingQuality; },
+      };
+      return context as unknown as CanvasRenderingContext2D;
     } as unknown as HTMLCanvasElement['getContext']);
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback: BlobCallback, ...args: unknown[]) => {
       toBlobArgs = args;
@@ -73,6 +80,11 @@ describe('preparePhoto', () => {
     expect(drawn).toEqual({ width: 1600, height: 1200 });
     expect(toBlobArgs).toEqual(['image/jpeg', 0.85]);
     expect(out.type).toBe('image/jpeg');
+  });
+
+  it('should shrink with high-quality smoothing, so small label text stays readable', async () => {
+    await preparePhoto(new Blob(['raw']), 1);
+    expect(smoothing).toBe('high');
   });
 
   it('should revoke the object URL, on success and on failure', async () => {
