@@ -72,6 +72,15 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
   'browser-unsupported': 'Dictation needs iOS 17.4 or later. Add foods by hand.',
 };
 
+/** The same errors after photos: the voice wording, without « dictation » where it says it. */
+export const PHOTO_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
+  ...VOICE_ERROR_MESSAGES,
+  auth: "Photos couldn't verify this app. Add foods by hand, or reopen the app.",
+  unavailable: 'Photo reading is unavailable right now.',
+  outdated: 'The app was updated. Close and reopen it to use photos.',
+  'browser-unsupported': 'Photos need iOS 17.4 or later. Add foods by hand.',
+};
+
 const MIC_DENIED = ['NotAllowedError', 'SecurityError'];
 const MIC_UNSUPPORTED = ['NotFoundError', 'NotSupportedError', 'OverconstrainedError'];
 

@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { format, isValid } from 'date-fns';
-import { CircleAlert, Info, LoaderCircle, Mic, RotateCcw, Square } from 'lucide-react';
+import { Camera, CircleAlert, Info, LoaderCircle, Mic, RotateCcw, Square } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { Food } from '../types/food';
 import { MAX_VOICE_TEXT_LENGTH } from '../types/voice-meal';
 import type { DraftContext, MealErrorKind, VoiceDraft, VoiceHint } from '../types/voice-meal';
-import { VOICE_ERROR_MESSAGES } from '../utils/voice-meal-errors';
+import { PHOTO_ERROR_MESSAGES, VOICE_ERROR_MESSAGES } from '../utils/voice-meal-errors';
+import { allergenLabel } from '../utils/allergens';
+import { MAX_PHOTOS } from '../utils/photo-prep';
+import { PhotoTray, type StagedPhoto } from './PhotoTray';
 import styles from './VoiceMealInput.module.css';
 
 const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed' | 'label-allergens'>, string> = {
@@ -29,14 +32,16 @@ const OFFLINE_REASON = 'Needs a connection';
 /** A second tap on Dictate or Retry lands on the panel that just opened: Cancel ignores it. */
 const CANCEL_GUARD_MS = 400;
 
-type FocusTarget = 'dictate' | 'stop' | 'panel' | 'textarea' | 'typeInstead';
+type FocusTarget = 'dictate' | 'photo' | 'stop' | 'panel' | 'textarea' | 'typeInstead';
+/** What the last analysis was fed: it words the result line, the errors and the busy report. */
+type InputKind = 'voice' | 'photo';
 type Phase = ReturnType<typeof useVoiceMeal>['phase'];
 
 const isBusy = (phase: Phase) => phase === 'starting' || phase === 'recording' || phase === 'analysing';
 
 /** `photo` counts from 1, as the tray shows the photos. */
-function errorMessage(error: MealErrorKind, photo: number | null): string {
-  if (error !== 'photo-unreadable') return VOICE_ERROR_MESSAGES[error];
+function errorMessage(error: MealErrorKind, photo: number | null, kind: InputKind): string {
+  if (error !== 'photo-unreadable') return (kind === 'photo' ? PHOTO_ERROR_MESSAGES : VOICE_ERROR_MESSAGES)[error];
   return photo === null ? "Couldn't read a photo. Remove it or pick another." : `Couldn't read photo ${photo}. Remove it or pick another.`;
 }
 
@@ -51,9 +56,13 @@ function formatElapsed(ms: number): string {
 }
 
 /** `day` is a calendar date: read as local midnight (a date-time form), never as UTC. */
-function hintText(hint: VoiceHint, day: string | undefined): string | null {
-  if (hint === 'label-allergens') return null; // photos: named in Task 6
+function hintText(hint: VoiceHint, draft: VoiceDraft | null): string | null {
+  if (hint === 'label-allergens') {
+    const labels = (draft?.labelAllergens ?? []).map((a) => allergenLabel(a).toLowerCase());
+    return labels.length > 0 ? `Label also lists: ${labels.join(', ')} — not added as foods.` : null;
+  }
   if (hint !== 'day-changed') return HINT_MESSAGES[hint];
+  const day = draft?.day;
   const date = day ? new Date(`${day}T00:00:00`) : null;
   return date && isValid(date) ? `Date set to ${format(date, 'EEE d MMM')} — check it above.` : null;
 }
@@ -67,25 +76,31 @@ interface VoiceMealInputProps {
   disabled: boolean;
   context: Omit<DraftContext, 'catalog' | 'now' | 'saidAt'>;
   onDraft: (draft: VoiceDraft) => void;
-  /** True while recording or analysing, false once that ends or the control unmounts. */
-  onBusyChange?: (busy: boolean) => void;
+  /**
+   * True while recording or analysing, false once that ends or the control unmounts. `kind` is
+   * 'photo' when photos are being analysed, absent for a dictation or typed text.
+   */
+  onBusyChange?: (busy: boolean, kind?: 'photo') => void;
 }
 
 /**
- * Dictate (or type) a meal. Renders the toolbar and the state panel as siblings, so the toolbar
+ * Dictate, type or photograph a meal. Renders the toolbar and the state panel as siblings, so the toolbar
  * can share the Foods label's row while the panel wraps under it at full width.
  */
 export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange }: VoiceMealInputProps) {
   const online = useOnlineStatus();
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
-  const lastAction = useRef<'record' | 'text'>('record');
+  const [photos, setPhotos] = useState<StagedPhoto[]>([]);
+  const [lastKind, setLastKind] = useState<InputKind>('voice');
+  const lastAction = useRef<'record' | 'text' | 'photo'>('record');
 
   const voice = useVoiceMeal({
     foods,
     context,
     onDraft: (draft) => {
       if (lastAction.current === 'text') setText('');
+      if (lastAction.current === 'photo') setPhotos([]);
       onDraft(draft);
     },
   });
@@ -93,6 +108,8 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
 
   const textId = useId();
   const dictateRef = useRef<HTMLButtonElement>(null);
+  const photoRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const typeInsteadRef = useRef<HTMLButtonElement>(null);
   const stopRef = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -109,9 +126,13 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   useEffect(() => { onBusyChangeRef.current = onBusyChange; });
   useEffect(() => {
     if (!busy) return;
-    onBusyChangeRef.current?.(true);
-    return () => onBusyChangeRef.current?.(false);
-  }, [busy]);
+    const report = (value: boolean) => {
+      if (lastKind === 'photo') onBusyChangeRef.current?.(value, 'photo');
+      else onBusyChangeRef.current?.(value);
+    };
+    report(true);
+    return () => report(false);
+  }, [busy, lastKind]);
 
   // The button that had focus often disappears (Stop, Cancel) or turns disabled (Dictate):
   // move focus to where the next step is instead of letting it fall back to the page.
@@ -129,6 +150,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     const order: FocusTarget[] = wanted ? [wanted, 'panel', 'dictate'] : ['panel', 'dictate'];
     const elements: Record<FocusTarget, HTMLElement | null> = {
       dictate: dictateRef.current,
+      photo: photoRef.current,
       stop: stopRef.current,
       panel: panelRef.current,
       textarea: textareaRef.current,
@@ -139,10 +161,11 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
       el?.focus({ preventScroll: true }); // every target sits in this control, next to the last tap
       if (el && document.activeElement === el) return;
     }
-  }, [phase, typing]);
+  }, [phase, typing, photos.length]);
 
   function record() {
     lastAction.current = 'record';
+    setLastKind('voice');
     focusNext.current = 'stop';
     setTyping(false);
     voice.startRecording();
@@ -150,6 +173,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
 
   function analyse() {
     lastAction.current = 'text';
+    setLastKind('voice');
     focusNext.current = 'panel';
     setTyping(false);
     voice.analyseText(text.trim());
@@ -163,6 +187,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
 
   function retry() {
     if (lastAction.current === 'text') return text.trim() ? analyse() : openText();
+    if (lastAction.current === 'photo' && !voice.canResend) return analysePhotos();
     // Nothing kept to re-send (the microphone failed before anything was recorded): record again.
     if (!voice.canResend) return record();
     focusNext.current = 'panel';
@@ -180,10 +205,51 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     setTyping(false);
   }
 
+  /** The system picker: Take Photo, Photo Library (screenshots included) or Choose File on iPhone. */
+  function openPicker() {
+    setLastKind('photo');
+    if (!voice.checkBrowser()) return; // an iPhone before 17.4 is told now, not after six photos
+    setTyping(false);
+    voice.prepare('photo'); // load the AI chunk, reCAPTCHA and App Check while the parent picks
+    fileRef.current?.click();
+  }
+
+  /** A changed batch is a new one: an earlier error about the old batch no longer applies. */
+  function changePhotos(next: StagedPhoto[]) {
+    if (phase === 'error') voice.cancel();
+    setPhotos(next);
+  }
+
+  function onPicked(e: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = ''; // the same photo can be picked again after its removal
+    if (picked.length === 0) return;
+    setLastKind('photo');
+    focusNext.current = 'panel';
+    changePhotos([...photos, ...picked.map((file) => ({ id: crypto.randomUUID(), file }))].slice(0, MAX_PHOTOS));
+  }
+
+  function analysePhotos() {
+    lastAction.current = 'photo';
+    setLastKind('photo');
+    focusNext.current = 'panel';
+    voice.analysePhotos(photos.map((p) => p.file));
+  }
+
+  function cancelPhotos() {
+    focusNext.current = 'photo';
+    changePhotos([]);
+  }
+
   const hints = (lastDraft?.hints ?? [])
-    .map((hint) => ({ hint, text: hintText(hint, lastDraft?.day) }))
+    .map((hint) => ({ hint, text: hintText(hint, lastDraft) }))
     .filter((h): h is { hint: VoiceHint; text: string } => h.text !== null);
-  const heard = lastDraft?.transcript ? `Heard: « ${lastDraft.transcript} »` : '';
+  // A dictation is heard; photos are read.
+  const resultLabel = lastKind === 'photo' ? 'Read:' : 'Heard:';
+  const heard = lastDraft?.transcript ? `${resultLabel} « ${lastDraft.transcript} »` : '';
+  const message = phase === 'error' && error ? errorMessage(error, voice.unreadablePhoto, lastKind) : '';
+  // A photo that cannot be read is named in the tray, where it can be removed.
+  const errorInTray = error === 'photo-unreadable' && photos.length > 0;
   const cancelBtn = <button type="button" className={styles.ghostBtn} onClick={cancel}>Cancel</button>;
 
   // Busy panels open where Dictate or Retry was tapped (right side): Cancel goes on the left,
@@ -217,7 +283,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
       </div>
     );
   } else {
-    if (phase === 'error' && error) announcement = errorMessage(error, voice.unreadablePhoto);
+    if (message) announcement = message;
     if (phase === 'done') {
       const questions = questionsToAnswer(lastDraft?.questions.length ?? 0);
       announcement = [heard, ...hints.map((h) => h.text), questions].filter(Boolean).join(' ');
@@ -249,12 +315,12 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           </div>
         </div>
       );
-    } else if (phase === 'error' && error) {
+    } else if (phase === 'error' && error && !errorInTray) {
       panel = (
         <div className={styles.error}>
           <p className={styles.errorText}>
             <CircleAlert size={16} className={styles.errorIcon} aria-hidden="true" />
-            {errorMessage(error, voice.unreadablePhoto)}
+            {message}
           </p>
           {!NO_RETRY.includes(error) && (
             <button type="button" className={styles.softBtn} disabled={unavailable} onClick={retry}>
@@ -264,12 +330,25 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           )}
         </div>
       );
+    } else if (photos.length > 0) {
+      panel = (
+        <PhotoTray
+          photos={photos}
+          max={MAX_PHOTOS}
+          disabled={unavailable}
+          error={errorInTray ? message : undefined}
+          onAdd={openPicker}
+          onRemove={(id) => changePhotos(photos.filter((p) => p.id !== id))}
+          onCancel={cancelPhotos}
+          onAnalyse={analysePhotos}
+        />
+      );
     } else if (phase === 'done' && (heard || hints.length > 0)) {
       panel = (
         <div className={styles.result}>
           {lastDraft?.transcript && (
             <p className={styles.heard}>
-              <span className={styles.heardLabel}>Heard:</span> « {lastDraft.transcript} »
+              <span className={styles.heardLabel}>{resultLabel}</span> « {lastDraft.transcript} »
             </p>
           )}
           {hints.length > 0 && (
@@ -300,11 +379,34 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
               className={styles.linkBtn}
               disabled={disabled}
               onClick={openText}
+              aria-label="Type instead"
             >
-              Type instead
+              {/* Short beside Photo and Dictate: all three fit the Foods row at 360px. */}
+              Type
             </button>
           )
         )}
+        <button
+          ref={photoRef}
+          type="button"
+          className={styles.photoBtn}
+          disabled={unavailable || busy}
+          title={online ? undefined : OFFLINE_REASON}
+          onClick={openPicker}
+        >
+          <Camera size={16} aria-hidden="true" />
+          Photo
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={onPicked}
+        />
         <button
           ref={dictateRef}
           type="button"

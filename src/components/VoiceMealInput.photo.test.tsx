@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { VoiceDraft } from '../types/voice-meal';
 
@@ -29,7 +30,7 @@ function voiceState(over: Partial<VoiceState> = {}): VoiceState {
 
 const context = { existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-12-05', formTime: '12:00' };
 
-type InputProps = { disabled?: boolean; onDraft?: (d: VoiceDraft) => void; onBusyChange?: (busy: boolean) => void };
+type InputProps = { disabled?: boolean; onDraft?: (d: VoiceDraft) => void; onBusyChange?: (busy: boolean, kind?: 'photo') => void };
 
 function renderInput(state: VoiceState, props: InputProps = {}) {
   mockUseVoiceMeal.mockReturnValue(state);
@@ -48,10 +49,167 @@ function renderInput(state: VoiceState, props: InputProps = {}) {
 /** Visible copy only: the screen-reader live region repeats some of it. */
 const visibleText = (text: string | RegExp) => screen.getByText(text, { ignore: '[role="status"], script, style' });
 
+const photoBtn = () => screen.getByRole('button', { name: 'Photo' });
+const fileInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
+const images = (n: number) => Array.from({ length: n }, (_, i) => new File([`img${i}`], `p${i + 1}.jpg`, { type: 'image/jpeg' }));
+const pick = (files: File[]) => fireEvent.change(fileInput(), { target: { files } });
+
 describe('VoiceMealInput with photos', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseOnlineStatus.mockReturnValue(true);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  });
+
+  it('should show Type, Photo and Dictate as three short labels, Type still named Type instead', () => {
+    // Three buttons beside the Foods label at 360px: the long label pushed them onto their own row.
+    renderInput(voiceState());
+    expect(screen.getByRole('button', { name: 'Type instead' })).toHaveTextContent(/^Type$/);
+    expect(photoBtn()).toHaveTextContent(/^Photo$/);
+    expect(screen.getByRole('button', { name: 'Dictate' })).toHaveTextContent(/^Dictate$/);
+  });
+
+  it('should open the system picker on Photo: any image, several, camera or library', async () => {
+    const user = userEvent.setup();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const state = voiceState();
+    renderInput(state);
+
+    await user.click(photoBtn());
+
+    expect(fileInput()).toHaveAttribute('accept', 'image/*');
+    expect(fileInput()).toHaveAttribute('multiple');
+    expect(fileInput()).not.toHaveAttribute('capture');
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(state.prepare).toHaveBeenCalledWith('photo');
+  });
+
+  it('should not open the picker when the browser cannot call the model', async () => {
+    const user = userEvent.setup();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    renderInput(voiceState({ checkBrowser: vi.fn(() => false) }));
+
+    await user.click(photoBtn());
+
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('should sit next to Dictate, both disabled offline, while busy and while the form is unavailable', () => {
+    const { rerenderWith, unmount } = renderInput(voiceState());
+    expect(photoBtn()).toBeEnabled();
+    rerenderWith(voiceState({ phase: 'analysing' }));
+    expect(photoBtn()).toBeDisabled();
+    rerenderWith(voiceState(), { disabled: true });
+    expect(photoBtn()).toBeDisabled();
+    unmount();
+    mockUseOnlineStatus.mockReturnValue(false);
+    renderInput(voiceState());
+    expect(photoBtn()).toBeDisabled();
+  });
+
+  it('should show the picked photos and keep only six', () => {
+    renderInput(voiceState());
+    pick(images(8));
+    expect(screen.getAllByRole('img')).toHaveLength(6);
+    expect(screen.getByText('6 photos max')).toBeInTheDocument();
+  });
+
+  it('should send the picked photos on Analyse, in order', async () => {
+    const user = userEvent.setup();
+    const state = voiceState();
+    renderInput(state);
+    const picked = images(2);
+    pick(picked);
+
+    await user.click(screen.getByRole('button', { name: 'Analyse 2 photos' }));
+
+    expect(state.analysePhotos).toHaveBeenCalledWith(picked);
+  });
+
+  it('should remove one photo, and empty the tray on Cancel', async () => {
+    const user = userEvent.setup();
+    renderInput(voiceState());
+    pick(images(2));
+
+    await user.click(screen.getByRole('button', { name: 'Remove photo 1' }));
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryAllByRole('img')).toHaveLength(0);
+  });
+
+  it('should empty the tray once the photos became a draft', async () => {
+    const user = userEvent.setup();
+    const onDraft = vi.fn();
+    renderInput(voiceState(), { onDraft });
+    pick(images(1));
+    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
+
+    const hookArgs = mockUseVoiceMeal.mock.calls.at(-1)![0];
+    await vi.waitFor(() => hookArgs.onDraft({ transcript: 'x', ready: [], questions: [], hints: [] }));
+
+    await vi.waitFor(() => expect(screen.queryAllByRole('img')).toHaveLength(0));
+    expect(onDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('should keep the tray and name the unreadable photo there', () => {
+    const { rerenderWith } = renderInput(voiceState());
+    pick(images(3));
+    rerenderWith(voiceState({ phase: 'error', error: 'photo-unreadable', unreadablePhoto: 2 }));
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+    expect(visibleText("Couldn't read photo 2. Remove it or pick another.")).toBeInTheDocument();
+  });
+
+  it('should say Read and show both photo hints', async () => {
+    const user = userEvent.setup();
+    const { rerenderWith } = renderInput(voiceState());
+    pick(images(1));
+    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
+    const draft: VoiceDraft = {
+      transcript: 'Pouch: うどん, にんじん', ready: [], questions: [],
+      hints: ['default-amounts', 'label-allergens'], labelAllergens: ['soy', 'salmon_roe'],
+    };
+    // As the hook does: the draft reaches the form (which empties the tray), then the phase is done.
+    await vi.waitFor(() => mockUseVoiceMeal.mock.calls.at(-1)![0].onDraft(draft));
+    rerenderWith(voiceState({ phase: 'done', lastDraft: draft }));
+    expect(visibleText(/Read:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Heard:/)).not.toBeInTheDocument();
+    expect(visibleText("Amounts aren't on photos — defaults set, adjust them if needed.")).toBeInTheDocument();
+    expect(visibleText('Label also lists: soy, salmon roe — not added as foods.')).toBeInTheDocument();
+  });
+
+  it('should word the shared errors for photos', () => {
+    const { rerenderWith } = renderInput(voiceState());
+    pick(images(1));
+    rerenderWith(voiceState({ phase: 'error', error: 'auth' }));
+    expect(visibleText("Photos couldn't verify this app. Add foods by hand, or reopen the app.")).toBeInTheDocument();
+    rerenderWith(voiceState({ phase: 'error', error: 'outdated' }));
+    expect(visibleText('The app was updated. Close and reopen it to use photos.')).toBeInTheDocument();
+    rerenderWith(voiceState({ phase: 'error', error: 'unavailable', canResend: true }));
+    expect(visibleText('Photo reading is unavailable right now.')).toBeInTheDocument();
+  });
+
+  it('should retry with the photos kept by the hook', async () => {
+    const user = userEvent.setup();
+    const { rerenderWith } = renderInput(voiceState());
+    pick(images(1));
+    const state = voiceState({ phase: 'error', error: 'connection', canResend: true });
+    rerenderWith(state);
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(state.retry).toHaveBeenCalledTimes(1);
+    expect(state.analysePhotos).not.toHaveBeenCalled();
+  });
+
+  it('should report busy as a photo analysis', async () => {
+    const user = userEvent.setup();
+    const onBusyChange = vi.fn();
+    const { rerenderWith } = renderInput(voiceState(), { onBusyChange });
+    pick(images(1));
+    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
+    rerenderWith(voiceState({ phase: 'analysing' }));
+    expect(onBusyChange.mock.calls).toEqual([[true, 'photo']]);
   });
 
   it('should name the photo that cannot be read', () => {
