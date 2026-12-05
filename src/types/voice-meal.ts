@@ -11,7 +11,8 @@ export const MAX_VOICE_TEXT_LENGTH = 1000;
 export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null }
-export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[] }
+/** `labelAllergens`: photos only, the allergens a label declares (its allergen box, 「一部に〇〇を含む」). */
+export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[]; labelAllergens?: Allergen[] }
 /**
  * `unit`: the food's natural unit, which its amount is asked in once it is picked. `unit`,
  * `gramsPerPiece` and `seed`: what an amount kept on the question is checked against once picked.
@@ -25,11 +26,21 @@ export interface VoiceQuestion {
   food?: FoodChoice;                // set once the food is settled
   amountOpen: boolean;              // true while the amount is still to answer
   quantity?: number; unit?: FoodUnit; acceptance?: Acceptance;  // unit alone: the unit the open amount is asked in
+  defaultAmount?: true;             // photos: the food picked gets its default amount, never an amount step
 }
-export type VoiceHint = 'reaction' | 'multiple-meals' | 'day-unclear' | 'day-changed' | 'time-rejected' | 'duplicate' | 'overflow' | 'empty';
-export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: VoiceQuestion[]; day?: string /* yyyy-MM-dd, only when it differs from formDay */; mealSlot?: MealSlot; time?: string; hints: VoiceHint[] }
+export type VoiceHint = 'reaction' | 'multiple-meals' | 'day-unclear' | 'day-changed' | 'time-rejected' | 'duplicate' | 'overflow' | 'empty' | 'default-amounts' | 'label-allergens';
+/** `labelAllergens`: allergens a label declares that no food of the meal carries (photos only). */
+export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: VoiceQuestion[]; day?: string /* yyyy-MM-dd, only when it differs from formDay */; mealSlot?: MealSlot; time?: string; hints: VoiceHint[]; labelAllergens?: Allergen[] }
 /** `saidAt`: when the words were complete (recording stopped, Analyse tapped), the anchor of a relative day; `now`: when the answer came, for the "later than now" check. */
-export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date }
+/** `defaultAmounts`: photos, where no amount is ever asked: a food without one gets its default, as when added by hand. */
+export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date; defaultAmounts?: true }
 export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number } | { type: 'remove' };
 export type VoiceInput = { kind: 'audio'; blob: Blob; mimeType: string } | { kind: 'text'; text: string };
+/** Photos already re-encoded (JPEG, no metadata), in the order picked. */
+export type PhotoInput = { kind: 'images'; images: Blob[] };
+export type MealInput = VoiceInput | PhotoInput;
+/** `usage`: the model's token counts when it sent them; the eval shows them, the app ignores them. */
+export interface PhotoAnalysis { response: VoiceMealResponse; usage: { promptTokens: number; outputTokens: number } | null }
 export type VoiceErrorKind = 'mic-denied' | 'mic-unsupported' | 'interrupted' | 'offline' | 'connection' | 'limit' | 'auth' | 'unavailable' | 'bad-response' | 'outdated' | 'browser-unsupported';
+/** What a meal analysis can end in: a voice error, or a picked photo the browser cannot read. */
+export type MealErrorKind = VoiceErrorKind | 'photo-unreadable';

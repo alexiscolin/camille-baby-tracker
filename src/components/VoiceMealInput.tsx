@@ -10,7 +10,7 @@ import type { DraftContext, VoiceDraft, VoiceErrorKind, VoiceHint } from '../typ
 import { VOICE_ERROR_MESSAGES } from '../utils/voice-meal-errors';
 import styles from './VoiceMealInput.module.css';
 
-const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed'>, string> = {
+const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed' | 'label-allergens'>, string> = {
   reaction: 'You mentioned a reaction — use "Log a reaction" below.',
   'multiple-meals': 'One meal per dictation — only this one was filled.',
   'day-unclear': 'Day not clear — set the date above.',
@@ -18,6 +18,7 @@ const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed'>, string> = {
   duplicate: 'Already in this meal — skipped.',
   overflow: '12 foods max — the rest was skipped.',
   empty: 'No food recognised. Try again, or add foods by hand.',
+  'default-amounts': "Amounts aren't on photos — defaults set, adjust them if needed.",
 };
 
 /** Retry cannot fix these; their message already says what to do instead. */
@@ -45,6 +46,7 @@ function formatElapsed(ms: number): string {
 
 /** `day` is a calendar date: read as local midnight (a date-time form), never as UTC. */
 function hintText(hint: VoiceHint, day: string | undefined): string | null {
+  if (hint === 'label-allergens') return null; // photos: named in Task 6
   if (hint !== 'day-changed') return HINT_MESSAGES[hint];
   const date = day ? new Date(`${day}T00:00:00`) : null;
   return date && isValid(date) ? `Date set to ${format(date, 'EEE d MMM')} — check it above.` : null;

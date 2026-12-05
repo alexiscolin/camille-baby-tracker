@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVoiceMealResponse, shortLabels } from './voice-meal-response';
+import { parsePhotoMealResponse, parseVoiceMealResponse, shortLabels } from './voice-meal-response';
 
 const item = {
   heard: 'okayu', foodId: 'f1', newFoodName: null, alternatives: ['a', 'b'],
@@ -103,5 +103,46 @@ describe('shortLabels', () => {
   it('should keep full names when short labels collide', () => {
     expect(shortLabels(['Okayu, plain', 'Okayu, salmon', 'Rice']))
       .toEqual(['Okayu, plain', 'Okayu, salmon', 'Rice']);
+  });
+});
+
+describe('parsePhotoMealResponse', () => {
+  const photo = { transcript: 'Pouch: うどん, にんじん', items: [item], labelAllergens: ['wheat', 'soy'] };
+
+  it('should map a valid photo answer to the voice shape', () => {
+    expect(parsePhotoMealResponse(photo)).toEqual({
+      transcript: 'Pouch: うどん, にんじん',
+      mealSlot: null, time: null, daysAgo: null, weekday: null, dayOfMonth: null, month: null,
+      dayVague: false, multipleMeals: false, mentionsReaction: false,
+      items: [item],
+      labelAllergens: ['wheat', 'soy'],
+    });
+  });
+
+  it('should parse a JSON string and reject malformed JSON', () => {
+    expect(parsePhotoMealResponse(JSON.stringify(photo))?.labelAllergens).toEqual(['wheat', 'soy']);
+    expect(parsePhotoMealResponse('{not json')).toBeNull();
+  });
+
+  it('should reject an answer without a labelAllergens list', () => {
+    const { labelAllergens: _omitted, ...without } = photo;
+    expect(parsePhotoMealResponse(without)).toBeNull();
+    expect(parsePhotoMealResponse({ ...photo, labelAllergens: 'wheat' })).toBeNull();
+  });
+
+  it('should drop unknown and repeated allergens', () => {
+    expect(parsePhotoMealResponse({ ...photo, labelAllergens: ['wheat', 'gluten', 'wheat', 7] })?.labelAllergens)
+      .toEqual(['wheat']);
+  });
+
+  it('should reject an invalid item', () => {
+    const { heard: _omitted, ...noHeard } = item;
+    expect(parsePhotoMealResponse({ ...photo, items: [noHeard] })).toBeNull();
+    expect(parsePhotoMealResponse({ ...photo, items: 'nope' })).toBeNull();
+    expect(parsePhotoMealResponse({ ...photo, transcript: 3 })).toBeNull();
+  });
+
+  it('should cap the transcript at 500 characters', () => {
+    expect(parsePhotoMealResponse({ ...photo, transcript: 'x'.repeat(600) })?.transcript).toHaveLength(500);
   });
 });
