@@ -60,9 +60,23 @@
   }
 }
 
-.options {
+/* What a new product's label gives, read before it is added: quieter than the question. */
+.facts {
   grid-column: 1 / -1;
   grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  /* Under the question's words, past its 16 px icon. */
+  padding: 0 var(--space-sm) var(--space-sm) calc(16px + var(--space-sm));
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.options {
+  grid-column: 1 / -1;
+  grid-row: 3;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);

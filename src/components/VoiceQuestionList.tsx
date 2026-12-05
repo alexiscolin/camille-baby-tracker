@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
+import type { ProductLabel } from '../types/food';
 import { AMOUNT_OPTIONS, amountUnit, type AmountUnit } from '../utils/voice-meal-questions';
+import { allergenLabel } from '../utils/allergens';
 import styles from './VoiceQuestionList.module.css';
 
 function amountLabel(quantity: number, unit: AmountUnit): string {
@@ -22,6 +24,28 @@ function questionLine(q: VoiceQuestion): string | null {
   if (q.pick) return `${heard} — ${q.pick.kind === 'variant' ? 'which one?' : 'not in your list'}`;
   if (q.food && q.amountOpen) return `${heard} · ${foodName(q.food)} — how much?`;
   return null;
+}
+
+/** Three significant digits: 382 kcal, 6.5 kcal, 0.34 mg. */
+const shown = (n: number) => String(Number(n.toPrecision(3)));
+
+/**
+ * What a new product's label gives, for the parent to check before it is added: energy and iron
+ * per piece (per 100 g without a piece weight), its allergens, or that it will count nothing.
+ */
+function labelLines(product: ProductLabel): string[] {
+  const { nutrients, gramsPerPiece, allergens } = product;
+  const lines: string[] = [];
+  if (!nutrients) {
+    lines.push("No nutrition table on the photos: it won't count in the charts.");
+  } else {
+    const scale = gramsPerPiece === null ? 1 : gramsPerPiece / 100;
+    const basis = gramsPerPiece === null ? 'per 100 g' : `per piece (${shown(gramsPerPiece)} g)`;
+    const iron = nutrients.ironMg * scale;
+    lines.push(`From the label, ${basis}: ${shown(nutrients.energyKcal * scale)} kcal${iron > 0 ? `, iron ${shown(iron)} mg` : ''}.`);
+  }
+  if (allergens.length > 0) lines.push(`Label allergens: ${allergens.map((a) => allergenLabel(a).toLowerCase()).join(', ')}.`);
+  return lines;
 }
 
 interface VoiceQuestionListProps {
@@ -68,6 +92,9 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
         const unit = amountUnit(q);
         if (!line) return null;
         const lineId = `${idPrefix}-${q.id}`;
+        const product = q.pick?.choices.find((c) => c.product)?.product;
+        const facts = product ? labelLines(product) : [];
+        const factIds = facts.map((_, i) => `${lineId}-fact-${i}`);
         const answer = (a: VoiceAnswer) => {
           answered.current = { id: q.id, index };
           onAnswer(q.id, a);
@@ -81,6 +108,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
               }}
               role="group"
               aria-labelledby={lineId}
+              aria-describedby={factIds.length > 0 ? factIds.join(' ') : undefined}
               tabIndex={-1}
               className={styles.question}
             >
@@ -88,6 +116,11 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                 <CircleHelp size={16} className={styles.lineIcon} aria-hidden="true" />
                 {line}
               </p>
+              {facts.length > 0 && (
+                <div className={styles.facts}>
+                  {facts.map((fact, i) => <p key={fact} id={factIds[i]}>{fact}</p>)}
+                </div>
+              )}
               <div className={styles.options}>
                 {q.pick
                   ? q.pick.choices.map((choice) => (

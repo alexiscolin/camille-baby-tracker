@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VoiceQuestionList } from './VoiceQuestionList';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
+import type { Nutrients, ProductLabel } from '../types/food';
 
 const yolk: FoodChoice = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk' };
 const whole: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' };
@@ -117,6 +118,47 @@ describe('VoiceQuestionList', () => {
       expect(document.getElementById(labelId!)).toHaveTextContent(line);
       expect(group).toContainElement(document.getElementById(labelId!));
     }
+  });
+
+  describe('a new product read from its pack', () => {
+    const IRON: Nutrients = {
+      energyKcal: 382.35, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0.5, sugarsG: 0, ironMg: 20, calciumMg: 0,
+      zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
+    };
+    const product = (over: Partial<ProductLabel> = {}): ProductLabel => ({
+      group: 'grain', allergens: ['apple', 'wheat'], nutrients: IRON, gramsPerPiece: 1.7, ...over,
+    });
+    const asked = (p: ProductLabel): VoiceQuestion => ({
+      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      pick: { kind: 'unknown', choices: [{
+        foodId: 'rice-cracker-apple', name: 'Rice cracker, apple', label: 'Add “Rice cracker, apple”', isNew: true, product: p,
+      }] },
+    });
+    const group = () => screen.getByRole('group', { name: '« りんごハイハイン » — not in your list' });
+
+    it('should show its label per piece and its allergens before it is added', () => {
+      render(<VoiceQuestionList questions={[asked(product())]} onAnswer={vi.fn()} />);
+      expect(group()).toHaveAccessibleDescription(
+        'From the label, per piece (1.7 g): 6.5 kcal, iron 0.34 mg. Label allergens: apple, wheat.',
+      );
+    });
+
+    it('should show it per 100 g without a piece weight, iron left out when the label gives none', () => {
+      render(<VoiceQuestionList questions={[asked(product({
+        gramsPerPiece: null, allergens: [], nutrients: { ...IRON, ironMg: 0 },
+      }))]} onAnswer={vi.fn()} />);
+      expect(group()).toHaveAccessibleDescription('From the label, per 100 g: 382 kcal.');
+    });
+
+    it('should say when it will not count in the charts', () => {
+      render(<VoiceQuestionList questions={[asked(product({ nutrients: null, allergens: [] }))]} onAnswer={vi.fn()} />);
+      expect(group()).toHaveAccessibleDescription("No nutrition table on the photos: it won't count in the charts.");
+    });
+
+    it('should describe nothing for a question without a product', () => {
+      render(<VoiceQuestionList questions={[homemade]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: KABOCHA_LINE })).not.toHaveAttribute('aria-describedby');
+    });
   });
 
   it('should render nothing without questions', () => {
