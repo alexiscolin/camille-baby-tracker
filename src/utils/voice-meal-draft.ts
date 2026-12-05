@@ -10,7 +10,8 @@ import { MAX_ALTERNATIVES, shortLabels } from './voice-meal-response';
 import { resolveSpokenDay } from './spoken-day';
 import { askedUnit } from './voice-meal-questions';
 import { validAmount, type Amount } from './voice-meal-amount';
-import { unitFields } from './natural-unit';
+import { newMealItem, unitFields } from './natural-unit';
+import type { Allergen } from './allergens';
 
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -212,11 +213,17 @@ function withNewFood(
  * `food`: the settled food. An open amount is asked in the unit said with its number when it fits
  * that food (only the number was off: « 400 ml »), else in the food's natural unit.
  */
-function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?: CatalogEntry): VoiceQuestion {
+function baseQuestion(
+  item: VoiceMealResponseItem, amount: Amount | null, defaultAmounts: boolean, food?: CatalogEntry,
+): VoiceQuestion {
   const question: VoiceQuestion = { id: crypto.randomUUID(), heard: item.heard, amountOpen: amount === null };
   if (amount) {
     question.quantity = amount.quantity;
     question.unit = amount.unit;
+  } else if (defaultAmounts) {
+    // Photos: the food picked gets its default amount (answerQuestion), never an amount step.
+    question.amountOpen = false;
+    question.defaultAmount = true;
   } else {
     const unit = askedUnit(item.quantity === null ? undefined : item.unit ?? undefined, food);
     if (unit) question.unit = unit;
@@ -231,17 +238,19 @@ function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?:
  * is pre-selected.
  */
 type Settled =
-  | { kind: 'row'; settles: string; row: MealItem }
+  | { kind: 'row'; settles: string; row: MealItem; defaulted?: true }
   | { kind: 'question'; settles: string | null; question: VoiceQuestion };
 
-function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>): Settled {
+function settleItem(
+  item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>, defaultAmounts: boolean,
+): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
   const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
   const amount = validAmount(item.quantity, item.unit, named);
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
-    const question = baseQuestion(item, amount);
+    const question = baseQuestion(item, amount, defaultAmounts);
     const offered = offeredWith(item.heard, named, alternatives, catalog);
     const siblings = offered.filter((food) => !alternatives.includes(food));
     const entries = (named ? [named, ...offered] : offered).sort(byUsage);
@@ -254,7 +263,7 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
   // Only an exact name that no alternative shares skips the question: « tofu » is still asked.
   if (firstIntroduction
     || (!namesOnlyChosen(item.heard, transcript, chosen, alternatives) && needsVariantQuestion(chosen, alternatives, unknown))) {
-    const question = baseQuestion(item, amount);
+    const question = baseQuestion(item, amount, defaultAmounts);
     const offered = offeredWith(item.heard, chosen, alternatives, catalog);
     const siblings = offered.filter((food) => !alternatives.includes(food));
     const entries = [chosen, ...offered].sort(byUsageThenName);
@@ -262,8 +271,13 @@ function settleItem(item: VoiceMealResponseItem, transcript: string, catalog: Ma
     question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
   }
+  if (!amount && defaultAmounts) {
+    const row = newMealItem(chosen);
+    if (item.acceptance) row.acceptance = item.acceptance;
+    return { kind: 'row', settles: chosen.id, row, defaulted: true };
+  }
   if (!amount) {
-    const question = baseQuestion(item, null, chosen);
+    const question = baseQuestion(item, null, false, chosen);
     question.food = toChoices([chosen])[0];
     return { kind: 'question', settles: chosen.id, question };
   }
@@ -304,7 +318,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   let asked: VoiceQuestion[] = [];
   for (const item of res.items) {
     // Decided first: a food question whose guess is already in the meal still offers the other variants.
-    const result = settleItem(item, res.transcript, catalog);
+    const result = settleItem(item, res.transcript, catalog, ctx.defaultAmounts === true);
     if (isDuplicate(result, settled)) {
       hints.add('duplicate');
       continue;
@@ -315,6 +329,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
     }
     if (result.kind === 'row') ready.push(result.row);
     else asked.push(result.question);
+    if (result.kind === 'row' ? result.defaulted : result.question.defaultAmount) hints.add('default-amounts');
     if (result.settles !== null) settled.add(result.settles);
     // A food said explicitly, even later, leaves the choices of every question asked so far.
     const open = asked.map((question) => withoutSettled(question, settled)).filter((q) => q !== null);
@@ -322,6 +337,25 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
     asked = open;
   }
   return { ready, questions: asked };
+}
+
+/**
+ * The label's allergens that no food of the meal carries: one in the form already, a ready row,
+ * or any food a question still offers (whichever is picked, the parent sees it there). In the
+ * label's order.
+ */
+function labelAllergensLeft(
+  res: VoiceMealResponse, ctx: DraftContext, ready: MealItem[], questions: VoiceQuestion[],
+): Allergen[] {
+  if (!res.labelAllergens?.length) return [];
+  const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
+  const foodIds = [
+    ...ctx.existingFoodIds,
+    ...ready.map((r) => r.foodId),
+    ...questions.flatMap((q) => q.pick?.choices.map((c) => c.foodId) ?? []),
+  ];
+  const carried = new Set(foodIds.flatMap((id) => catalog.get(id)?.allergens ?? []));
+  return res.labelAllergens.filter((a) => !carried.has(a));
 }
 
 /**
@@ -384,5 +418,10 @@ export function toVoiceDraft(res: VoiceMealResponse, ctx: DraftContext): VoiceDr
   if (res.mentionsReaction) hints.add('reaction');
   if (res.multipleMeals) hints.add('multiple-meals');
   if (nothingToFill && !hints.has('duplicate') && !hints.has('overflow')) hints.add('empty');
-  return { transcript: res.transcript, ready, questions, ...when, hints: [...hints] };
+  const labelAllergens = labelAllergensLeft(res, ctx, ready, questions);
+  if (labelAllergens.length > 0) hints.add('label-allergens');
+  return {
+    transcript: res.transcript, ready, questions, ...when, hints: [...hints],
+    ...(labelAllergens.length > 0 ? { labelAllergens } : {}),
+  };
 }
