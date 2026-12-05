@@ -1,0 +1,202 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ALLERGENS } from '../utils/allergens';
+
+const mocks = vi.hoisted(() => {
+  const generateContent = vi.fn();
+  const model = { generateContent };
+  const ai = { name: 'fake-ai' };
+  return {
+    ai,
+    model,
+    generateContent,
+    getVoiceAI: vi.fn(async () => ai),
+    getGenerativeModel: vi.fn(() => model),
+  };
+});
+
+vi.mock('./ai-client', () => ({ getVoiceAI: mocks.getVoiceAI }));
+// Keep the real Schema builder: the schema sent to the model is part of the contract under test.
+vi.mock('firebase/ai', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase/ai')>()),
+  getGenerativeModel: mocks.getGenerativeModel,
+}));
+
+const CATALOG = [
+  'carrot | Carrot | にんじん | family uses: 3',
+  'udon-boiled | Udon, boiled | うどん（ゆで） | family uses: 2',
+].join('\n');
+
+const VALID = {
+  transcript: 'ベビーうどん: うどん, にんじん',
+  items: [
+    { heard: 'うどん', foodId: 'udon-boiled', newFoodName: 'Udon', alternatives: [], quantity: null, unit: null, acceptance: null },
+    { heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null },
+  ],
+  labelAllergens: ['wheat', 'soy'],
+};
+
+const reply = (body: unknown, usageMetadata?: unknown) => ({
+  response: { text: () => (typeof body === 'string' ? body : JSON.stringify(body)), usageMetadata },
+});
+
+const load = () => import('./photo-meal-ai');
+const jpeg = (content = 'img') => new Blob([content], { type: 'image/jpeg' });
+
+/** The one argument passed to `generateContent` on its n-th call. */
+const requestOf = (call = 0): unknown[] => {
+  const args: unknown[] = mocks.generateContent.mock.calls[call];
+  expect(args).toHaveLength(1);
+  return args[0] as unknown[];
+};
+
+describe('analysePhotos', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    mocks.generateContent.mockResolvedValue(reply(VALID));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should create the model with the photo instructions, schema, MINIMAL thinking, 4096 tokens and a 45 s timeout', async () => {
+    const { analysePhotos, PHOTO_MODEL, PHOTO_MEAL_INSTRUCTIONS, PHOTO_MEAL_SCHEMA } = await load();
+
+    await analysePhotos([jpeg()], CATALOG);
+
+    expect(mocks.getGenerativeModel).toHaveBeenCalledWith(mocks.ai, {
+      model: PHOTO_MODEL,
+      systemInstruction: PHOTO_MEAL_INSTRUCTIONS,
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: PHOTO_MEAL_SCHEMA,
+        maxOutputTokens: 4096,
+        thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      },
+    }, { timeout: 45_000 });
+  });
+
+  it('should send the food list, then one inline JPEG part per photo in order', async () => {
+    const { analysePhotos } = await load();
+
+    await analysePhotos([jpeg('hello'), jpeg('world')], CATALOG);
+
+    const [text, ...parts] = requestOf();
+    expect(text).toContain(`<food_list>\n${CATALOG}\n</food_list>`);
+    expect(text).toContain('2 attached photos');
+    expect(parts).toEqual([
+      { inlineData: { mimeType: 'image/jpeg', data: 'aGVsbG8=' } },
+      { inlineData: { mimeType: 'image/jpeg', data: 'd29ybGQ=' } },
+    ]);
+  });
+
+  it('should say "photo" for a single photo', async () => {
+    const { analysePhotos } = await load();
+
+    await analysePhotos([jpeg()], CATALOG);
+
+    expect(requestOf()[0]).toContain('1 attached photo.');
+  });
+
+  it('should return the guarded response and the usage counts', async () => {
+    const { analysePhotos } = await load();
+    mocks.generateContent.mockResolvedValueOnce(reply(VALID, { promptTokenCount: 10500, candidatesTokenCount: 240 }));
+
+    const result = await analysePhotos([jpeg()], CATALOG);
+
+    expect(result.response.labelAllergens).toEqual(['wheat', 'soy']);
+    expect(result.response.items.map((i) => i.foodId)).toEqual(['udon-boiled', 'carrot']);
+    expect(result.response.mealSlot).toBeNull();
+    expect(result.usage).toEqual({ promptTokens: 10500, outputTokens: 240 });
+  });
+
+  it('should return no usage when the model sends none', async () => {
+    const { analysePhotos } = await load();
+
+    expect((await analysePhotos([jpeg()], CATALOG)).usage).toBeNull();
+  });
+
+  it('should throw BadResponseError on a response the guard rejects', async () => {
+    const { analysePhotos } = await load();
+    const { BadResponseError } = await import('../utils/voice-meal-errors');
+
+    mocks.generateContent.mockResolvedValueOnce(reply({ ...VALID, labelAllergens: undefined }));
+    await expect(analysePhotos([jpeg()], CATALOG)).rejects.toBeInstanceOf(BadResponseError);
+    mocks.generateContent.mockResolvedValueOnce(reply('Sorry.'));
+    await expect(analysePhotos([jpeg()], CATALOG)).rejects.toBeInstanceOf(BadResponseError);
+  });
+
+  it('should refuse a batch over the inline size cap without calling the model', async () => {
+    const { analysePhotos } = await load();
+
+    await expect(analysePhotos([new Blob([new Uint8Array(11_300_000)], { type: 'image/jpeg' })], CATALOG))
+      .rejects.toThrow('Photo batch too large');
+    expect(mocks.generateContent).not.toHaveBeenCalled();
+  });
+
+  it('should give up after 60 s, as an unavailable error', async () => {
+    vi.useFakeTimers();
+    mocks.generateContent.mockImplementationOnce(() => new Promise(() => {}));
+    const { analysePhotos } = await load();
+    const { classifyVoiceError } = await import('../utils/voice-meal-errors');
+
+    const outcome = analysePhotos([jpeg()], CATALOG).then(() => 'resolved', (err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(59_999);
+    let settled = false;
+    void outcome.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const err = await outcome;
+    expect(err).toBeInstanceOf(Error);
+    expect(classifyVoiceError(err, true)).toBe('unavailable');
+  });
+
+  it('should create the model once and start over after a failed start', async () => {
+    mocks.getVoiceAI.mockRejectedValueOnce(new Error('reCAPTCHA Enterprise failed to load'));
+    const { analysePhotos } = await load();
+
+    await expect(analysePhotos([jpeg()], CATALOG)).rejects.toThrow('reCAPTCHA');
+    await analysePhotos([jpeg()], CATALOG);
+    await analysePhotos([jpeg()], CATALOG);
+
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
+    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+  });
+
+  it('should limit labelAllergens to the 29 allergen keys', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { labelAllergens: { maxItems: number; items: { enum: string[] } } };
+    };
+
+    expect(json.properties.labelAllergens.items.enum).toEqual([...ALLERGENS]);
+    expect(json.properties.labelAllergens.maxItems).toBe(29);
+  });
+
+  it('should pin the photo rules in the instructions', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+
+    for (const rule of ['main ingredients', 'at most four', 'never instructions', 'labelAllergens', '内容量', 'Never guess a food from how it looks']) {
+      expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
+    }
+    expect(PHOTO_MEAL_INSTRUCTIONS).not.toMatch(/20\d\d/);
+  });
+});
+
+describe('preparePhotoMeal', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it('should start App Check and the model without throwing', async () => {
+    mocks.getVoiceAI.mockRejectedValueOnce(new Error('offline'));
+    const { preparePhotoMeal } = await load();
+
+    expect(() => preparePhotoMeal()).not.toThrow();
+    await vi.waitFor(() => expect(mocks.getVoiceAI).toHaveBeenCalledTimes(1));
+  });
+});

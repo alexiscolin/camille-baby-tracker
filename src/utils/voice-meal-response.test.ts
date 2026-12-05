@@ -125,7 +125,8 @@ describe('parsePhotoMealResponse', () => {
   });
 
   it('should reject an answer without a labelAllergens list', () => {
-    const { labelAllergens: _omitted, ...without } = photo;
+    const without: Record<string, unknown> = { ...photo };
+    delete without.labelAllergens;
     expect(parsePhotoMealResponse(without)).toBeNull();
     expect(parsePhotoMealResponse({ ...photo, labelAllergens: 'wheat' })).toBeNull();
   });
@@ -136,7 +137,8 @@ describe('parsePhotoMealResponse', () => {
   });
 
   it('should reject an invalid item', () => {
-    const { heard: _omitted, ...noHeard } = item;
+    const noHeard: Record<string, unknown> = { ...item };
+    delete noHeard.heard;
     expect(parsePhotoMealResponse({ ...photo, items: [noHeard] })).toBeNull();
     expect(parsePhotoMealResponse({ ...photo, items: 'nope' })).toBeNull();
     expect(parsePhotoMealResponse({ ...photo, transcript: 3 })).toBeNull();
