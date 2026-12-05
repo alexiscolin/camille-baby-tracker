@@ -1,4 +1,4 @@
-import type { Acceptance, FoodUnit, MealItem, MealSlot, SeedUnit } from './food';
+import type { Acceptance, FoodUnit, MealItem, MealSlot, ProductLabel, SeedUnit } from './food';
 import type { Allergen } from '../utils/allergens';
 
 /** Typed meal descriptions are cut to this many characters before they reach the model. */
@@ -10,7 +10,8 @@ export const MAX_VOICE_TEXT_LENGTH = 1000;
  */
 export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
-export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null }
+/** `product`: photos only, a whole product's label as read and checked (parseProductLabel). */
+export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null; product?: ProductLabel }
 /** `labelAllergens`: photos only, the allergens a label declares (its allergen box, 「一部に〇〇を含む」). */
 export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[]; labelAllergens?: Allergen[] }
 /**

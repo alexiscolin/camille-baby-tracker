@@ -2,6 +2,7 @@ import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Acceptance, FoodUnit, MealSlot } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
 import { isAllergen, type Allergen } from './allergens';
+import { parseProductLabel } from './product-label';
 
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
@@ -88,18 +89,20 @@ export function parseVoiceMealResponse(raw: unknown): VoiceMealResponse | null {
 }
 
 /** Items of an answer, or null when any one fails its check. */
-function parseItems(items: unknown[]): VoiceMealResponseItem[] | null {
+function parseItems(items: unknown[], withProduct = false): VoiceMealResponseItem[] | null {
   const parsed: VoiceMealResponseItem[] = [];
   for (const entry of items) {
     const item = parseItem(entry);
     if (!item) return null;
-    parsed.push(item);
+    // A product block that is not a product loses the block, not the food.
+    const product = withProduct ? parseProductLabel((entry as Record<string, unknown>).product) : null;
+    parsed.push(product ? { ...item, product } : item);
   }
   return parsed;
 }
 
 /**
- * Trust boundary for a photo answer: transcript, items and the label's allergens. Returned in the
+ * Trust boundary for a photo answer: transcript, items (with a whole product's label) and the label's allergens. Returned in the
  * voice shape, with nothing said about the day, slot or time and no reaction or second meal, so
  * the draft treats it like any meal. Unknown and repeated allergens are dropped, not fatal.
  */
@@ -111,7 +114,7 @@ export function parsePhotoMealResponse(raw: unknown): VoiceMealResponse | null {
   if (!isRecord(data)) return null;
   const { transcript, items, labelAllergens } = data;
   if (typeof transcript !== 'string' || !Array.isArray(items) || !Array.isArray(labelAllergens)) return null;
-  const parsedItems = parseItems(items);
+  const parsedItems = parseItems(items, true);
   if (!parsedItems) return null;
   const allergens = [...new Set(labelAllergens.filter((a): a is Allergen => typeof a === 'string' && isAllergen(a)))];
   return {

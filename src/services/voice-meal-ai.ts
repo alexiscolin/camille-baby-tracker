@@ -1,4 +1,4 @@
-import { getGenerativeModel, Schema, ThinkingLevel, type GenerativeModel, type InlineDataPart } from 'firebase/ai';
+import { getGenerativeModel, Schema, ThinkingLevel, type GenerativeModel, type InlineDataPart, type TypedSchema } from 'firebase/ai';
 import { getVoiceAI } from './ai-client';
 import { MEAL_SLOTS } from '../types/food';
 import { MAX_VOICE_TEXT_LENGTH, type VoiceInput, type VoiceMealResponse } from '../types/voice-meal';
@@ -74,21 +74,24 @@ Reaction
 
 const nullableEnum = (values: readonly string[]) => Schema.enumString({ enum: [...values], nullable: true });
 
-/** One entry per food, shared with the photo call: the same fields, the same guard. */
-export const MEAL_ITEMS_SCHEMA = Schema.array({
-  maxItems: MAX_RESPONSE_ITEMS,
-  items: Schema.object({
-    properties: {
-      heard: Schema.string(),
-      foodId: Schema.string({ nullable: true }),
-      newFoodName: Schema.string({ nullable: true }),
-      alternatives: Schema.array({ maxItems: MAX_ALTERNATIVES, items: Schema.string() }),
-      quantity: Schema.number({ nullable: true }),
-      unit: nullableEnum(UNITS),
-      acceptance: nullableEnum(ACCEPTANCES),
-    },
-  }),
-});
+/** One entry per food, shared with the photo call, which adds its own fields after these. */
+export function mealItemsSchema(extra: Record<string, TypedSchema> = {}) {
+  return Schema.array({
+    maxItems: MAX_RESPONSE_ITEMS,
+    items: Schema.object({
+      properties: {
+        heard: Schema.string(),
+        foodId: Schema.string({ nullable: true }),
+        newFoodName: Schema.string({ nullable: true }),
+        alternatives: Schema.array({ maxItems: MAX_ALTERNATIVES, items: Schema.string() }),
+        quantity: Schema.number({ nullable: true }),
+        unit: nullableEnum(UNITS),
+        acceptance: nullableEnum(ACCEPTANCES),
+        ...extra,
+      },
+    }),
+  });
+}
 
 /** Every field is required (Firebase SDK default); "absent" is expressed as null. */
 export const VOICE_MEAL_SCHEMA = Schema.object({
@@ -103,7 +106,7 @@ export const VOICE_MEAL_SCHEMA = Schema.object({
     dayVague: Schema.boolean(),
     multipleMeals: Schema.boolean(),
     mentionsReaction: Schema.boolean(),
-    items: MEAL_ITEMS_SCHEMA,
+    items: mealItemsSchema(),
   },
 });
 

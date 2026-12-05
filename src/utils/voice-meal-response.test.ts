@@ -11,6 +11,14 @@ const base = {
   items: [item],
 };
 
+/** A product block as the photo model returns it: every field present, null when not printed. */
+const label = {
+  nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'], basisGrams: 100, piecesInBasis: null,
+  energyKcal: 383, proteinG: 3.9, fatG: 1, carbohydrateG: 89.5, availableCarbsG: null, fiberG: null, sugarsG: null,
+  saltG: 0.43, ironMg: 20, calciumMg: null, zincMg: null, potassiumMg: null,
+  vitaminAUg: null, vitaminCMg: null, vitaminDUg: null, vitaminB12Ug: null, folateUg: null,
+};
+
 describe('parseVoiceMealResponse', () => {
   it('should accept a well-formed response', () => {
     expect(parseVoiceMealResponse(base)).toEqual(base);
@@ -146,5 +154,29 @@ describe('parsePhotoMealResponse', () => {
 
   it('should cap the transcript at 500 characters', () => {
     expect(parsePhotoMealResponse({ ...photo, transcript: 'x'.repeat(600) })?.transcript).toHaveLength(500);
+  });
+
+  it('should attach a product read from its label to its item', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, foodId: null, product: label }] })!;
+
+    expect(parsed.items[0].product).toMatchObject({ nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'] });
+    expect(parsed.items[0].product!.nutrients!.ironMg).toBe(20);
+  });
+
+  it('should keep the item and drop a product block that is not a product', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, product: { ...label, group: 'snack' } }] })!;
+
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.items[0]).not.toHaveProperty('product');
+  });
+
+  it('should keep an item whose product is null', () => {
+    expect(parsePhotoMealResponse({ ...photo, items: [{ ...item, product: null }] })!.items[0]).toEqual(item);
+  });
+});
+
+describe('parseVoiceMealResponse with a product block', () => {
+  it('should ignore it: voice never reads a label', () => {
+    expect(parseVoiceMealResponse({ ...base, items: [{ ...item, product: label }] })!.items[0]).toEqual(item);
   });
 });

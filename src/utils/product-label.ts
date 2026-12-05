@@ -26,12 +26,12 @@ const MAX_PER_100G: Record<keyof Nutrients, number> = {
   vitaminAUgRae: 10_000, vitaminCMg: 2000, vitaminDUg: 100, vitaminB12Ug: 100, folateUg: 3000,
 };
 
-/** The printed values the model returns, each null when the label does not print it. */
-const PRINTED = [
+/** The printed values the model returns, each null when the label does not print it (the photo schema lists the same). */
+export const LABEL_VALUES = [
   'energyKcal', 'proteinG', 'fatG', 'carbohydrateG', 'availableCarbsG', 'fiberG', 'sugarsG', 'saltG',
   'ironMg', 'calciumMg', 'zincMg', 'potassiumMg', 'vitaminAUg', 'vitaminCMg', 'vitaminDUg', 'vitaminB12Ug', 'folateUg',
 ] as const;
-type Printed = Record<(typeof PRINTED)[number], number | null>;
+type Printed = Record<(typeof LABEL_VALUES)[number], number | null>;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -44,7 +44,7 @@ function positive(v: unknown): number | null {
 /** The printed values, or null when one of them is not a number ≥ 0 (a wrong type is not « not printed »). */
 function readPrinted(raw: Record<string, unknown>): Printed | null {
   const printed = {} as Printed;
-  for (const key of PRINTED) {
+  for (const key of LABEL_VALUES) {
     const v = raw[key];
     if (v === null || v === undefined) printed[key] = null;
     else if (typeof v === 'number' && Number.isFinite(v) && v >= 0) printed[key] = v;

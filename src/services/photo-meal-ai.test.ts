@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FOOD_GROUPS } from '../types/food';
 import { ALLERGENS } from '../utils/allergens';
 
 const mocks = vi.hoisted(() => {
@@ -209,6 +210,50 @@ describe('analysePhotos', () => {
       expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
     }
     expect(PHOTO_MEAL_INSTRUCTIONS).not.toMatch(/20\d\d/);
+  });
+
+  it('should take a listed or fortified product whole, and have its label copied, never computed', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+
+    for (const rule of [
+      'one item, the product itself, never its ingredients', '鉄分入り', 'ピロリン酸鉄', '炭酸カルシウム',
+      '酸化防止剤(ビタミンC)', '栄養成分表示', 'basisGrams', 'piecesInBasis', '食塩相当量', '糖質',
+      'Never compute, convert, scale or round a value',
+    ]) {
+      expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
+    }
+  });
+
+  it('should give each photo item a nullable product block with the printed values', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { items: { maxItems: number; items: { properties: Record<string, {
+        nullable?: boolean; properties: Record<string, { enum?: string[]; nullable?: boolean; items?: { enum: string[] } }>;
+      }> } } };
+    };
+    const item = json.properties.items.items.properties;
+    const product = item.product;
+
+    expect(Object.keys(item)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product']);
+    expect(json.properties.items.maxItems).toBe(20);
+    expect(product.nullable).toBe(true);
+    expect(Object.keys(product.properties)).toEqual([
+      'nameJa', 'group', 'allergens', 'basisGrams', 'piecesInBasis',
+      'energyKcal', 'proteinG', 'fatG', 'carbohydrateG', 'availableCarbsG', 'fiberG', 'sugarsG', 'saltG',
+      'ironMg', 'calciumMg', 'zincMg', 'potassiumMg', 'vitaminAUg', 'vitaminCMg', 'vitaminDUg', 'vitaminB12Ug', 'folateUg',
+    ]);
+    expect(product.properties.group.enum).toEqual([...FOOD_GROUPS]);
+    expect(product.properties.allergens.items!.enum).toEqual([...ALLERGENS]);
+    expect(product.properties.ironMg.nullable).toBe(true);
+  });
+
+  it('should leave the voice schema without a product block', async () => {
+    const { VOICE_MEAL_SCHEMA } = await import('./voice-meal-ai');
+    const json = JSON.parse(JSON.stringify(VOICE_MEAL_SCHEMA)) as {
+      properties: { items: { items: { properties: Record<string, unknown> } } };
+    };
+
+    expect(json.properties.items.items.properties).not.toHaveProperty('product');
   });
 });
 
