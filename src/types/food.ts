@@ -31,6 +31,19 @@ export const NUTRIENT_KEYS = [
 
 export type NutrientKey = (typeof NUTRIENT_KEYS)[number];
 
+/**
+ * A packaged product read from its own label (a photo of the pack): what the food it becomes
+ * carries. `nutrients` are per 100 g, null when the label could not be trusted or read;
+ * `gramsPerPiece` is null unless the label gives the weight of a counted serving.
+ */
+export interface ProductLabel {
+  nameJa?: string;
+  group: FoodGroup;
+  allergens: Allergen[];
+  nutrients: Nutrients | null;
+  gramsPerPiece: number | null;
+}
+
 export const FOOD_GROUPS = [
   'grain', 'vegetable', 'fruit', 'protein', 'dairy', 'fat', 'other',
 ] as const;
