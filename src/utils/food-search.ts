@@ -63,14 +63,15 @@ export function rankSuggestions(
     return [...foods]
       .sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name))
       .slice(0, limit)
-      .map((f) => toCatalogSuggestion(f, nameJaById.get(f.id)));
+      .map((f) => toCatalogSuggestion(f, nameJaById.get(f.id) ?? f.nameJa));
   }
 
   const catalogIds = new Set(foods.map((f) => f.id));
   const tiered: { suggestion: FoodSuggestion; tier: number }[] = [];
 
   for (const food of foods) {
-    const nameJa = nameJaById.get(food.id);
+    // A seed food's Japanese name is the seed's; a family product keeps its own.
+    const nameJa = nameJaById.get(food.id) ?? food.nameJa;
     const tier = matchTier(q, food.name, nameJa);
     if (tier !== null) tiered.push({ suggestion: toCatalogSuggestion(food, nameJa), tier });
   }

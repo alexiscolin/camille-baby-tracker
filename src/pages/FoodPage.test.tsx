@@ -215,6 +215,18 @@ describe('FoodPage', () => {
     expect(screen.getByRole('button', { name: /^Crab — Not introduced/ })).toBeInTheDocument();
   });
 
+  it('should name the other allergens a status would change through a food carrying several', async () => {
+    withFoods([
+      makeFood({ id: 'rice-cracker', name: 'Rice cracker', allergens: ['wheat', 'milk', 'soy'] }),
+      makeFood({ id: 'udon', name: 'Udon', allergens: ['wheat'] }),
+      makeFood({ id: 'egg-yolk', name: 'Egg yolk', allergens: ['egg'] }),
+    ]);
+    render(<FoodPage {...props} />);
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Wheat — / }));
+    expect(screen.getByText('Applies to the 2 foods in your catalog carrying it. They also carry milk, soy: those may change too.'))
+      .toBeInTheDocument();
+  });
+
   it('should show a no-reaction count rather than a verdict on the allergen token', async () => {
     withFoods([
       makeFood({ id: 'shirasu', name: 'Shirasu', allergens: ['salmon'], status: 'safe', exposureCount: 4 }),

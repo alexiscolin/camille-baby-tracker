@@ -12,6 +12,7 @@ vi.mock('../services/firebase', () => {
   throw new Error('voice-meal-draft must not import services/firebase');
 });
 import type { CatalogEntry, DraftContext, FoodChoice, VoiceMealResponse, VoiceMealResponseItem } from '../types/voice-meal';
+import type { Nutrients, ProductLabel } from '../types/food';
 
 const CATALOG: CatalogEntry[] = [
   { id: 'carrot', name: 'Carrot', usageCount: 3, introduced: true, allergens: [] },
@@ -1394,6 +1395,156 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
       const d = toVoiceDraft(res({ items: [item()], labelAllergens: [] }), photo());
       expect(d).not.toHaveProperty('labelAllergens');
       expect(d.hints).toEqual([]);
+    });
+  });
+
+  describe('label products', () => {
+    const IRON: Nutrients = {
+      energyKcal: 382, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0.5, sugarsG: 0, ironMg: 20, calciumMg: 0,
+      zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
+    };
+    const product = (over: Partial<ProductLabel> = {}): ProductLabel => ({
+      nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'], nutrients: IRON, unit: 'piece', gramsPerPiece: 1.7, ...over,
+    });
+    const NAME = 'Rice cracker, apple, iron-fortified';
+    const productItem = (p: ProductLabel) =>
+      item({ heard: 'りんごハイハイン', foodId: null, newFoodName: NAME, ...noAmount, product: p });
+    const addChoice = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0].pick!.choices.find((c) => c.isNew)!;
+
+    it('should carry the product, counted in pieces of its weight, on its Add choice', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product())] }), photo());
+      expect(addChoice(d)).toEqual({
+        isNew: true, foodId: slugify(NAME), name: NAME, label: `Add “${NAME}”`,
+        unit: 'piece', gramsPerPiece: 1.7, fromLabel: true, product: product(),
+      });
+    });
+
+    it('should give a 1-piece row carrying the product once Add is picked', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product())] }), photo());
+      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
+        foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'piece', product: product(),
+      });
+    });
+
+    it('should give a 1 tsp row to a product whose label gives no piece weight', () => {
+      const unweighed = product({ unit: undefined, gramsPerPiece: null });
+      const d = toVoiceDraft(res({ items: [productItem(unweighed)] }), photo());
+      expect(addChoice(d)).not.toHaveProperty('unit');
+      expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
+      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
+        foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'tsp', product: unweighed,
+      });
+    });
+
+    // A piece of it has no weight to count: 30 g a piece would make 17 times the iron.
+    it('should never count pieces of a product whose label gives no piece weight, even from a photo note', () => {
+      const d = toVoiceDraft(res({
+        items: [{ ...productItem(product({ unit: undefined, gramsPerPiece: null })), quantity: 2, unit: 'piece' }],
+      }), photo());
+      expect(addChoice(d)).toMatchObject({ fromLabel: true });
+      const answered = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) });
+      expect(answered.done).toBeUndefined();
+      expect(amountUnit(answered.next!)).toBe('tsp');
+    });
+
+    it('should count a drink product in millilitres', () => {
+      const drink = product({ unit: 'ml', gramsPerPiece: null });
+      const d = toVoiceDraft(res({ items: [productItem(drink)] }), photo());
+      expect(addChoice(d)).toMatchObject({ unit: 'ml' });
+      expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
+      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done)
+        .toMatchObject({ quantity: 50, unit: 'ml', product: drink });
+    });
+
+    it('should not mark a product that will not count as counted from its label', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product({ nutrients: null, unit: undefined, gramsPerPiece: null, issue: 'no-table' }))] }), photo());
+      expect(addChoice(d)).not.toHaveProperty('fromLabel');
+    });
+
+    // Two brands of one English name are two foods: the second must not merge into the first.
+    it('should give a product its own id when a food of the catalog has its slug under another printed name', () => {
+      for (const nameJa of ['ほかのせんべい', undefined]) {
+        const other: CatalogEntry = {
+          id: slugify(NAME), name: NAME, usageCount: 1, introduced: true, allergens: [], ...(nameJa ? { nameJa } : {}),
+        };
+        const d = toVoiceDraft(res({ items: [productItem(product())] }), photo({ catalog: [...PHOTO_CATALOG, other] }));
+        expect(addChoice(d).foodId, nameJa).toMatch(new RegExp(`^${slugify(NAME)}-[a-z0-9]+$`));
+        expect(addChoice(d).product, nameJa).toEqual(product());
+      }
+    });
+
+    it('should offer the saved product, not a new one, when its printed name matches', () => {
+      const saved: CatalogEntry = {
+        id: slugify(NAME), name: NAME, nameJa: 'りんごハイハイン', usageCount: 1, introduced: true, allergens: ['apple'],
+      };
+      const d = toVoiceDraft(res({ items: [productItem(product())] }), photo({ catalog: [...PHOTO_CATALOG, saved] }));
+      const choices = d.questions[0].pick!.choices;
+      expect(choices.some((c) => c.isNew)).toBe(false);
+      expect(choices.map((c) => c.foodId)).toContain(slugify(NAME));
+    });
+
+    // Final review: a front read over two lines (a space), or another English name, made a duplicate.
+    it('should offer the saved product found by its printed name, whatever its spacing or English name', () => {
+      const saved: CatalogEntry = {
+        id: 'apple-rice-cracker', name: 'Apple rice cracker', nameJa: '鉄分入りりんごせんべい',
+        usageCount: 1, introduced: true, allergens: ['apple'],
+      };
+      const d = toVoiceDraft(res({ items: [productItem(product({ nameJa: '鉄分入り りんごせんべい' }))] }),
+        photo({ catalog: [...PHOTO_CATALOG, saved] }));
+      const choices = d.questions[0].pick!.choices;
+      expect(choices.some((c) => c.isNew)).toBe(false);
+      expect(choices.map((c) => c.foodId)).toContain('apple-rice-cracker');
+    });
+
+    it('should give one hashed id to a printed name however it is spaced', () => {
+      const other: CatalogEntry = { id: slugify(NAME), name: NAME, usageCount: 1, introduced: true, allergens: [] };
+      const ids = ['鉄分入り りんごせんべい', '鉄分入りりんごせんべい'].map((nameJa) =>
+        addChoice(toVoiceDraft(res({ items: [productItem(product({ nameJa }))] }), photo({ catalog: [...PHOTO_CATALOG, other] }))).foodId);
+      expect(ids[0]).toBe(ids[1]);
+    });
+
+    it('should give the same id to a product read twice', () => {
+      const other: CatalogEntry = { id: slugify(NAME), name: NAME, usageCount: 1, introduced: true, allergens: [] };
+      const ids = [0, 1].map(() => addChoice(toVoiceDraft(res({ items: [productItem(product())] }), photo({ catalog: [...PHOTO_CATALOG, other] }))).foodId);
+      expect(ids[0]).toBe(ids[1]);
+    });
+
+    it('should give two products of one English name their own ids in one draft', () => {
+      const peach = product({ nameJa: 'ももハイハイン' });
+      const d = toVoiceDraft(res({
+        items: [productItem(product()), { ...productItem(peach), heard: 'ももハイハイン' }],
+      }), photo());
+      expect(d.questions).toHaveLength(2);
+      const [first, second] = d.questions.map((q) => q.pick!.choices.find((c) => c.isNew)!);
+      expect(first.foodId).toBe(slugify(NAME));
+      expect(second.foodId).not.toBe(first.foodId);
+      expect(second.product).toEqual(peach);
+    });
+
+    it('should not hint an allergen the product itself carries', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product())], labelAllergens: ['apple', 'soy'] }), photo());
+      expect(d.labelAllergens).toEqual(['soy']);
+    });
+
+    // Picking the catalog food instead would leave the product's allergen in no food of the meal.
+    it('should still hint a product allergen when another food may be picked instead of the product', () => {
+      const d = toVoiceDraft(res({
+        items: [{ ...productItem(product()), alternatives: ['senbei'] }], labelAllergens: ['apple'],
+      }), photo());
+      expect(d.questions[0].pick!.choices.length).toBeGreaterThan(1);
+      expect(d.labelAllergens).toEqual(['apple']);
+    });
+
+    it('should hint the label allergens when the product allergen list was not on the photos', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product({ allergens: null }))], labelAllergens: ['wheat'] }), photo());
+      expect(d.labelAllergens).toEqual(['wheat']);
+    });
+
+    it('should drop the product of a food the catalog has: the catalog food wins', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'せんべい', foodId: 'senbei', ...noAmount, product: product() })],
+      }), photo());
+      expect(d.ready).toEqual([{ foodId: 'senbei', name: 'Baby senbei', quantity: 1, unit: 'piece' }]);
     });
   });
 });

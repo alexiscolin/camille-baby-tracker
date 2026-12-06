@@ -5,7 +5,7 @@ import {
 } from './voice-meal-eval';
 import type { EvalCaseScore, EvalExpectation, PhotoEvalExpectation } from './voice-meal-eval';
 import type { CatalogEntry, VoiceDraft, VoiceMealResponse, VoiceQuestion } from '../types/voice-meal';
-import type { MealItem } from '../types/food';
+import type { MealItem, ProductLabel } from '../types/food';
 
 const catalog: CatalogEntry[] = [
   { id: 'okayu-7x', name: 'Okayu 7:1', usageCount: 0, introduced: false, allergens: [] },
@@ -158,7 +158,7 @@ describe('scoreEvalCase', () => {
 const score = (extra: Partial<EvalCaseScore> = {}): EvalCaseScore => ({
   correct: 0, wrongReady: 0, variantMiss: 0, asked: 0, missed: 0, extraReady: 0,
   amountRight: 0, amountTotal: 0, acceptanceRight: 0, acceptanceTotal: 0, whenRight: 0, whenTotal: 0,
-  questions: 0, reactionRight: null, labelRight: 0, labelExpected: 0, labelFalse: 0, ...extra,
+  questions: 0, reactionRight: null, labelRight: 0, labelExpected: 0, labelFalse: 0, productRight: 0, productTotal: 0, ...extra,
 });
 
 describe('summarizeEval', () => {
@@ -367,6 +367,62 @@ describe('scoring photos', () => {
     expect(s.pass).toBe(true);
   });
 
+  describe('label values', () => {
+    const IRON = {
+      energyKcal: 382, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0.5, sugarsG: 0, ironMg: 20.9, calciumMg: 0,
+      zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
+    };
+    const productQuestion = (product: ProductLabel): VoiceQuestion => ({
+      id: 'q-p', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      pick: { kind: 'unknown', choices: [{ foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add', isNew: true, product }] },
+    });
+    const stated = photoCase([], { product: { ironMg: 20, gramsPerPiece: 1.7 } });
+
+    it('should count the iron and piece weight of the product offered, right within 5 %', () => {
+      const close = productQuestion({ group: 'grain', allergens: [], nutrients: IRON, gramsPerPiece: 1.7 });
+      expect(scoreEvalCase(stated, response(), draft([], [close]), catalog)).toMatchObject({ productRight: 2, productTotal: 2 });
+
+      const off = productQuestion({ group: 'grain', allergens: [], nutrients: { ...IRON, ironMg: 21.5 }, gramsPerPiece: 1.8 });
+      expect(scoreEvalCase(stated, response(), draft([], [off]), catalog)).toMatchObject({ productRight: 0, productTotal: 2 });
+    });
+
+    it('should count them wrong when no product was offered, or it has no nutrients', () => {
+      expect(scoreEvalCase(stated, response(), draft([]), catalog)).toMatchObject({ productRight: 0, productTotal: 2 });
+      const bare = productQuestion({ group: 'grain', allergens: [], nutrients: null, gramsPerPiece: 1.7 });
+      expect(scoreEvalCase(stated, response(), draft([], [bare]), catalog)).toMatchObject({ productRight: 1, productTotal: 2 });
+    });
+
+    // The allergens saved with the product for good: the exact list, unknown (null) never right.
+    it('should count the product allergens right only when they are the list the case states', () => {
+      const withAllergens = photoCase([], { product: { allergens: ['wheat', 'soy'] } });
+      const offered = (allergens: ProductLabel['allergens']) =>
+        draft([], [productQuestion({ group: 'grain', allergens, nutrients: IRON, gramsPerPiece: 1.7 })]);
+      expect(scoreEvalCase(withAllergens, response(), offered(['soy', 'wheat']), catalog)).toMatchObject({ productRight: 1, productTotal: 1 });
+      for (const wrong of [['wheat'], ['wheat', 'soy', 'milk'], null] as const) {
+        expect(scoreEvalCase(withAllergens, response(), offered(wrong === null ? null : [...wrong]), catalog), String(wrong))
+          .toMatchObject({ productRight: 0, productTotal: 1 });
+      }
+    });
+
+    // A pouch split into its foods, a product the list has: a label put on any food is wrong.
+    it('should count a case that expects no product right only when no food carries one', () => {
+      const none = photoCase([], { noProduct: true });
+      expect(scoreEvalCase(none, response(), draft([]), catalog)).toMatchObject({ productRight: 1, productTotal: 1 });
+      const carried = productQuestion({ group: 'grain', allergens: [], nutrients: IRON, gramsPerPiece: 1.7 });
+      expect(scoreEvalCase(none, response(), draft([], [carried]), catalog)).toMatchObject({ productRight: 0, productTotal: 1 });
+    });
+
+    it('should leave the counts at zero when the case states no product', () => {
+      expect(scoreEvalCase(photoCase([]), response(), draft([]), catalog)).toMatchObject({ productRight: 0, productTotal: 0 });
+    });
+
+    it('should sum them into one accuracy, null when no case states a product', () => {
+      expect(summarizeEval([score({ productRight: 1, productTotal: 2 }), score({ productRight: 2, productTotal: 2 })], [1, 2])
+        .productAccuracy).toBe(0.75);
+      expect(summarizeEval([score({ correct: 1 })], [1]).productAccuracy).toBeNull();
+    });
+  });
+
   it('should return null label recall and tokens when nothing gives them', () => {
     const s = summarizeEval([score({ correct: 1 })], [100]);
     expect(s.labelRecall).toBeNull();
@@ -386,6 +442,17 @@ describe('parsePhotoEvalExpectations', () => {
     });
   });
 
+  it('should parse a product\'s stated iron and piece weight', () => {
+    expect(parsePhotoEvalExpectations('[{"files":["a.jpg"],"items":[],"product":{"ironMg":20,"gramsPerPiece":1.7}}]')[0].product)
+      .toEqual({ ironMg: 20, gramsPerPiece: 1.7 });
+  });
+
+  it('should parse a product\'s stated allergens, and a case that expects no product', () => {
+    expect(parsePhotoEvalExpectations('[{"files":["a.jpg"],"items":[],"product":{"allergens":["wheat"]}}]')[0].product)
+      .toEqual({ allergens: ['wheat'] });
+    expect(parsePhotoEvalExpectations('[{"files":["a.jpg"],"items":[],"noProduct":true}]')[0].noProduct).toBe(true);
+  });
+
   it.each([
     ['not an array', '{"files":["a.jpg"]}'],
     ['no files', '[{"items":[]}]'],
@@ -397,6 +464,12 @@ describe('parsePhotoEvalExpectations', () => {
     ['optional that is not a boolean', '[{"files":["a.jpg"],"items":[{"foodId":"x","optional":"yes"}]}]'],
     ['label allergens that are not a list', '[{"files":["a.jpg"],"items":[],"labelAllergens":"soy"}]'],
     ['an unknown label allergen', '[{"files":["a.jpg"],"items":[],"labelAllergens":["soya"]}]'],
+    ['a product that is not an object', '[{"files":["a.jpg"],"items":[],"product":5}]'],
+    ['a product value that is not a number', '[{"files":["a.jpg"],"items":[],"product":{"ironMg":"20"}}]'],
+    ['a product value that is not positive', '[{"files":["a.jpg"],"items":[],"product":{"gramsPerPiece":0}}]'],
+    ['product allergens that are not allergen keys', '[{"files":["a.jpg"],"items":[],"product":{"allergens":["soya"]}}]'],
+    ['noProduct that is not true', '[{"files":["a.jpg"],"items":[],"noProduct":"yes"}]'],
+    ['both a product and noProduct', '[{"files":["a.jpg"],"items":[],"product":{"ironMg":20},"noProduct":true}]'],
   ])('should reject %s with one clear message', (_name, text) => {
     expect(() => parsePhotoEvalExpectations(text)).toThrow(/photo-expectations\.json/);
   });

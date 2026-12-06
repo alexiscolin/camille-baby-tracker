@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VoiceQuestionList } from './VoiceQuestionList';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
+import type { Nutrients, ProductLabel } from '../types/food';
 
 const yolk: FoodChoice = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk' };
 const whole: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' };
@@ -117,6 +118,90 @@ describe('VoiceQuestionList', () => {
       expect(document.getElementById(labelId!)).toHaveTextContent(line);
       expect(group).toContainElement(document.getElementById(labelId!));
     }
+  });
+
+  describe('a new product read from its pack', () => {
+    const IRON: Nutrients = {
+      energyKcal: 382.35, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0.5, sugarsG: 0, ironMg: 20, calciumMg: 588,
+      zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
+    };
+    const PER_BAG = { basis: '1袋(3.4g・2枚)あたり', energyKcal: 13, ironMg: 0.68, calciumMg: 20, vitaminDUg: 0 };
+    const product = (over: Partial<ProductLabel> = {}): ProductLabel => ({
+      group: 'grain', allergens: ['apple', 'wheat'], nutrients: IRON, unit: 'piece', gramsPerPiece: 1.7, printed: PER_BAG, ...over,
+    });
+    const ADD = 'Add “Rice cracker, apple”';
+    const senbei: FoodChoice = { foodId: 'senbei', name: 'Baby senbei', label: 'Baby senbei' };
+    const asked = (p: ProductLabel, others: FoodChoice[] = []): VoiceQuestion => ({
+      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      pick: { kind: 'unknown', choices: [...others, {
+        foodId: 'rice-cracker-apple', name: 'Rice cracker, apple', label: ADD, isNew: true, product: p,
+      }] },
+    });
+    const add = () => screen.getByRole('button', { name: ADD });
+    const show = (p: ProductLabel, others: FoodChoice[] = []) =>
+      render(<VoiceQuestionList questions={[asked(p, others)]} onAnswer={vi.fn()} />);
+
+    // The parent checks it against the pack before it exists: the values as the pack prints them.
+    it('should describe its Add with the pack values as printed, how it is counted and its allergens', () => {
+      show(product());
+      expect(add()).toHaveAccessibleDescription(
+        'Pack, 1袋(3.4g・2枚)あたり: 13 kcal, iron 0.68 mg, calcium 20 mg. Counted as 1.7 g a piece. Label allergens: apple, wheat.',
+      );
+    });
+
+    it('should show the card under the Add it describes, in view', () => {
+      show(product());
+      const card = screen.getByText(/^Pack, 1袋/).parentElement!;
+      expect(add().compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(card).toBeVisible();
+    });
+
+    it('should leave out a value the pack does not print, and show vitamin D when it does', () => {
+      show(product({ printed: { basis: '100gあたり', energyKcal: 382, ironMg: 0, calciumMg: 0, vitaminDUg: 1.2 } }));
+      expect(add()).toHaveAccessibleDescription(expect.stringMatching(/^Pack, 100gあたり: 382 kcal, vitamin D 1\.2 µg\. /));
+    });
+
+    it.each([
+      ['a drink', { unit: 'ml', gramsPerPiece: null }, 'Counted in ml.'],
+      ['no piece weight', { unit: undefined, gramsPerPiece: null }, 'No piece weight on the pack: counted in teaspoons.'],
+      ['a tiny piece', { unit: 'piece', gramsPerPiece: 0.088 }, 'Counted as 0.088 g a piece.'],
+    ] as const)('should say how %s is counted', (_name, over, line) => {
+      show(product(over));
+      expect(add()).toHaveAccessibleDescription(expect.stringContaining(line));
+    });
+
+    // Unknown is said, never shown as « none ».
+    it.each([
+      [[], 'Label allergens: none.'],
+      [null, 'Allergen list not on the photos: check the pack before adding.'],
+    ] as const)('should say its allergens when the list is %j', (allergens, line) => {
+      show(product({ allergens: allergens === null ? null : [...allergens] }));
+      expect(add()).toHaveAccessibleDescription(expect.stringMatching(new RegExp(`${line.replace(/[.]/g, '\\.')}$`)));
+    });
+
+    it.each([
+      // Once added, a product is not completed by a later photo: the way to count it is before adding it.
+      ['no-table', "No nutrition table on the photos: it won't count in the nutrient charts. To count it, remove this and add photos of the front and back together."],
+      ['no-weight', "The table gives no serving weight: it won't count in the nutrient charts."],
+      ['powder', "The table is for the powder, not the prepared food: it won't count in the nutrient charts."],
+      ['unreadable', "The table didn't read cleanly: it won't count in the nutrient charts. To count it, remove this and retake the back, flat and sharp, with the front."],
+    ] as const)('should say why it will not count, and what to do, when the label is %s', (issue, line) => {
+      show(product({ nutrients: null, unit: undefined, gramsPerPiece: null, printed: undefined, issue, allergens: [] }));
+      expect(add()).toHaveAccessibleDescription(`${line} Label allergens: none.`);
+    });
+
+    it('should describe only its Add, not another food offered beside it', () => {
+      show(product(), [senbei]);
+      expect(screen.getByRole('button', { name: 'Baby senbei' })).not.toHaveAttribute('aria-describedby');
+      expect(add()).toHaveAccessibleDescription(expect.stringContaining('Counted as 1.7 g a piece.'));
+      expect(screen.getByRole('group', { name: '« りんごハイハイン » — not in your list' })).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('should describe nothing for a question without a product', () => {
+      render(<VoiceQuestionList questions={[homemade]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: KABOCHA_LINE })).not.toHaveAttribute('aria-describedby');
+      for (const button of screen.getAllByRole('button')) expect(button).not.toHaveAttribute('aria-describedby');
+    });
   });
 
   it('should render nothing without questions', () => {

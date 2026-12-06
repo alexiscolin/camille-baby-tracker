@@ -10,6 +10,14 @@ export function foldText(text: string): string {
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 }
 
+/**
+ * A printed name as one key: folded, without spaces, punctuation or symbols, so a front read over
+ * two lines is the same product (「鉄分入り りんごせんべい」 = 「鉄分入りりんごせんべい」).
+ */
+export function nameKey(text: string): string {
+  return foldText(text).replace(/[\s\p{P}\p{S}]/gu, '');
+}
+
 function words(text: string): string[] {
   return foldText(text).split(/[^a-z0-9]+/).filter(Boolean);
 }
@@ -53,6 +61,25 @@ const NOT_DAIRY = [
   ...PLANT_YOGHURT_BASES.flatMap((base) => [`${base} yoghurt`, `${base} yogurt`]),
   'coconut cream', 'rice cream', 'cream of rice', 'chestnut cream', 'cream of wheat',
 ];
+
+/**
+ * Allergen words a name may say it has none of, folded (katakana as hiragana), longest first. Only
+ * these are taken out before a « free of » marker: dropping more could hide a real allergen.
+ */
+const FREE_OF_JA = ['乳成分', '乳製品', '小麦粉', '牛乳', '小麦', 'たまご', '卵', '乳', 'そば', '落花生', 'ぴーなっつ', 'えび', 'かに', '大豆', 'ごま', 'くるみ'];
+const FREE_OF_EN = 'eggs?|milk|dairy|wheat|gluten|soya?|peanuts?|nuts?|sesame|fish|shellfish|shrimp|crab';
+const FREE_OF = [
+  // 「卵不使用」, 「卵・乳・小麦不使用」, 「乳成分フリー」
+  new RegExp(`(?:${FREE_OF_JA.join('|')})(?:[・、,/と](?:${FREE_OF_JA.join('|')}))*(?:不使用|ふりー|なし|抜き|除去|を使用していません|を使っていません|は使用していません)`, 'g'),
+  // "egg-free", "egg free", "no egg", "without milk", "non-dairy"
+  new RegExp(`\\b(?:${FREE_OF_EN})[- ]?free\\b`, 'g'),
+  new RegExp(`\\b(?:no|without|non)[- ](?:${FREE_OF_EN})\\b`, 'g'),
+];
+
+/** The name without what it says it has none of: « 卵不使用ボーロ » is not egg, « egg-free wheat cookie » is still wheat. */
+function withoutFreeOf(name: string): string {
+  return FREE_OF.reduce((text, pattern) => text.replace(pattern, ' '), foldText(name));
+}
 
 interface Match {
   text: string;
@@ -102,7 +129,7 @@ export function inferCustomFood(
   name: string,
   seed: readonly SeedFood[] = FOOD_SEED,
 ): { group: FoodGroup; allergens: Allergen[] } {
-  const all = findMatches(name, seed);
+  const all = findMatches(withoutFreeOf(name), seed);
   const kept = all.filter((m) => !all.some((o) => o.text.length > m.text.length && o.text.includes(m.text)));
   const grouped = kept.filter((m) => m.group).sort((a, b) => b.text.length - a.text.length);
   return {

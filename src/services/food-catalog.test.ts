@@ -72,15 +72,30 @@ describe('foodFromSeed', () => {
 describe('upsertFood', () => {
   it('should never write the natural unit or the piece weight, even of a food read with them joined', async () => {
     setDoc.mockReset();
-    const joined: Food = { ...(foodFromSeed(seed) as Food), id: 'yasai-haihain', unit: 'piece', gramsPerPiece: 1.7 };
+    const joined: Food = { ...(foodFromSeed(seed) as Food), id: 'yasai-haihain', unit: 'piece', gramsPerPiece: 1.7, nameJa: '野菜ハイハイン' };
 
     await upsertFood('fam-1', joined);
 
     const written = setDoc.mock.calls[0][1] as Record<string, unknown>;
     expect(written).not.toHaveProperty('unit');
     expect(written).not.toHaveProperty('gramsPerPiece');
+    expect(written).not.toHaveProperty('nameJa');
     expect(written).toMatchObject({ name: seed.name, gramsPerTsp: seed.gramsPerTsp });
     expect(joined).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7 });
+  });
+});
+
+describe('upsertFood for a family product', () => {
+  it('should write its own unit, piece weight and Japanese name: it has no seed row to take them from', async () => {
+    setDoc.mockReset();
+    const product: Food = {
+      ...(foodFromSeed({ ...seed, id: 'senbei-apple', name: 'Rice cracker, apple' }) as Food),
+      nutrientSource: 'manual', unit: 'piece', gramsPerPiece: 1.7, nameJa: 'りんごハイハイン',
+    };
+
+    await upsertFood('fam-1', product);
+
+    expect(setDoc.mock.calls[0][1]).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7, nameJa: 'りんごハイハイン' });
   });
 });
 
@@ -117,17 +132,64 @@ describe('subscribeToFoods', () => {
   });
 
   // The seed is the single source: a copy stored by an older or buggy write is ignored.
-  it('should take the unit and the piece weight from the seed only, never from a stored copy', () => {
-    const [haihain, okayu, crepe] = read([
-      stored(seedRow('yasai-haihain'), { gramsPerPiece: 30 }),
+  it('should take the unit, piece weight and Japanese name of a seed food from the seed only, never from a stored copy', () => {
+    const [haihain, okayu] = read([
+      stored(seedRow('yasai-haihain'), { gramsPerPiece: 30, nameJa: 'べつ' }),
       stored(seedRow('okayu-7x'), { unit: 'ml', gramsPerPiece: 99 }),
-      stored({ ...seed, id: 'home-crepe', name: 'Home crepe' }, { nutrientSource: 'manual', unit: 'piece', gramsPerPiece: 50 }),
     ]);
     expect(haihain.gramsPerPiece).toBe(seedRow('yasai-haihain').gramsPerPiece);
+    expect(haihain).not.toHaveProperty('nameJa');
     expect(okayu).not.toHaveProperty('unit');
     expect(okayu).not.toHaveProperty('gramsPerPiece');
-    expect(crepe).not.toHaveProperty('unit');
-    expect(crepe).not.toHaveProperty('gramsPerPiece');
+  });
+
+  it('should keep a family food\'s own unit, piece weight and Japanese name', () => {
+    const [product] = read([stored({ ...seed, id: 'senbei-apple', name: 'Rice cracker, apple' },
+      { nutrientSource: 'manual', unit: 'piece', gramsPerPiece: 1.7, nameJa: 'りんごハイハイン' })]);
+    expect(product).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7, nameJa: 'りんごハイハイン' });
+  });
+
+  // The rules do not check these fields: a value no app writes must not weigh a meal.
+  it.each([
+    ['a unit that is not piece or ml', { unit: 'cup' }],
+    ['a piece weight out of 0.01-200 g', { unit: 'piece', gramsPerPiece: 500 }],
+    ['a piece weight under 0.01 g', { unit: 'piece', gramsPerPiece: 0.005 }],
+    ['a piece weight that is not a number', { unit: 'piece', gramsPerPiece: '2' }],
+    ['a Japanese name that is not text', { nameJa: 7 }],
+  ])('should drop %s from a family food', (_name, over) => {
+    const [product] = read([stored({ ...seed, id: 'senbei-apple', name: 'Rice cracker, apple' },
+      { nutrientSource: 'manual', ...(over as Partial<Food>) })]);
+    const key = Object.keys(over).at(-1)!;
+    expect(product).not.toHaveProperty(key);
+  });
+
+  it('should keep the piece weight of a tiny piece, such as a bolo', () => {
+    const [bolo] = read([stored({ ...seed, id: 'bolo-x', name: 'Bolo' }, { nutrientSource: 'manual', unit: 'piece', gramsPerPiece: 0.088 })]);
+    expect(bolo).toMatchObject({ unit: 'piece', gramsPerPiece: 0.088 });
+  });
+
+  // Counted in pieces with no weight, a piece would weigh nothing we know.
+  it('should drop the piece unit along with a piece weight it cannot use', () => {
+    const [product] = read([stored({ ...seed, id: 'senbei-apple', name: 'Rice cracker, apple' },
+      { nutrientSource: 'manual', unit: 'piece', gramsPerPiece: 500 })]);
+    expect(product).not.toHaveProperty('unit');
+  });
+
+  // The rules do not check a family food's nutrients: a broken value must not reach a chart as NaN.
+  it.each([
+    ['a value that is not a number', { ironMg: '20' }],
+    ['a negative value', { ironMg: -1 }],
+    ['a value that is not finite', { ironMg: Infinity }],
+    ['a missing value', { ironMg: undefined }],
+  ])('should drop the nutrients of a family food with %s', (_name, over) => {
+    const nutrients = { ...seed.nutrients, ...over } as unknown as Food['nutrients'];
+    const [product] = read([stored({ ...seed, id: 'senbei-apple', name: 'Rice cracker, apple' }, { nutrientSource: 'manual', nutrients })]);
+    expect(product).not.toHaveProperty('nutrients');
+  });
+
+  it('should keep the nutrients of a family food read from its label', () => {
+    const [product] = read([stored({ ...seed, id: 'senbei-apple', name: 'Rice cracker, apple' }, { nutrientSource: 'manual' })]);
+    expect(product.nutrients).toEqual(seed.nutrients);
   });
 
   it('should leave a custom food without a unit or a piece weight', () => {

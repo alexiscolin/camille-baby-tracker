@@ -13,6 +13,24 @@ const sheet = (s: AllergenStatus, milkName = 'formula') =>
   render(<AllergenSheet status={s} foodCount={1} milkName={milkName} onClose={vi.fn()} onSetStatus={vi.fn()} />);
 
 describe('AllergenSheet', () => {
+  // A label product often carries wheat, milk and soy at once: its status is the food's, so all three move.
+  it('should name the other allergens a status also changes through the foods it applies to', () => {
+    render(<AllergenSheet status={status({ allergen: 'wheat' })} foodCount={2} alsoCarried={['milk', 'soy']}
+      milkName="formula" onClose={vi.fn()} onSetStatus={vi.fn()} />);
+    expect(screen.getByText('Applies to the 2 foods in your catalog carrying it. They also carry milk, soy: those may change too.'))
+      .toBeInTheDocument();
+  });
+
+  it('should say it of one food in the singular, and say nothing more when no other allergen is carried', () => {
+    const { unmount } = render(<AllergenSheet status={status({ allergen: 'wheat' })} foodCount={1} alsoCarried={['soy']}
+      milkName="formula" onClose={vi.fn()} onSetStatus={vi.fn()} />);
+    expect(screen.getByText('Applies to the 1 food in your catalog carrying it. It also carries soy: those may change too.'))
+      .toBeInTheDocument();
+    unmount();
+    sheet(status());
+    expect(screen.getByText('Applies to the 1 food in your catalog carrying it.')).toBeInTheDocument();
+  });
+
   it('should say a daily milk counts as exposure', () => {
     sheet(status({ viaMilk: true }), 'formula');
     expect(screen.getByText('Daily (formula)')).toBeInTheDocument();

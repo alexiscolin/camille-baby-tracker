@@ -1,7 +1,9 @@
 import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
+import { nameKey } from './custom-food';
 import type { Acceptance, FoodUnit, MealSlot } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
 import { isAllergen, type Allergen } from './allergens';
+import { parseProductLabel } from './product-label';
 
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
@@ -10,6 +12,12 @@ const MAX_HEARD = 80;
  * once repeats, unknown ids and the chosen id are dropped, so padding cannot push a real one out.
  */
 export const MAX_ALTERNATIVES = 3;
+/**
+ * Items an answer may hold: more than the 12 a meal holds (MAX_MEAL_ITEMS), so the draft sees the
+ * foods past its capacity and says they were dropped instead of losing them silently. The voice
+ * schema caps its list at this; the photo schema cannot (the API refuses it), so the guard does.
+ */
+export const MAX_RESPONSE_ITEMS = 20;
 
 export const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 export const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
@@ -87,19 +95,56 @@ export function parseVoiceMealResponse(raw: unknown): VoiceMealResponse | null {
   };
 }
 
+/** Character pairs of a name, for comparing two readings of it. */
+function bigrams(text: string): string[] {
+  const t = nameKey(text);
+  return Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2));
+}
+
+/**
+ * The words printed for an item name the product itself, not one of its ingredients: they hold the
+ * product's name, or read as it with a slip (Dice ≥ 0.6 on character pairs). A pouch's « にんじん »
+ * does not read as « まるごと果実 りんごバナナにんじん ». No printed name: nothing to compare.
+ */
+function namesProduct(heard: string, nameJa: string | undefined): boolean {
+  if (!nameJa) return true;
+  const a = bigrams(heard);
+  const b = bigrams(nameJa);
+  if (b.length === 0 || a.join('').includes(b.join(''))) return true;
+  const pool = [...b];
+  let shared = 0;
+  for (const pair of a) {
+    const at = pool.indexOf(pair);
+    if (at !== -1) { shared++; pool.splice(at, 1); }
+  }
+  return (2 * shared) / (a.length + b.length) >= 0.6;
+}
+
+/**
+ * A photo item's own product: never on a food of the list (its values are the catalog's), never on
+ * a food split out of a pack (the table is the whole pack's). A block that is not a product loses
+ * the block, not the food.
+ */
+function ownProduct(item: VoiceMealResponseItem, raw: unknown) {
+  if (item.foodId !== null) return null;
+  const product = parseProductLabel(raw);
+  return product && namesProduct(item.heard, product.nameJa) ? product : null;
+}
+
 /** Items of an answer, or null when any one fails its check. */
-function parseItems(items: unknown[]): VoiceMealResponseItem[] | null {
+function parseItems(items: unknown[], withProduct = false): VoiceMealResponseItem[] | null {
   const parsed: VoiceMealResponseItem[] = [];
-  for (const entry of items) {
+  for (const entry of items.slice(0, MAX_RESPONSE_ITEMS)) {
     const item = parseItem(entry);
     if (!item) return null;
-    parsed.push(item);
+    const product = withProduct ? ownProduct(item, (entry as Record<string, unknown>).product) : null;
+    parsed.push(product ? { ...item, product } : item);
   }
   return parsed;
 }
 
 /**
- * Trust boundary for a photo answer: transcript, items and the label's allergens. Returned in the
+ * Trust boundary for a photo answer: transcript, items (with a whole product's label) and the label's allergens. Returned in the
  * voice shape, with nothing said about the day, slot or time and no reaction or second meal, so
  * the draft treats it like any meal. Unknown and repeated allergens are dropped, not fatal.
  */
@@ -111,7 +156,7 @@ export function parsePhotoMealResponse(raw: unknown): VoiceMealResponse | null {
   if (!isRecord(data)) return null;
   const { transcript, items, labelAllergens } = data;
   if (typeof transcript !== 'string' || !Array.isArray(items) || !Array.isArray(labelAllergens)) return null;
-  const parsedItems = parseItems(items);
+  const parsedItems = parseItems(items, true);
   if (!parsedItems) return null;
   const allergens = [...new Set(labelAllergens.filter((a): a is Allergen => typeof a === 'string' && isAllergen(a)))];
   return {

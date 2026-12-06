@@ -11,6 +11,14 @@ const base = {
   items: [item],
 };
 
+/** A product block as the photo model returns it: every field present, null when not printed. */
+const label = {
+  nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'], basis: '100gあたり', content: '40g(2枚×12袋)',
+  needsPreparing: false, prepared: false, energy: '382kcal', protein: '3.8g', fat: '0.9g', carbohydrate: '89.4g',
+  availableCarbs: null, fiber: null, sugars: null, salt: '0.44g', sodium: null, iron: '20mg', calcium: null, zinc: null,
+  potassium: null, vitaminA: null, vitaminC: null, vitaminD: null, vitaminB12: null, folate: null,
+};
+
 describe('parseVoiceMealResponse', () => {
   it('should accept a well-formed response', () => {
     expect(parseVoiceMealResponse(base)).toEqual(base);
@@ -146,5 +154,57 @@ describe('parsePhotoMealResponse', () => {
 
   it('should cap the transcript at 500 characters', () => {
     expect(parsePhotoMealResponse({ ...photo, transcript: 'x'.repeat(600) })?.transcript).toHaveLength(500);
+  });
+
+  it('should attach a product read from its label to its item', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, heard: 'りんごハイハイン', foodId: null, product: label }] })!;
+
+    expect(parsed.items[0].product).toMatchObject({ nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'] });
+    expect(parsed.items[0].product!.nutrients!.ironMg).toBe(20);
+  });
+
+  it('should keep the item and drop a product block that is not a product', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, product: { ...label, group: 'snack' } }] })!;
+
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.items[0]).not.toHaveProperty('product');
+  });
+
+  it('should keep an item whose product is null', () => {
+    expect(parsePhotoMealResponse({ ...photo, items: [{ ...item, product: null }] })!.items[0]).toEqual(item);
+  });
+
+  // Seen live: 野菜ハイハイン matched with its label filled, and a pouch's label put on its carrot.
+  it('should drop the product of a food the list has', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, heard: '野菜ハイハイン', foodId: 'yasai-haihain', product: { ...label, nameJa: '野菜ハイハイン' } }] })!;
+    expect(parsed.items[0]).not.toHaveProperty('product');
+  });
+
+  it('should drop a pack label from a food split out of it', () => {
+    const pouch = { ...label, nameJa: 'まるごと果実 りんごバナナにんじん', group: 'fruit' };
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, heard: 'にんじん', foodId: null, product: pouch }] })!;
+    expect(parsed.items[0]).not.toHaveProperty('product');
+  });
+
+  it('should keep a product whose name was read with a small slip', () => {
+    for (const heard of ['りんごハイハイイン', 'りんごハイハ', 'Ringo Haihain りんごハイハイン']) {
+      const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, heard, foodId: null, product: label }] })!;
+      expect(parsed.items[0].product, heard).toBeDefined();
+    }
+  });
+
+  it('should keep a product whose front was not on the photos', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, heard: 'Rice cracker', foodId: null, product: { ...label, nameJa: null } }] })!;
+    expect(parsed.items[0].product).toBeDefined();
+  });
+
+  it('should keep 20 photo items at most: the schema no longer caps them', () => {
+    expect(parsePhotoMealResponse({ ...photo, items: Array.from({ length: 25 }, () => item) })!.items).toHaveLength(20);
+  });
+});
+
+describe('parseVoiceMealResponse with a product block', () => {
+  it('should ignore it: voice never reads a label', () => {
+    expect(parseVoiceMealResponse({ ...base, items: [{ ...item, product: label }] })!.items[0]).toEqual(item);
   });
 });

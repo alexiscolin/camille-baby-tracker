@@ -31,6 +31,7 @@ export const amountUnit = (q: VoiceQuestion): AmountUnit => (q.unit && isAmountU
 function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealItem['unit']): MealItem {
   const row: MealItem = { foodId: food.foodId, name: food.name, quantity, unit };
   if (q.acceptance) row.acceptance = q.acceptance;
+  if (food.product) row.product = food.product;
   return row;
 }
 

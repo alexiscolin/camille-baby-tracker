@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FOOD_GROUPS } from '../types/food';
 import { ALLERGENS } from '../utils/allergens';
 
 const mocks = vi.hoisted(() => {
@@ -211,6 +212,67 @@ describe('analysePhotos', () => {
       expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
     }
     expect(PHOTO_MEAL_INSTRUCTIONS).not.toMatch(/20\d\d/);
+  });
+
+  it('should take a listed or fortified product whole, and have its label copied, never computed', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+
+    for (const rule of [
+      'one item, the product itself, never its ingredients', '鉄分入り', 'ピロリン酸鉄', '炭酸カルシウム',
+      '酸化防止剤(ビタミンC)', '栄養成分表示', '内容量', '食塩相当量', 'ナトリウム', '糖質',
+      'exactly as printed, with its unit', 'one column', 'prepared', 'null when foodId is set',
+      "never carry that pack's label", 'Never compute, convert, scale or round a value',
+      // Seen live: a photo of the front alone gave an empty list, read as « no allergens ».
+      'A photo of its front alone gives null, never an empty list',
+    ]) {
+      expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
+    }
+  });
+
+  it('should give each photo item a nullable product block of printed text', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { items: { maxItems?: number; items: { properties: Record<string, {
+        nullable?: boolean; properties: Record<string, { type?: string; enum?: string[]; nullable?: boolean; maxItems?: number; items?: { enum: string[] } }>;
+      }> } } };
+    };
+    const item = json.properties.items.items.properties;
+    const product = item.product;
+
+    expect(Object.keys(item)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product']);
+    expect(product.nullable).toBe(true);
+    expect(Object.keys(product.properties)).toEqual([
+      'nameJa', 'group', 'allergens', 'basis', 'content', 'needsPreparing', 'prepared',
+      'energy', 'protein', 'fat', 'carbohydrate', 'availableCarbs', 'fiber', 'sugars', 'salt', 'sodium',
+      'iron', 'calcium', 'zinc', 'potassium', 'vitaminA', 'vitaminC', 'vitaminD', 'vitaminB12', 'folate',
+    ]);
+    expect(product.properties.group.enum).toEqual([...FOOD_GROUPS]);
+    expect(product.properties.allergens.items!.enum).toEqual([...ALLERGENS]);
+    expect(product.properties.allergens.nullable).toBe(true);
+    expect(product.properties.iron).toMatchObject({ type: 'string', nullable: true });
+  });
+
+  // The live API answers 400 « too many states for serving » to these caps once `product` is in
+  // the items (checked 2026-12-05): the response guard enforces the limits instead.
+  it('should cap no photo list the API would refuse', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { items: { maxItems?: number; items: { properties: { product: { properties: { allergens: object } } } } }; labelAllergens: object };
+    };
+
+    expect(json.properties.items).not.toHaveProperty('maxItems');
+    expect(json.properties.items.items.properties.product.properties.allergens).not.toHaveProperty('maxItems');
+    expect(json.properties.labelAllergens).not.toHaveProperty('maxItems');
+  });
+
+  it('should leave the voice schema as it was: no product block, 20 items at most', async () => {
+    const { VOICE_MEAL_SCHEMA } = await import('./voice-meal-ai');
+    const json = JSON.parse(JSON.stringify(VOICE_MEAL_SCHEMA)) as {
+      properties: { items: { maxItems: number; items: { properties: Record<string, unknown> } } };
+    };
+
+    expect(json.properties.items.items.properties).not.toHaveProperty('product');
+    expect(json.properties.items.maxItems).toBe(20);
   });
 });
 

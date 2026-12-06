@@ -1,8 +1,10 @@
 import { getGenerativeModel, Schema, ThinkingLevel, type GenerativeModel, type InlineDataPart } from 'firebase/ai';
 import { getVoiceAI } from './ai-client';
-import { MEAL_ITEMS_SCHEMA, toBase64, VOICE_MAX_OUTPUT_TOKENS, VOICE_MODEL } from './voice-meal-ai';
+import { mealItemsSchema, toBase64, VOICE_MAX_OUTPUT_TOKENS, VOICE_MODEL } from './voice-meal-ai';
+import { FOOD_GROUPS } from '../types/food';
 import type { PhotoAnalysis } from '../types/voice-meal';
 import { ALLERGENS } from '../utils/allergens';
+import { LABEL_VALUES } from '../utils/product-label';
 import { BadResponseError } from '../utils/voice-meal-errors';
 import { parsePhotoMealResponse } from '../utils/voice-meal-response';
 
@@ -36,7 +38,8 @@ Language
 What to list
 - Read names and ingredient lists. Never guess a food from how it looks: a plate, a bowl or a purée whose name is not written gives no item.
 - A product that is one food (a pack of tofu, nattō, shirasu, a banana, a bag of okayu): one item.
-- A prepared product with several ingredients (a baby-food pouch or jar, a ready meal): its main ingredients, one item each, in the order of its ingredient list (a Japanese label lists by weight, most first), at most four per product. Take only foods in their own right: never seasonings, sugar or sweeteners, salt, oils and fats, starches, thickeners, extracts, stock or broth, vinegar, flavourings or additives (食塩, 砂糖, 調味料, 植物油, でん粉, 増粘剤, 酵母エキス, だし, 香料). The members of a bracketed group are its ingredients: 野菜(にんじん、たまねぎ) is carrot and onion; never list the group word itself.
+- A product the food list names as a product (野菜ハイハイン), or a fortified product (iron, calcium or a vitamin added: 鉄分入り, 鉄分強化, カルシウム入り, ビタミンD入り on its pack, or ピロリン酸鉄, クエン酸第一鉄ナトリウム, 炭酸カルシウム, 乳酸カルシウム, ビタミンD in its ingredient list): one item, the product itself, never its ingredients. A vitamin C added only as an antioxidant (酸化防止剤(ビタミンC)) does not make a product fortified.
+- Any other prepared product with several ingredients (a baby-food pouch or jar, a ready meal): its main ingredients, one item each, in the order of its ingredient list (a Japanese label lists by weight, most first), at most four per product. Take only foods in their own right: never seasonings, sugar or sweeteners, salt, oils and fats, starches, thickeners, extracts, stock or broth, vinegar, flavourings or additives (食塩, 砂糖, 調味料, 植物油, でん粉, 増粘剤, 酵母エキス, だし, 香料). The members of a bracketed group are its ingredients: 野菜(にんじん、たまねぎ) is carrot and onion; never list the group word itself.
 - When only the front of a prepared product is visible, list the foods its name states: 鶏ささみと野菜のうどん → chicken sasami and udon ("vegetables" is not a food).
 - A photo with no food in it gives no item. No food at all: an empty list.
 - items: every food taken, the products in the order of the photos.
@@ -45,13 +48,26 @@ Each food
 - heard: the words printed for this food, as printed (にんじん, 鶏ささみ, "carrot").
 - foodId: an id copied exactly from the food list, only when the words name that same food; otherwise null. Never invent an id.
 - A similar but different food does not fit: turkey is not chicken; a biscuit is not tamago bolo; Emmental or Comté is not parmesan or processed cheese; fromage blanc or petit-suisse is not yoghurt; scrambled egg is not hard-boiled egg; growing-up milk is not formula. In those cases foodId is null, newFoodName is set, and the closest list foods go in alternatives.
-- newFoodName: a short English name for this food, for every food, even when foodId is set: にんじん → "Carrot", 鶏ささみ → "Chicken sasami". The food's name only, never a list of ingredients or a brand.
+- newFoodName: a short English name for this food, for every food, even when foodId is set: にんじん → "Carrot", 鶏ささみ → "Chicken sasami". The food's name only, never a list of ingredients or a brand. For a product taken whole: what it is, then its flavour, then "iron-fortified" when it is: "Rice cracker, apple, iron-fortified".
 - alternatives: other ids from the food list that could also be what was meant, never foodId itself; empty when there are none.
 - When the words name the variant, alternatives is empty, even when the list has other variants: 絹ごし豆腐, 木綿豆腐, 卵黄, 全卵, "silken tofu", "egg yolk".
 - Words that do not name one variant (豆腐, 卵, うどん, おかゆ): choose the variant with the highest "family uses" as foodId and put the other plausible variants in alternatives.
 - When the words fit several foods of the list, prefer the one this family uses (highest "family uses") and list the others in alternatives.
 - quantity and unit: null, unless a photo is a written note saying how much the baby ate (« 3 cuillères », 小さじ2): then that amount, spoons → tsp (a tablespoon, 大さじ, = 3 tsp), grams → g, millilitres → ml, counted pieces → piece. Never the pack's net weight (内容量) or a serving size printed on it.
 - acceptance: null, unless a written note says how much of it the baby ate: all, most, half, taste or refused.
+
+Product label
+- product: only for an item with foodId null that is a whole product (a product that is one food, or a product taken whole, rules above): what its pack prints. product is null when foodId is set (a food of the list, a product the list names such as 野菜ハイハイン included), for every food taken from a product's ingredient list, and when none of its pack is visible. The foods split out of a pouch or jar (りんご, バナナ, にんじん) never carry that pack's label, even when its nutrition table is visible: the table is for the whole pack, not for one of its foods.
+- heard, for a product taken whole: its name as printed on its front.
+- nameJa: the product's name as printed on its front, in its own script; null when the front is not visible.
+- group: what the product mostly is: grain (rice, okayu, bread, noodles, crackers, senbei, cereal), vegetable, fruit, protein (meat, fish, egg, tofu, beans), dairy, fat or other.
+- allergens: this product's own allergen declaration (アレルギー物質, 一部に〇〇を含む, its allergen box), as the keys listed under Label allergens; an empty list only when its ingredient list or allergen box is visible and declares none; null when neither is visible. A photo of its front alone gives null, never an empty list.
+- basis: the line of its nutrition table (栄養成分表示) saying what the values are for, exactly as printed: 「100gあたり」, 「1袋(3.4g・2枚)あたり」, 「1枚あたり」, 「調乳液100mlあたり」, "per 100 g". null when no table is visible.
+- content: its net contents (内容量) exactly as printed: 「40g(2枚×12袋)」, 「7g×3袋」; null when not visible.
+- needsPreparing: true for a powder, flakes or a freeze-dried food mixed with water or milk before it is eaten (粉ミルク, フォローアップミルク, フレーク, フリーズドライ); else false.
+- Copy one column only: the column per 100 g or 100 ml when the table has one, else the serving column. When the table has a column for the prepared food (調乳液, 調理後, お湯で溶かした), copy that one and set prepared true; else prepared false. The basis and every value come from that same column.
+- Each value exactly as printed, with its unit, null when the label does not print it: energy (エネルギー; both figures when kJ and kcal are printed), protein (たんぱく質), fat (脂質), carbohydrate (炭水化物), availableCarbs (糖質), fiber (食物繊維), sugars (糖類), salt (食塩相当量), sodium (ナトリウム), iron (鉄), calcium (カルシウム), zinc (亜鉛), potassium (カリウム), vitaminA (ビタミンA), vitaminC (ビタミンC), vitaminD (ビタミンD), vitaminB12 (ビタミンB12), folate (葉酸). Examples: "382kcal", "1598kJ/382kcal", "0.68mg", "1.2µg", "Tr", "0.1mg未満".
+- Never compute, convert, scale or round a value, never take one from another product's label or from a % column, and never guess one the photos do not show.
 
 Transcript
 - transcript: each product's name as printed, a colon, then the words printed for the items taken from it: "鶏ささみと野菜のうどん: うどん, にんじん, 鶏ささみ". Products separated by " / ". Never the whole ingredient list. Under 400 characters.
@@ -60,13 +76,31 @@ Label allergens
 - labelAllergens: the allergens a label itself declares, from its allergen box (アレルギー物質, 特定原材料), from 「一部に〇〇を含む」 or from 「(〇〇を含む)」, as keys of the response schema: 卵 → egg, 乳成分 → milk, 小麦 → wheat, えび → shrimp, かに → crab, そば → buckwheat, 落花生 → peanut, くるみ → walnut, カシューナッツ → cashew, アーモンド → almond, あわび → abalone, いか → squid, いくら → salmon_roe, オレンジ → orange, キウイフルーツ → kiwi, 牛肉 → beef, ごま → sesame, さけ → salmon, さば → mackerel, 大豆 → soy, 鶏肉 → chicken, バナナ → banana, ピスタチオ → pistachio, 豚肉 → pork, マカダミアナッツ → macadamia, もも → peach, やまいも → yam, りんご → apple, ゼラチン → gelatin; and their English or French names on an imported label.
 - Only what a label declares: never infer an allergen from an ingredient's name, and never from a warning that the factory also handles it (同じ製造ラインで, may contain). No label readable: an empty list.`;
 
+const printedText = () => Schema.string({ nullable: true });
+// No maxItems on any list here: once the product block is in the items, the API refuses the schema
+// as « too many states for serving ». The response guard enforces the limits instead.
+const allergenList = (nullable = false) => Schema.array({ nullable, items: Schema.enumString({ enum: [...ALLERGENS] }) });
+
+/** What a whole product's pack prints, as printed text: parseProductLabel does every reading and conversion. */
+const PRODUCT_LABEL_SCHEMA = Schema.object({
+  nullable: true,
+  properties: {
+    nameJa: printedText(),
+    group: Schema.enumString({ enum: [...FOOD_GROUPS] }),
+    allergens: allergenList(true),
+    basis: printedText(),
+    content: printedText(),
+    needsPreparing: Schema.boolean(),
+    prepared: Schema.boolean(),
+    ...Object.fromEntries(LABEL_VALUES.map((key) => [key, printedText()])),
+  },
+});
+
 export const PHOTO_MEAL_SCHEMA = Schema.object({
   properties: {
     transcript: Schema.string(),
-    items: MEAL_ITEMS_SCHEMA,
-    // No maxItems: with it the API rejects the schema (« too many states for serving »). The guard
-    // drops unknown and repeated keys, so the list can never hold more than the 29.
-    labelAllergens: Schema.array({ items: Schema.enumString({ enum: [...ALLERGENS] }) }),
+    items: mealItemsSchema({ product: PRODUCT_LABEL_SCHEMA }, false),
+    labelAllergens: allergenList(),
   },
 });
 

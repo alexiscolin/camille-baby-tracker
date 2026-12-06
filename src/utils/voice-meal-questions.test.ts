@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
+import type { ProductLabel } from '../types/food';
 import { answerQuestion } from './voice-meal-questions';
 
 const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot' };
@@ -11,6 +12,14 @@ const foodQuestion = (over: Partial<VoiceQuestion> = {}): VoiceQuestion => ({
 });
 
 describe('answerQuestion', () => {
+  it('should carry a new product onto its row', () => {
+    const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, gramsPerPiece: 1.7 };
+    const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
+    const q = foodQuestion({ pick: { kind: 'unknown', choices: [senbei] }, quantity: 2, unit: 'piece', acceptance: undefined });
+    expect(answerQuestion(q, { type: 'food', choice: senbei }).done)
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 2, unit: 'piece', product });
+  });
+
   it('should turn a food answer into a row when the amount is known', () => {
     const r = answerQuestion(foodQuestion(), { type: 'food', choice: carrot });
     expect(r).toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'most' } });

@@ -23,7 +23,7 @@ import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
-import type { Food, MealEvent, MealItem, MealSlot, Reaction } from '../types/food';
+import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 import type { EventType, FeedingType, BabyEvent, FeedingEvent, PoopEvent, MedicationEvent } from '../types/events';
 import { getTimeString, addMinutesToTime, computeDurationMinutes } from '../utils/time';
@@ -76,6 +76,27 @@ function minimalFood(foodId: string, name: string): Food {
     exposureCount: 0,
     reactionEventIds: [],
     nutrientSource: 'manual',
+  };
+}
+
+/**
+ * A new product read from its pack: a free-text food with what its label gives. Its allergens are
+ * the label's (none known when its list was not on the photos) plus those its English and Japanese
+ * names imply; its nutrients, unit and piece weight only when the label gave them, so a product
+ * without them counts nothing rather than a guess.
+ */
+function productFood(foodId: string, name: string, product: ProductLabel, readOn: Date): Food {
+  const food = minimalFood(foodId, name);
+  const named = product.nameJa ? inferCustomFood(product.nameJa).allergens : [];
+  return {
+    ...food,
+    group: product.group,
+    allergens: [...new Set([...(product.allergens ?? []), ...food.allergens, ...named])],
+    ...(product.nutrients ? { nutrients: product.nutrients } : {}),
+    ...(product.nameJa ? { nameJa: product.nameJa } : {}),
+    ...(product.unit === 'piece' && product.gramsPerPiece !== null ? { unit: 'piece' as const, gramsPerPiece: product.gramsPerPiece } : {}),
+    ...(product.unit === 'ml' ? { unit: 'ml' as const } : {}),
+    sourceRef: `Pack label, read from a photo on ${format(readOn, 'yyyy-MM-dd')}`,
   };
 }
 
@@ -352,8 +373,10 @@ export function EventModal(props: EventModalProps) {
     for (const id of uniqueIds) {
       if (catalog.has(id)) continue;
       const seed = FOOD_SEED.find((s) => s.id === id);
-      const name = items.find((i) => i.foodId === id)!.name;
-      const food: Food = seed ? foodFromSeed(seed) : minimalFood(id, name);
+      const { name, product } = items.find((i) => i.foodId === id)!;
+      const food: Food = seed ? foodFromSeed(seed)
+        : product ? productFood(id, name, product, new Date())
+          : minimalFood(id, name);
       await upsertFood(familyId, food);
       catalog.set(id, food);
     }

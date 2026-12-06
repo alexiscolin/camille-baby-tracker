@@ -6,6 +6,7 @@ import { VoiceQuestionList } from '../VoiceQuestionList';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
+import { canCountPieces } from '../../utils/meal-nutrition';
 import { MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
@@ -114,6 +115,7 @@ export function MealFields({
   // A reaction after a multi-food meal does not identify the culprit, so every
   // novel food in the meal is always suspected. The user can widen this set,
   // never narrow it.
+  const foodById = useMemo(() => new Map(foods.map((food) => [food.id, food])), [foods]);
   const mandatorySuspects = useMemo(() => novelFoodIds(items), [items]);
   const suspectedFoodIds = useMemo(
     () => [...new Set([...mandatorySuspects, ...(draft?.suspectedFoodIds ?? [])])],
@@ -262,7 +264,8 @@ export function MealFields({
                       value={item.unit}
                       onChange={(e) => patchItem(index, { unit: e.target.value as FoodUnit })}
                     >
-                      {UNITS.map((unit) => (
+                      {UNITS.filter((unit) => unit !== 'piece' || item.unit === 'piece'
+                        || canCountPieces(item, foodById.get(item.foodId))).map((unit) => (
                         <option key={unit} value={unit}>{UNIT_LABELS[unit]}</option>
                       ))}
                     </select>

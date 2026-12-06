@@ -7,12 +7,32 @@ export const DEFAULT_GRAMS_PER_TSP = 5;
 /** A piece of a food without a seed piece weight: a custom food. */
 const DEFAULT_GRAMS_PER_PIECE = 30;
 
-/** Converts an eaten amount to grams. Millilitres are treated as grams. */
-export function toGrams(item: MealItem, food?: Pick<Food, 'gramsPerTsp' | 'gramsPerPiece'>): number {
+type WeighedFood = Pick<Food, 'gramsPerTsp' | 'gramsPerPiece' | 'nutrientSource' | 'nutrients'>;
+
+/** A family food counted from its own nutrients: a product read from its pack label. */
+export function countedFromLabel(food: Pick<Food, 'nutrientSource' | 'nutrients'>): boolean {
+  return food.nutrientSource === 'manual' && food.nutrients !== undefined;
+}
+
+/**
+ * Whether a row can be counted in pieces: not a product counted from its label with no piece
+ * weight, whether read from a photo just now (`item.product`, before Save) or saved.
+ */
+export function canCountPieces(item: MealItem, food: Pick<Food, 'gramsPerPiece' | 'nutrientSource' | 'nutrients'> | undefined): boolean {
+  if (item.product) return item.product.nutrients === null || item.product.gramsPerPiece !== null;
+  return !food || food.gramsPerPiece !== undefined || !countedFromLabel(food);
+}
+
+/**
+ * Converts an eaten amount to grams. Millilitres are treated as grams. A piece of a product
+ * counted from its label with no piece weight weighs nothing: never the 30 g of a custom food.
+ */
+export function toGrams(item: MealItem, food?: WeighedFood): number {
   switch (item.unit) {
     case 'tsp':
       return item.quantity * (food?.gramsPerTsp ?? DEFAULT_GRAMS_PER_TSP);
     case 'piece':
+      if (food && food.gramsPerPiece === undefined && countedFromLabel(food)) return 0;
       return item.quantity * (food?.gramsPerPiece ?? DEFAULT_GRAMS_PER_PIECE);
     case 'g':
     case 'ml':
@@ -31,7 +51,7 @@ export const ACCEPTANCE_FACTOR: Record<Acceptance, number> = {
 };
 
 /** Grams the baby ate: the served amount scaled by acceptance. */
-export function eatenGrams(item: MealItem, food?: Pick<Food, 'gramsPerTsp' | 'gramsPerPiece'>): number {
+export function eatenGrams(item: MealItem, food?: WeighedFood): number {
   return toGrams(item, food) * (item.acceptance ? ACCEPTANCE_FACTOR[item.acceptance] : 1);
 }
 

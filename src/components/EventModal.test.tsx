@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Timestamp, increment } from 'firebase/firestore';
@@ -7,7 +7,7 @@ import { VisibleEventTypesProvider } from './VisibleEventTypesProvider';
 import type {
   FeedingEvent, PeeEvent, PoopEvent, MedicationEvent, MilestoneEvent,
 } from '../types/events';
-import type { Food, MealEvent, MealItem } from '../types/food';
+import type { Food, MealEvent, MealItem, Nutrients, ProductLabel } from '../types/food';
 import type { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 
@@ -1101,6 +1101,79 @@ describe('EventModal — dictating a meal', () => {
       expect.objectContaining({ id: 'kabocha-maison', name: 'Kabocha maison' }),
     );
     expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp' }]);
+  });
+
+  describe('a new product read from its pack', () => {
+    const IRON: Nutrients = {
+      energyKcal: 382, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0.5, sugarsG: 0, ironMg: 20, calciumMg: 0,
+      zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
+    };
+    const NAME = 'Rice cracker, apple, iron-fortified';
+    const asked = (product: ProductLabel): VoiceQuestion => ({
+      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      pick: { kind: 'unknown', choices: [{
+        foodId: 'rice-cracker-apple-iron-fortified', name: NAME, label: `Add “${NAME}”`, isNew: true,
+        ...(product.unit === 'piece' && product.gramsPerPiece !== null ? { unit: 'piece' as const, gramsPerPiece: product.gramsPerPiece } : {}),
+        ...(product.unit === 'ml' ? { unit: 'ml' as const } : {}),
+        product,
+      }] },
+    });
+
+    // The day the label was read is part of the saved food: pinned, so the test does not pass by echoing the code.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 2, 14, 12, 30));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function addAndSave(product: ProductLabel) {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [asked(product)] });
+      const question = screen.getByRole('group', { name: '« りんごハイハイン » — not in your list' });
+      await user.click(within(question).getByRole('button', { name: `Add “${NAME}”` }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+    }
+
+    it('should create it with its label on Save, and save the meal row without the label', async () => {
+      await addAndSave({ nameJa: 'りんごハイハイン', group: 'grain', allergens: ['wheat'], nutrients: IRON, unit: 'piece', gramsPerPiece: 1.7 });
+
+      expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({
+        id: 'rice-cracker-apple-iron-fortified', name: NAME, group: 'grain',
+        allergens: ['wheat', 'apple'],
+        nutrients: IRON, nameJa: 'りんごハイハイン', unit: 'piece', gramsPerPiece: 1.7,
+        nutrientSource: 'manual', sourceRef: 'Pack label, read from a photo on 2026-03-14',
+        status: 'untried', usageCount: 0, exposureCount: 0,
+      }));
+      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'piece' }]);
+      expect(savedMeal().items[0]).not.toHaveProperty('product');
+    });
+
+    // The allergen list was not on the photos: what the names say is all that is known, never « none ».
+    it('should take the allergens its English and Japanese names imply when its allergen list was not on the photos', async () => {
+      await addAndSave({ nameJa: 'たまごボーロ', group: 'grain', allergens: null, nutrients: IRON, unit: 'piece', gramsPerPiece: 0.088 });
+
+      const food = mockUpsertFood.mock.calls[0][1] as Food;
+      expect(food.allergens).toEqual(['apple', 'egg']);
+    });
+
+    it('should create a drink counted in millilitres, with no piece weight', async () => {
+      await addAndSave({ nameJa: 'りんごジュース', group: 'fruit', allergens: ['apple'], nutrients: IRON, unit: 'ml', gramsPerPiece: null });
+
+      const food = mockUpsertFood.mock.calls[0][1] as Food;
+      expect(food).toMatchObject({ unit: 'ml', group: 'fruit' });
+      expect(food).not.toHaveProperty('gramsPerPiece');
+      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 50, unit: 'ml' }]);
+    });
+
+    it('should create it without nutrients, unit or piece weight when the label gives none', async () => {
+      await addAndSave({ group: 'grain', allergens: [], nutrients: null, gramsPerPiece: null });
+
+      const food = mockUpsertFood.mock.calls[0][1] as Food;
+      expect(food).toMatchObject({ group: 'grain', nutrientSource: 'manual' });
+      for (const key of ['nutrients', 'unit', 'gramsPerPiece', 'nameJa']) expect(food).not.toHaveProperty(key);
+      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'tsp' }]);
+    });
   });
 
   it('should create the new food from a first-introduction question as from an unknown food, allergen included', async () => {

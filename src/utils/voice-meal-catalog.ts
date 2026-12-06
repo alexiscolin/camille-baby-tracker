@@ -1,11 +1,12 @@
 import type { Food, SeedFood } from '../types/food';
+import { countedFromLabel } from './meal-nutrition';
 import type { CatalogEntry } from '../types/voice-meal';
 import { unitFields } from './natural-unit';
 
 /**
  * The food list sent to the model: every seed food plus the family's own. A catalog food has its
- * natural unit and piece weight joined from its seed row on read.
- * A catalog row shadows its seed row (keeping the seed's Japanese name);
+ * natural unit and piece weight joined from its seed row on read; a family product keeps its own,
+ * and its own Japanese name. A catalog row shadows its seed row (keeping the seed's Japanese name);
  * entries are sorted by id so the prompt is deterministic.
  */
 export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogEntry[] {
@@ -14,11 +15,13 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
 
   const fromCatalog = foods.map((f): CatalogEntry => {
     const seedRow = seedById.get(f.id);
+    const nameJa = seedRow ? seedRow.nameJa : f.nameJa;
     return {
       id: f.id,
       name: f.name,
-      ...(seedRow?.nameJa ? { nameJa: seedRow.nameJa } : {}),
+      ...(nameJa ? { nameJa } : {}),
       ...(seedRow ? { seed: true } : {}),
+      ...(countedFromLabel(f) ? { fromLabel: true } : {}),
       usageCount: f.usageCount,
       introduced: Boolean(f.firstTriedAt),
       allergens: f.allergens,

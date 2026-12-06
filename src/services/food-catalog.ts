@@ -7,7 +7,8 @@ import {
 } from 'firebase/firestore';
 import type { FieldValue } from 'firebase/firestore';
 import { db } from './firebase';
-import { FOOD_GROUPS, FOOD_STATUSES } from '../types/food';
+import { FOOD_GROUPS, FOOD_STATUSES, NUTRIENT_KEYS } from '../types/food';
+import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../utils/product-label';
 import type { Food, SeedFood, FoodGroup, FoodStatus } from '../types/food';
 import { repairCustomFood } from '../utils/custom-food';
 import { unitFields } from '../utils/natural-unit';
@@ -57,20 +58,53 @@ export function foodFromSeed(
   };
 }
 
+/** Fields a seed food takes from its seed row only, and a family food keeps as its own. */
+const OWN_FIELDS = ['unit', 'gramsPerPiece', 'nameJa'] as const;
+
+/**
+ * A family food's own unit, piece weight and Japanese name, those that are valid: the rules do
+ * not check them, and a value no app writes must not weigh a meal.
+ */
+function ownFields(stored: Food): Pick<Food, (typeof OWN_FIELDS)[number]> {
+  const { unit, gramsPerPiece, nameJa } = stored as { unit?: unknown; gramsPerPiece?: unknown; nameJa?: unknown };
+  const weighed = typeof gramsPerPiece === 'number' && gramsPerPiece >= MIN_PIECE_GRAMS && gramsPerPiece <= MAX_PIECE_GRAMS;
+  return {
+    // Pieces without a weight they can use would weigh nothing: the unit goes with the weight.
+    ...((unit === 'piece' && weighed) || unit === 'ml' ? { unit } : {}),
+    ...(weighed ? { gramsPerPiece } : {}),
+    ...(typeof nameJa === 'string' && nameJa.trim() ? { nameJa } : {}),
+  };
+}
+
+/**
+ * Stored nutrients as the charts can use them: every value a number, finite and not negative. The
+ * rules do not check a family food's (a product read from its pack): one broken value drops them
+ * all, so the food counts nothing rather than NaN.
+ */
+function isNutrients(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const values = value as Record<string, unknown>;
+  return NUTRIENT_KEYS.every((key) => {
+    const n = values[key];
+    return typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  });
+}
+
 /**
  * The seed row joined by id on read, in memory only: nothing joined is written back. A seed food
  * (nutrientSource 'seed') takes the seed's nutrients, group, piece weight, grams per tsp and stage,
  * and the union of stored and seed allergens (stored first), so a correction to the seed reaches
- * every food a family already eats. A manual food keeps its own values. The natural unit and piece
- * weight always come from the seed: foodFromSeed leaves them out on purpose, and a stored copy is
- * ignored, so the seed stays the single source.
+ * every food a family already eats. A manual food keeps its own values. A food with a seed row
+ * takes its natural unit and piece weight from the seed only: foodFromSeed leaves them out on
+ * purpose, and a stored copy is ignored, so the seed stays the single source. A family food with
+ * no seed row (a product read from its pack) keeps its own.
  */
 function withSeed(stored: Food): Food {
   const food = { ...stored };
-  delete food.unit;
-  delete food.gramsPerPiece;
+  for (const key of OWN_FIELDS) delete food[key];
+  if (food.nutrients !== undefined && !isNutrients(food.nutrients)) delete food.nutrients;
   const seed = seedById.get(food.id);
-  if (!seed) return food;
+  if (!seed) return { ...food, ...ownFields(stored) };
   const joined = { ...food, ...unitFields(seed) };
   if (food.nutrientSource !== 'seed') return joined;
   return {
@@ -104,11 +138,13 @@ export function isValidFoodData(data: Record<string, unknown>): boolean {
   );
 }
 
-/** Never writes the natural unit or the piece weight: they are joined from the seed on read. */
+/**
+ * A food with a seed row is written without its natural unit, piece weight or Japanese name: they
+ * are joined from the seed on read. A family food with no seed row is written with its own.
+ */
 export function upsertFood(familyId: string, food: Food) {
   const { id, ...data } = food;
-  delete data.unit;
-  delete data.gramsPerPiece;
+  if (seedById.has(id)) for (const key of OWN_FIELDS) delete data[key];
   return setDoc(doc(foodsCollection(familyId), id), data, { merge: true });
 }
 

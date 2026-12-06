@@ -44,6 +44,14 @@ describe('toGrams', () => {
   it('should fall back to 30 g a piece for a food without gramsPerPiece, such as a custom food', () => {
     expect(toGrams(item({ quantity: 2, unit: 'piece' }), kabocha)).toBe(60);
     expect(toGrams(item({ quantity: 1, unit: 'piece' }), undefined)).toBe(30);
+    expect(toGrams(item({ quantity: 1, unit: 'piece' }), { ...kabocha, nutrients: undefined, nutrientSource: 'manual' })).toBe(30);
+  });
+
+  // Never invent a weight: 30 g of an iron-fortified senbei would be 17 times its iron.
+  it('should weigh nothing for a piece of a product counted from its label with no piece weight', () => {
+    const product = { ...kabocha, nutrientSource: 'manual' } as Food;
+    expect(toGrams(item({ quantity: 2, unit: 'piece' }), product)).toBe(0);
+    expect(toGrams(item({ quantity: 2, unit: 'tsp' }), product)).toBe(10);
   });
 });
 

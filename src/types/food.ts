@@ -31,6 +31,30 @@ export const NUTRIENT_KEYS = [
 
 export type NutrientKey = (typeof NUTRIENT_KEYS)[number];
 
+/** Why a product read from its pack counts no nutrients: shown to the parent with what to do. */
+export type LabelIssue = 'no-table' | 'no-weight' | 'powder' | 'unreadable';
+
+/** The table as printed, on its own basis (« 1袋(3.4g・2枚)あたり »): what the parent checks against the pack. */
+export interface PrintedLabel { basis: string; energyKcal: number; ironMg: number; calciumMg: number; vitaminDUg: number }
+
+/**
+ * A packaged product as its own label describes it (photos only), checked by parseProductLabel.
+ * `allergens`: its allergen declaration; null when that was not on the photos, never read as none.
+ * `nutrients`: per 100 g (100 ml for a drink); null, with `issue` saying why, when the table was
+ * missing or could not be trusted. `unit`: piece with a piece weight, ml for a drink, else spooned.
+ * `printed`: the table as printed, set exactly when `nutrients` is.
+ */
+export interface ProductLabel {
+  nameJa?: string;
+  group: FoodGroup;
+  allergens: Allergen[] | null;
+  nutrients: Nutrients | null;
+  unit?: SeedUnit;
+  gramsPerPiece: number | null;
+  printed?: PrintedLabel;
+  issue?: LabelIssue;
+}
+
 export const FOOD_GROUPS = [
   'grain', 'vegetable', 'fruit', 'protein', 'dairy', 'fat', 'other',
 ] as const;
@@ -102,6 +126,8 @@ export interface MealItem {
   unit: FoodUnit;
   acceptance?: Acceptance;
   firstTry?: boolean;
+  /** In memory only: a new food read from its pack, created with its label on Save. Never saved on the meal. */
+  product?: ProductLabel;
 }
 
 export const FOOD_STATUSES = [
@@ -128,11 +154,14 @@ export interface Food {
   nutrientSource: 'seed' | 'manual';
   sourceRef?: string;
   /**
-   * Joined from the seed row by id when the catalog is read, in memory only: never written to
-   * Firestore, so a correction to the seed reaches every family and every past meal.
+   * A seed food's are joined from its seed row by id when the catalog is read, in memory only:
+   * never written to Firestore, so a correction to the seed reaches every family and every past
+   * meal. A family food with no seed row (a product read from its pack) keeps its own, written
+   * and read back.
    */
   unit?: SeedUnit;
   gramsPerPiece?: number;
+  nameJa?: string;
 }
 
 /** A food's natural unit and piece weight, as the seed gives them. */
