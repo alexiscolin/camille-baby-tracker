@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import { FOOD_SEED } from '../data/food-seed';
@@ -27,6 +27,22 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
   const suggestions = useMemo(() => rankSuggestions(query, foods, FOOD_SEED), [query, foods]);
   const showList = open && suggestions.length > 0;
   const atMax = items.length >= maxItems;
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // The list lies over the fields below it: any tap or focus elsewhere closes it, and that tap
+  // still lands. A tap on plain text does not blur the field on iOS, so blur alone is not enough.
+  useEffect(() => {
+    if (!showList) return;
+    const closeIfOutside = (event: Event) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeIfOutside);
+    document.addEventListener('focusin', closeIfOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeIfOutside);
+      document.removeEventListener('focusin', closeIfOutside);
+    };
+  }, [showList]);
 
   const removeItem = (index: number) => {
     onChange(items.filter((_, i) => i !== index));
@@ -53,8 +69,13 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
       setHighlightIndex((i) => Math.max(i - 1, 0));
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (suggestions.length > 0) {
+      if (showList) {
         selectSuggestion(suggestions[Math.min(highlightIndex, suggestions.length - 1)]);
+        return;
+      }
+      // Closed by a tap outside, the field focused: show the suggestions, never pick one unseen.
+      if (suggestions.length > 0) {
+        setOpen(true);
         return;
       }
       const trimmed = query.trim();
@@ -67,7 +88,7 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
   };
 
   return (
-    <div className={styles.wrapper}>
+    <div ref={wrapperRef} className={styles.wrapper}>
       <div className={styles.chips}>
         {items.map((item, index) => (
           <span key={`${item.foodId}-${index}`} className={styles.chip}>
@@ -99,6 +120,7 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
             setHighlightIndex(0);
           }}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onKeyDown={handleKeyDown}
         />
       )}
