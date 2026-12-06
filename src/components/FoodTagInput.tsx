@@ -69,8 +69,13 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
       setHighlightIndex((i) => Math.max(i - 1, 0));
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (suggestions.length > 0) {
+      if (showList) {
         selectSuggestion(suggestions[Math.min(highlightIndex, suggestions.length - 1)]);
+        return;
+      }
+      // Closed by a tap outside, the field focused: show the suggestions, never pick one unseen.
+      if (suggestions.length > 0) {
+        setOpen(true);
         return;
       }
       const trimmed = query.trim();

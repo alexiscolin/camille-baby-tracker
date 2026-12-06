@@ -141,6 +141,19 @@ describe('FoodTagInput', () => {
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     });
 
+    // iOS keeps the keyboard up once the list is closed: Return must not add a food never shown.
+    it('should not add a suggestion on Enter once the list is closed', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      page(onChange);
+      await user.click(screen.getByRole('combobox'));
+      fireEvent.pointerDown(screen.getByText('Amounts below'));
+
+      await user.keyboard('{Enter}');
+
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('should open again when the still-focused field is tapped', async () => {
       const user = userEvent.setup();
       page();
