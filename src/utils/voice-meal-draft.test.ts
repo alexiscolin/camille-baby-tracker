@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { comparable, toVoiceDraft } from './voice-meal-draft';
 import { slugify } from './slugify';
-import { inferCustomFood } from './custom-food';
+import { inferCustomFood, nameKey } from './custom-food';
 import { parseVoiceMealResponse } from './voice-meal-response';
 import { buildCatalog } from './voice-meal-catalog';
 import { AMOUNT_OPTIONS, amountUnit, answerQuestion } from './voice-meal-questions';
@@ -1549,6 +1549,148 @@ describe('toVoiceDraft for photos', () => {
       }), photo());
       expect(d.questions[0].food).toEqual({ foodId: 'senbei', name: 'Baby senbei', label: 'Baby senbei', unit: 'piece', gramsPerPiece: 2 });
       expect(d.questions[0].food).not.toHaveProperty('product');
+    });
+  });
+
+  describe('photo lines', () => {
+    // Apple and banana carry allergens of their own: this family has eaten them before.
+    const EATEN = new Set(['apple', 'banana']);
+    const SEED_CATALOG = buildCatalog([], FOOD_SEED).map((e) => (EATEN.has(e.id) ? { ...e, usageCount: 3, introduced: true } : e));
+    const lines = (over: Partial<DraftContext> = {}) => ctx({ catalog: SEED_CATALOG, stage: 2, ...over });
+    const POUCH = 'まるごと果実 りんご バナナ にんじん';
+    const inPouch = (heard: string, foodId: string, over: Partial<VoiceMealResponseItem> = {}) =>
+      item({ heard, foodId, ...noAmount, pack: POUCH, packContent: '70g', ...over });
+    const pouch = (over: Partial<VoiceMealResponseItem> = {}) => [
+      inPouch('りんご', 'apple', over), inPouch('バナナ', 'banana', over), inPouch('にんじん', 'carrot', over),
+    ];
+    const pack = (grams: number, guessed = false) => ({ key: nameKey(POUCH), name: POUCH, grams, guessed });
+    const rows = (d: ReturnType<typeof toVoiceDraft>) => d.ready.map((r) => [r.foodId, r.quantity, r.unit, r.acceptance, r.scale]);
+
+    it('should split a pouch by rank into one line of rows, each sized from the whole pouch', () => {
+      const d = toVoiceDraft(res({ items: pouch() }), lines());
+      const scale = (one: number) => ({ one, steps: 'fraction', estimated: true, pack: pack(70) });
+      expect(rows(d)).toEqual([
+        ['apple', 35, 'g', 'all', scale(35)], ['banana', 23, 'g', 'all', scale(23)], ['carrot', 12, 'g', 'all', scale(12)],
+      ]);
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual([]);
+    });
+
+    it('should keep the % printed on the pack', () => {
+      const d = toVoiceDraft(res({ items: [
+        inPouch('りんご', 'apple', { share: 40 }), inPouch('バナナ', 'banana'), inPouch('にんじん', 'carrot'),
+      ] }), lines());
+      expect(d.ready.map((r) => r.quantity)).toEqual([28, 28, 14]);
+    });
+
+    it('should count units of a pack sold by the piece', () => {
+      const d = toVoiceDraft(res({ items: pouch({ packContent: '15g×8個' }) }), lines());
+      expect(d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams])).toEqual([[8, 'count', 15], [5, 'count', 15], [3, 'count', 15]]);
+    });
+
+    it('should size a pack whose weight is implausible or unread as her stage meal, guessed', () => {
+      for (const packContent of ['7g', '500g', undefined]) {
+        const d = toVoiceDraft(res({ items: pouch({ packContent }) }), lines());
+        expect(d.ready.map((r) => [r.quantity, r.scale?.pack]), packContent).toEqual([[15, pack(30, true)], [10, pack(30, true)], [5, pack(30, true)]]);
+      }
+    });
+
+    it('should ask a first allergen introduction on its own, the rest of the pouch keeping its shares of the whole', () => {
+      const d = toVoiceDraft(res({ items: [
+        inPouch('にんじん', 'carrot'), inPouch('卵黄', 'egg-yolk'), inPouch('りんご', 'apple'),
+      ] }), lines());
+      expect(d.ready.map((r) => [r.foodId, r.quantity])).toEqual([['carrot', 35], ['apple', 12]]);
+      const [yolk] = d.questions;
+      expect(yolk.pick?.kind).toBe('variant');
+      expect(yolk.amountOpen).toBe(true);
+      expect(yolk.pick?.choices.every((c) => c.scale === undefined)).toBe(true);
+    });
+
+    it('should carry a pack ingredient\'s grams on the choices of its food question', () => {
+      const d = toVoiceDraft(res({ items: [
+        inPouch('りんご', 'apple'), inPouch('バナナ', 'banana'), inPouch('にんじん', 'carrot', { alternatives: ['carrot-raw'] }),
+      ] }), lines());
+      expect(d.ready.map((r) => r.foodId)).toEqual(['apple', 'banana']);
+      const choices = d.questions[0].pick!.choices;
+      expect(choices.map((c) => c.foodId).sort()).toEqual(['carrot', 'carrot-raw']);
+      for (const c of choices) expect(c.scale).toEqual({ one: 12, steps: 'fraction', estimated: true, pack: pack(70) });
+    });
+
+    it('should admit a pack whole or not at all', () => {
+      const d = toVoiceDraft(res({ items: [...pouch(), item({ heard: 'かぼちゃ', foodId: 'kabocha', ...noAmount })] }), lines({ capacity: 2 }));
+      expect(d.ready.map((r) => r.foodId)).toEqual(['kabocha']);
+      expect(d.hints).toContain('overflow');
+    });
+
+    it('should keep a pouch carrot beside a carrot already in the meal or said on its own', () => {
+      const d = toVoiceDraft(res({ items: [...pouch(), item({ heard: 'にんじん', foodId: 'carrot', ...noAmount })] }), lines({ existingFoodIds: ['carrot'] }));
+      expect(d.ready.map((r) => [r.foodId, r.scale?.pack?.key])).toEqual([
+        ['apple', nameKey(POUCH)], ['banana', nameKey(POUCH)], ['carrot', nameKey(POUCH)],
+      ]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+
+    it('should keep two photos of one pouch as one line', () => {
+      const d = toVoiceDraft(res({ items: [...pouch(), ...pouch()] }), lines());
+      expect(d.ready.map((r) => [r.foodId, r.quantity])).toEqual([['apple', 35], ['banana', 23], ['carrot', 12]]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+
+    it('should give a lone food a portion at her stage, shared within its group', () => {
+      const one = toVoiceDraft(res({ items: [item({ heard: 'かぼちゃ', foodId: 'kabocha', ...noAmount })] }), lines());
+      expect(rows(one)).toEqual([['kabocha', 30, 'g', 'all', { one: 30, steps: 'fraction', estimated: true }]]);
+      const two = toVoiceDraft(res({ items: [
+        item({ heard: 'かぼちゃ', foodId: 'kabocha', ...noAmount }), item({ heard: 'にんじん', foodId: 'carrot', ...noAmount }),
+      ] }), lines());
+      expect(two.ready.map((r) => [r.foodId, r.quantity])).toEqual([['kabocha', 15], ['carrot', 15]]);
+    });
+
+    it('should carry a lone food\'s portion on the choices of its food question', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'かぼちゃ', foodId: 'kabocha', alternatives: ['kabocha-japanese-boiled'], ...noAmount })] }), lines());
+      const choices = d.questions[0].pick!.choices;
+      expect(choices.map((c) => c.foodId)).toEqual(expect.arrayContaining(['kabocha', 'kabocha-japanese-boiled']));
+      for (const c of choices) expect(c.scale).toEqual({ one: 30, steps: 'fraction', estimated: true });
+    });
+
+    it('should ask the amount of a pinch food or a counted food', () => {
+      const d = toVoiceDraft(res({ items: [
+        item({ heard: 'しらす', foodId: 'shirasu', ...noAmount }), item({ heard: 'いちご', foodId: 'strawberry', ...noAmount }),
+      ] }), lines());
+      expect(d.ready).toEqual([]);
+      expect(d.questions.map((q) => [q.food?.foodId, q.amountOpen])).toEqual([['shirasu', true], ['strawberry', true]]);
+    });
+
+    it('should keep an amount written on the photos, with no line', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'かぼちゃ', foodId: 'kabocha', quantity: 3, unit: 'tsp' })] }), lines());
+      expect(d.ready).toEqual([{ foodId: 'kabocha', name: SEED_CATALOG.find((e) => e.id === 'kabocha')!.name, quantity: 3, unit: 'tsp' }]);
+    });
+
+    it('should estimate nothing without her stage', () => {
+      const d = toVoiceDraft(res({ items: [...pouch(), item({ heard: 'かぼちゃ', foodId: 'kabocha', ...noAmount })] }), lines({ stage: undefined }));
+      expect(d.ready).toEqual([]);
+      expect(d.questions.map((q) => [q.food?.foodId, q.amountOpen])).toEqual([['apple', true], ['banana', true], ['carrot', true], ['kabocha', true]]);
+    });
+
+    describe('a label product counted in pieces', () => {
+      const SENBEI: ProductLabel = {
+        nameJa: '鉄分りんごせんべい', group: 'grain', allergens: ['apple'], nutrients: null, unit: 'piece', gramsPerPiece: 1.7, piecesPerPack: 2,
+      };
+      const NAME = 'Rice cracker, apple, iron-fortified';
+      const senbei = (p: ProductLabel = SENBEI) => item({ heard: '鉄分りんごせんべい', foodId: null, newFoodName: NAME, ...noAmount, product: p });
+      const addChoice = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0].pick!.choices.find((c) => c.isNew)!;
+
+      it('should start at one bag, counted in pieces, once its allergens were all eaten before', () => {
+        const d = toVoiceDraft(res({ items: [senbei()] }), lines());
+        expect(addChoice(d)).toMatchObject({ scale: { one: 1, steps: 'count', estimated: true }, factor: 2 });
+      });
+
+      it('should ask the amount of a product carrying an allergen never eaten or not on the photos, or with no pieces per bag', () => {
+        expect(addChoice(toVoiceDraft(res({ items: [senbei({ ...SENBEI, allergens: null })] }), lines()))).not.toHaveProperty('scale');
+        const neverApple = lines({ catalog: buildCatalog([], FOOD_SEED) });
+        expect(addChoice(toVoiceDraft(res({ items: [senbei()] }), neverApple))).not.toHaveProperty('scale');
+        const noBag: ProductLabel = { ...SENBEI, piecesPerPack: undefined };
+        expect(addChoice(toVoiceDraft(res({ items: [senbei(noBag)] }), lines()))).not.toHaveProperty('scale');
+      });
     });
   });
 });

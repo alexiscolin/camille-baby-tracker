@@ -1,4 +1,4 @@
-import type { Acceptance, FoodUnit, MealItem, MealSlot, ProductLabel, SeedUnit, WeaningStage } from './food';
+import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, ProductLabel, SeedUnit, WeaningStage } from './food';
 import type { PortionFood } from '../utils/photo-amounts';
 import type { Allergen } from '../utils/allergens';
 
@@ -29,8 +29,9 @@ export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | nu
  * `sibling`: offered only because its name holds the words heard, not named by the model.
  * `product`: a new food read from its pack (photos), created with its label on Save. `fromLabel`:
  * counted from a pack label, so never in pieces without a piece weight.
+ * `scale`: photos only, the line its row joins once picked, at `factor` (default 1) times its `one`.
  */
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel }
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number }
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;

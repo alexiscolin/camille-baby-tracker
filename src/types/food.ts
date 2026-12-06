@@ -130,6 +130,21 @@ export interface MealItem {
   firstTry?: boolean;
   /** In memory only: a new food read from its pack, created with its label on Save. Never saved on the meal. */
   product?: ProductLabel;
+  /** In memory only: the photo line this row is drawn on. Never saved on the meal. */
+  scale?: MealScale;
+}
+
+/**
+ * A photo line: `quantity = one × factor`, its chips setting the factor, as fractions of the whole
+ * (¼ … ×2) or as a count (1 … 4). `estimated`: printed nowhere, shown « ≈ » until a chip is tapped.
+ * `pack`: the product the row was read from (`key`: its name's nameKey; `grams`: one container),
+ * whose rows move together; `guessed`: its weight was not on the photos.
+ */
+export interface MealScale {
+  one: number;
+  steps: 'fraction' | 'count';
+  estimated: boolean;
+  pack?: { key: string; name: string; grams: number; guessed: boolean };
 }
 
 export const FOOD_STATUSES = [

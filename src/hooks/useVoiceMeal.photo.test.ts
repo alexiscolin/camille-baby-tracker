@@ -82,6 +82,15 @@ describe('useVoiceMeal with photos', () => {
     expect(hook.result.current.phase).toBe('done');
   });
 
+  it('should size what the photos show at her stage', async () => {
+    const onDraft = vi.fn();
+    renderHook(() => useVoiceMeal({ foods: [], context: { ...CONTEXT, stage: 2 }, onDraft })).result.current.analysePhotos(files(1));
+    await act(async () => {});
+    const draft: VoiceDraft = onDraft.mock.calls[0][0];
+    expect(draft.ready).toEqual([expect.objectContaining({ foodId: 'carrot', quantity: 30, unit: 'g', scale: expect.objectContaining({ estimated: true }) })]);
+    expect(draft.questions).toEqual([]);
+  });
+
   it('should be analysing while the photos are prepared', async () => {
     const pending = deferred<Blob>();
     prep.preparePhoto.mockReturnValueOnce(pending.promise);

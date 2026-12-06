@@ -1,0 +1,140 @@
+import type { MealItem, MealScale, WeaningStage } from '../types/food';
+import type { CatalogEntry, FoodChoice, VoiceMealResponseItem } from '../types/voice-meal';
+import type { Settled } from './voice-meal-draft';
+import { nameKey } from './custom-food';
+import { lonePortions, packOneGrams, packShares, splitPack, type PortionFood } from './photo-amounts';
+
+/** One item of the answer and what it became. */
+export interface ReadItem { item: VoiceMealResponseItem; result: Settled }
+
+/**
+ * Where a row stands in the meal: its food, or for a pack's row that food within that pack, so a
+ * pouch's carrot is its own row beside a carrot eaten on its own.
+ */
+export function lineKey(foodId: string, scale?: MealScale): string {
+  return scale?.pack ? `${scale.pack.key}|${foodId}` : foodId;
+}
+
+/** A first allergen introduction is never estimated, food or dose: a wrong one records a false exposure. */
+const firstIntroduction = (entry: CatalogEntry) => entry.allergens.length > 0 && !entry.introduced;
+
+/** The catalog food behind an id when its amount may be estimated. */
+function estimable(foodId: string, catalog: Map<string, CatalogEntry>): CatalogEntry | undefined {
+  const entry = catalog.get(foodId);
+  return entry && !firstIntroduction(entry) ? entry : undefined;
+}
+
+function lineRow(food: FoodChoice, scale: MealScale): Settled {
+  const row: MealItem = { foodId: food.foodId, name: food.name, quantity: scale.one, unit: 'g', acceptance: 'all', scale };
+  return { kind: 'row', settles: lineKey(food.foodId, scale), row };
+}
+
+/** A pack's rows sized from one container: an amount question becomes its row, a food question's choices carry it. */
+function sizePack(group: ReadItem[], catalog: Map<string, CatalogEntry>, stage: WeaningStage): Settled[] {
+  const name = group[0].item.pack!;
+  const content = group.find((r) => r.item.packContent)?.item.packContent ?? null;
+  const foods = group.flatMap((r) => {
+    const portion = r.item.foodId === null ? undefined : catalog.get(r.item.foodId)?.portion;
+    return portion ? [portion] : [];
+  });
+  const container = packOneGrams(content, foods, stage);
+  if (!container) return group.map((r) => r.result);
+  const grams = splitPack(container.grams, packShares(group.map((r) => r.item.share ?? null)));
+  const pack = { key: nameKey(name), name, grams: container.grams, guessed: container.guessed };
+  return group.map(({ result }, i) => {
+    const scale: MealScale = { one: grams[i], steps: container.units ? 'count' : 'fraction', estimated: true, pack };
+    if (result.kind !== 'question') return result;
+    const { question } = result;
+    if (question.food) return estimable(question.food.foodId, catalog) ? lineRow(question.food, scale) : result;
+    if (!question.pick) return result;
+    const choices = question.pick.choices.map((c) => (!c.isNew && estimable(c.foodId, catalog) ? { ...c, scale } : c));
+    return { ...result, question: { ...question, pick: { ...question.pick, choices } } };
+  });
+}
+
+const present = (foods: (PortionFood | undefined)[]) => foods.filter((f): f is PortionFood => f !== undefined);
+
+/**
+ * Lone foods at her stage's portion, shared within their guide slot with the meal's other lone
+ * foods (a food question counts once, by its first estimable choice). Foods with no portion are asked.
+ */
+function sizeLone(reads: ReadItem[], catalog: Map<string, CatalogEntry>, stage: WeaningStage): Settled[] {
+  const portionOf = (foodId: string) => estimable(foodId, catalog)?.portion;
+  const settled = reads.map(({ result }) =>
+    (result.kind === 'question' && result.question.food ? portionOf(result.question.food.foodId) : undefined));
+  const choiceFoods = reads.map(({ result }) =>
+    (result.kind === 'question' ? result.question.pick?.choices.map((c) => (c.isNew ? undefined : portionOf(c.foodId))) ?? [] : []));
+  const firsts = choiceFoods.map((foods) => foods.find((f) => f !== undefined));
+  const among = (food: PortionFood, others: PortionFood[]) => lonePortions([...others, food], stage).at(-1) ?? null;
+  const scale = (one: number): MealScale => ({ one, steps: 'fraction', estimated: true });
+
+  return reads.map(({ result }, i) => {
+    if (result.kind !== 'question') return result;
+    const { question } = result;
+    const food = settled[i];
+    if (food && question.food) {
+      const one = among(food, present([...settled.filter((_, k) => k !== i), ...firsts]));
+      return one === null ? result : lineRow(question.food, scale(one));
+    }
+    if (!question.pick) return result;
+    const others = present([...settled, ...firsts.filter((_, k) => k !== i)]);
+    const choices = question.pick.choices.map((c, k) => {
+      const f = choiceFoods[i][k];
+      const one = f ? among(f, others) : null;
+      return one === null ? c : { ...c, scale: scale(one) };
+    });
+    return { ...result, question: { ...question, pick: { ...question.pick, choices } } };
+  });
+}
+
+/**
+ * A new product counted in pieces starts at one bag, its chips counting pieces, unless one of its
+ * label's allergens was never eaten in this family, or its label's allergens were not read: that dose is asked.
+ */
+function withBag(result: Settled, eaten: Set<string>): Settled {
+  if (result.kind !== 'question' || !result.question.pick) return result;
+  const { question } = result;
+  const choices = question.pick!.choices.map((c): FoodChoice => {
+    const bag = c.product?.piecesPerPack;
+    if (!c.isNew || !bag || c.unit !== 'piece' || !c.gramsPerPiece) return c;
+    // An allergen declaration not on the photos is not read as none.
+    if (!c.product!.allergens?.every((a) => eaten.has(a))) return c;
+    return { ...c, scale: { one: 1, steps: 'count', estimated: true }, factor: bag };
+  });
+  return { ...result, question: { ...question, pick: { ...question.pick!, choices } } };
+}
+
+/**
+ * A photo meal's items, sized where nothing printed says how much, in the order to admit them: a
+ * pack whole (its foods grouped by its name, each once), every other item alone. `repeated`: a
+ * pack's food listed again (two photos of one pouch) was dropped.
+ */
+export function sizePhotoItems(
+  reads: ReadItem[], catalog: Map<string, CatalogEntry>, stage: WeaningStage,
+): { units: Settled[][]; repeated: boolean } {
+  const groups = new Map<string, ReadItem[]>();
+  const order: (ReadItem | string)[] = [];
+  const lone: ReadItem[] = [];
+  let repeated = false;
+  const foodOf = (r: ReadItem) => r.item.foodId ?? nameKey(r.item.heard);
+  for (const r of reads) {
+    const key = r.item.pack ? nameKey(r.item.pack) : '';
+    if (!key) {
+      order.push(r);
+      lone.push(r);
+      continue;
+    }
+    const group = groups.get(key) ?? [];
+    if (!groups.has(key)) {
+      groups.set(key, group);
+      order.push(key);
+    }
+    if (group.some((g) => foodOf(g) === foodOf(r))) repeated = true;
+    else group.push(r);
+  }
+  const loneSized = sizeLone(lone, catalog, stage);
+  const sizedOf = new Map(lone.map((r, i) => [r, loneSized[i]]));
+  const eaten = new Set([...catalog.values()].filter((e) => e.introduced).flatMap((e) => e.allergens));
+  const units = order.map((o) => (typeof o === 'string' ? sizePack(groups.get(o)!, catalog, stage) : [sizedOf.get(o)!]));
+  return { units: units.map((unit) => unit.map((result) => withBag(result, eaten))), repeated };
+}

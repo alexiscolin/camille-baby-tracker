@@ -13,6 +13,7 @@ import { askedUnit } from './voice-meal-questions';
 import { validAmount, type Amount } from './voice-meal-amount';
 import { unitFields } from './natural-unit';
 import type { Allergen } from './allergens';
+import { lineKey, sizePhotoItems } from './photo-draft';
 
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -274,7 +275,7 @@ function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?:
  * amount-only question. A food question settles nothing, not even the model's guess: no answer
  * is pre-selected.
  */
-type Settled =
+export type Settled =
   | { kind: 'row'; settles: string; row: MealItem }
   | { kind: 'question'; settles: string | null; question: VoiceQuestion };
 
@@ -325,11 +326,12 @@ function settleItem(
  * said later. One choice left is still asked (plus Remove); none left means the food is already
  * there: null. A variant question is about catalog foods: an « Add » left alone does not keep it.
  * A sibling left alone does not keep any question: it was only added to one asked anyway.
+ * A choice that joins a pack's line is that food within that pack.
  */
 function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQuestion | null {
   if (!question.pick || question.pick.choices.length === 0) return question;
   const { kind } = question.pick;
-  const choices = question.pick.choices.filter((c) => !settled.has(c.foodId));
+  const choices = question.pick.choices.filter((c) => !settled.has(lineKey(c.foodId, c.scale)));
   const asked = choices.filter((c) => !c.sibling && !(kind === 'variant' && c.isNew));
   if (asked.length === 0) return null;
   return { ...question, pick: { ...question.pick, choices } };
@@ -344,28 +346,35 @@ function isDuplicate(result: Settled, settled: Set<string>): boolean {
 /**
  * Rows and questions in response order, with duplicates skipped and overflow dropped. A duplicate
  * never holds a slot: a food question left with no choice by a later food gives its slot back.
+ * With her stage (photos), amounts printed nowhere are estimated, and a pack is admitted whole or
+ * not at all.
  */
 function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHint>) {
   const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
   const settled = new Set(ctx.existingFoodIds);
   // New foods' ids, with the printed name each stands for: two products never share one.
   const claimed = new Map<string, string | undefined>();
+  // Decided first: a food question whose guess is already in the meal still offers the other variants.
+  const reads = res.items.map((item) => ({ item, result: settleItem(item, res.transcript, catalog, claimed) }));
+  const { units, repeated } = ctx.stage
+    ? sizePhotoItems(reads, catalog, ctx.stage)
+    : { units: reads.map((r) => [r.result]), repeated: false };
+  if (repeated) hints.add('duplicate');
   const ready: MealItem[] = [];
   let asked: VoiceQuestion[] = [];
-  for (const item of res.items) {
-    // Decided first: a food question whose guess is already in the meal still offers the other variants.
-    const result = settleItem(item, res.transcript, catalog, claimed);
-    if (isDuplicate(result, settled)) {
-      hints.add('duplicate');
-      continue;
-    }
-    if (ready.length + asked.length >= ctx.capacity) {
+  for (const unit of units) {
+    const fresh = unit.filter((result) => !isDuplicate(result, settled));
+    if (fresh.length < unit.length) hints.add('duplicate');
+    if (fresh.length === 0) continue;
+    if (ready.length + asked.length + fresh.length > ctx.capacity) {
       hints.add('overflow');
       continue;
     }
-    if (result.kind === 'row') ready.push(result.row);
-    else asked.push(result.question);
-    if (result.settles !== null) settled.add(result.settles);
+    for (const result of fresh) {
+      if (result.kind === 'row') ready.push(result.row);
+      else asked.push(result.question);
+      if (result.settles !== null) settled.add(result.settles);
+    }
     // A food said explicitly, even later, leaves the choices of every question asked so far.
     const open = asked.map((question) => withoutSettled(question, settled)).filter((q) => q !== null);
     if (open.length < asked.length) hints.add('duplicate');
