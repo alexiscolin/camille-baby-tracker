@@ -81,18 +81,21 @@ function minimalFood(foodId: string, name: string): Food {
 
 /**
  * A new product read from its pack: a free-text food with what its label gives. Its allergens are
- * the label's plus those its name implies; its nutrients and piece weight only when the label
- * gave them, so a product without them counts nothing rather than a guess.
+ * the label's (none known when its list was not on the photos) plus those its English and Japanese
+ * names imply; its nutrients, unit and piece weight only when the label gave them, so a product
+ * without them counts nothing rather than a guess.
  */
 function productFood(foodId: string, name: string, product: ProductLabel, readOn: Date): Food {
   const food = minimalFood(foodId, name);
+  const named = product.nameJa ? inferCustomFood(product.nameJa).allergens : [];
   return {
     ...food,
     group: product.group,
-    allergens: [...new Set([...product.allergens, ...food.allergens])],
+    allergens: [...new Set([...(product.allergens ?? []), ...food.allergens, ...named])],
     ...(product.nutrients ? { nutrients: product.nutrients } : {}),
     ...(product.nameJa ? { nameJa: product.nameJa } : {}),
-    ...(product.gramsPerPiece === null ? {} : { unit: 'piece' as const, gramsPerPiece: product.gramsPerPiece }),
+    ...(product.unit === 'piece' && product.gramsPerPiece !== null ? { unit: 'piece' as const, gramsPerPiece: product.gramsPerPiece } : {}),
+    ...(product.unit === 'ml' ? { unit: 'ml' as const } : {}),
     sourceRef: `Pack label, read from a photo on ${format(readOn, 'yyyy-MM-dd')}`,
   };
 }

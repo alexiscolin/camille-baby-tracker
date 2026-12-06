@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { useVoiceMeal } from '../../hooks/useVoiceMeal';
-import type { MealItem, Food } from '../../types/food';
+import type { MealItem, Food, ProductLabel } from '../../types/food';
 import type { VoiceQuestion } from '../../types/voice-meal';
 
 type VoiceState = ReturnType<typeof useVoiceMeal>;
@@ -227,5 +227,46 @@ describe('MealFields', () => {
     // 10 rows + 2 open questions = 12: a 13th food could never be saved.
     rerender(<MealFields {...base} items={items} questions={[someCarrot, egg]} />);
     expect(screen.queryByRole('combobox', { name: /add food/i })).not.toBeInTheDocument();
+  });
+
+  // A piece of a product with no piece weight on its pack would weigh a guess: never offered.
+  describe('the unit of a product counted from its label', () => {
+    const IRON = {
+      energyKcal: 382, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0, sugarsG: 0, ironMg: 20, calciumMg: 0,
+      zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
+    };
+    const saved = { id: 'senbei-apple', name: 'Rice cracker', group: 'grain', usageCount: 1, nutrientSource: 'manual', nutrients: IRON } as Food;
+    const unitOptions = (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
+      return within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+    };
+
+    it('should not offer pieces of a saved product without a piece weight', () => {
+      render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp' }]} />);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp', 'g', 'ml']);
+    });
+
+    it('should not offer pieces of a product read from a photo, not yet saved, without a piece weight', () => {
+      const product: ProductLabel = { group: 'grain', allergens: [], nutrients: IRON, gramsPerPiece: null };
+      render(<MealFields {...base} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp', product }]} />);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp', 'g', 'ml']);
+    });
+
+    it('should offer pieces of a product with a piece weight, and of a custom food', () => {
+      const weighed = { ...saved, gramsPerPiece: 1.7 } as Food;
+      const crepe = { id: 'crepe', name: 'Crepe', group: 'grain', usageCount: 1, nutrientSource: 'manual' } as Food;
+      render(<MealFields {...base} foods={[weighed, crepe]} items={[
+        { foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'piece' },
+        { foodId: 'crepe', name: 'Crepe', quantity: 1, unit: 'piece' },
+      ]} />);
+      expect(unitOptions('Rice cracker')).toContain('piece');
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Rice cracker' }));
+      expect(unitOptions('Crepe')).toContain('piece');
+    });
+
+    it('should keep pieces on a row already in pieces, so its unit still shows', () => {
+      render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 2, unit: 'piece' }]} />);
+      expect(unitOptions('Rice cracker')).toContain('piece');
+    });
   });
 });

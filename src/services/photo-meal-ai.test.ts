@@ -193,14 +193,14 @@ describe('analysePhotos', () => {
     expect(mocks.generateContent).toHaveBeenCalledTimes(2);
   });
 
-  it('should limit labelAllergens to the 29 allergen keys', async () => {
+  it('should take labelAllergens from the 29 allergen keys, with no item cap the API would reject', async () => {
     const { PHOTO_MEAL_SCHEMA } = await load();
     const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
-      properties: { labelAllergens: { maxItems: number; items: { enum: string[] } } };
+      properties: { labelAllergens: { maxItems?: number; items: { enum: string[] } } };
     };
 
     expect(json.properties.labelAllergens.items.enum).toEqual([...ALLERGENS]);
-    expect(json.properties.labelAllergens.maxItems).toBe(29);
+    expect(json.properties.labelAllergens).not.toHaveProperty('maxItems');
   });
 
   it('should pin the photo rules in the instructions', async () => {
@@ -217,43 +217,58 @@ describe('analysePhotos', () => {
 
     for (const rule of [
       'one item, the product itself, never its ingredients', '鉄分入り', 'ピロリン酸鉄', '炭酸カルシウム',
-      '酸化防止剤(ビタミンC)', '栄養成分表示', 'basisGrams', 'piecesInBasis', '食塩相当量', '糖質',
-      'Never compute, convert, scale or round a value',
+      '酸化防止剤(ビタミンC)', '栄養成分表示', '内容量', '食塩相当量', 'ナトリウム', '糖質',
+      'exactly as printed, with its unit', 'one column', 'prepared', 'null when foodId is set',
+      "never carry that pack's label", 'Never compute, convert, scale or round a value',
     ]) {
       expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
     }
   });
 
-  it('should give each photo item a nullable product block with the printed values', async () => {
+  it('should give each photo item a nullable product block of printed text', async () => {
     const { PHOTO_MEAL_SCHEMA } = await load();
     const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
-      properties: { items: { maxItems: number; items: { properties: Record<string, {
-        nullable?: boolean; properties: Record<string, { enum?: string[]; nullable?: boolean; items?: { enum: string[] } }>;
+      properties: { items: { maxItems?: number; items: { properties: Record<string, {
+        nullable?: boolean; properties: Record<string, { type?: string; enum?: string[]; nullable?: boolean; maxItems?: number; items?: { enum: string[] } }>;
       }> } } };
     };
     const item = json.properties.items.items.properties;
     const product = item.product;
 
     expect(Object.keys(item)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product']);
-    expect(json.properties.items.maxItems).toBe(20);
     expect(product.nullable).toBe(true);
     expect(Object.keys(product.properties)).toEqual([
-      'nameJa', 'group', 'allergens', 'basisGrams', 'piecesInBasis',
-      'energyKcal', 'proteinG', 'fatG', 'carbohydrateG', 'availableCarbsG', 'fiberG', 'sugarsG', 'saltG',
-      'ironMg', 'calciumMg', 'zincMg', 'potassiumMg', 'vitaminAUg', 'vitaminCMg', 'vitaminDUg', 'vitaminB12Ug', 'folateUg',
+      'nameJa', 'group', 'allergens', 'basis', 'content', 'needsPreparing', 'prepared',
+      'energy', 'protein', 'fat', 'carbohydrate', 'availableCarbs', 'fiber', 'sugars', 'salt', 'sodium',
+      'iron', 'calcium', 'zinc', 'potassium', 'vitaminA', 'vitaminC', 'vitaminD', 'vitaminB12', 'folate',
     ]);
     expect(product.properties.group.enum).toEqual([...FOOD_GROUPS]);
     expect(product.properties.allergens.items!.enum).toEqual([...ALLERGENS]);
-    expect(product.properties.ironMg.nullable).toBe(true);
+    expect(product.properties.allergens.nullable).toBe(true);
+    expect(product.properties.iron).toMatchObject({ type: 'string', nullable: true });
   });
 
-  it('should leave the voice schema without a product block', async () => {
+  // The live API answers 400 « too many states for serving » to these caps once `product` is in
+  // the items (checked 2026-12-05): the response guard enforces the limits instead.
+  it('should cap no photo list the API would refuse', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { items: { maxItems?: number; items: { properties: { product: { properties: { allergens: object } } } } }; labelAllergens: object };
+    };
+
+    expect(json.properties.items).not.toHaveProperty('maxItems');
+    expect(json.properties.items.items.properties.product.properties.allergens).not.toHaveProperty('maxItems');
+    expect(json.properties.labelAllergens).not.toHaveProperty('maxItems');
+  });
+
+  it('should leave the voice schema as it was: no product block, 20 items at most', async () => {
     const { VOICE_MEAL_SCHEMA } = await import('./voice-meal-ai');
     const json = JSON.parse(JSON.stringify(VOICE_MEAL_SCHEMA)) as {
-      properties: { items: { items: { properties: Record<string, unknown> } } };
+      properties: { items: { maxItems: number; items: { properties: Record<string, unknown> } } };
     };
 
     expect(json.properties.items.items.properties).not.toHaveProperty('product');
+    expect(json.properties.items.maxItems).toBe(20);
   });
 });
 

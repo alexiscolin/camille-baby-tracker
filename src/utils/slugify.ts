@@ -16,12 +16,16 @@ export function slugify(name: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   if (base) return base;
-  // Non-latin input: stable FNV-1a hash so the same name always maps to the
-  // same document id.
+  // Non-latin input: a stable hash, so the same name always maps to the same document id.
+  return `food-${stableHash(name)}`;
+}
+
+/** A short stable hash of a text (FNV-1a, base 36): the same text always gives the same one. */
+export function stableHash(text: string): string {
   let hash = 2166136261;
-  for (let i = 0; i < name.length; i += 1) {
-    hash ^= name.charCodeAt(i);
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  return `food-${(hash >>> 0).toString(36)}`;
+  return (hash >>> 0).toString(36);
 }

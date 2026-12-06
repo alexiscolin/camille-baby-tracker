@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { slugify } from './slugify';
+import { slugify, stableHash } from './slugify';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { MealItem, ProductLabel } from '../types/food';
 import type {
@@ -25,6 +25,7 @@ function toChoices(entries: CatalogEntry[], siblings: readonly CatalogEntry[] = 
     foodId: e.id, name: e.name, label: labels[i],
     ...unitFields(e),
     ...(e.seed ? { seed: e.seed } : {}),
+    ...(e.fromLabel ? { fromLabel: e.fromLabel } : {}),
     ...(siblings.includes(e) ? { sibling: true } : {}),
   }));
 }
@@ -193,25 +194,50 @@ const escapeLabel = (name: string) => `Something else: add “${name}”`;
  */
 function withNewFood(
   item: VoiceMealResponseItem, entries: CatalogEntry[], siblings: CatalogEntry[], catalog: Map<string, CatalogEntry>,
-  label: (name: string) => string,
+  label: (name: string) => string, claimed: Map<string, string | undefined>,
 ): FoodChoice[] {
   const name = (item.newFoodName?.trim() || item.heard.trim().replace(LEADING_ARTICLE, ''))
     .slice(0, MAX_FOOD_NAME_LENGTH).trim();
-  const sameId = name ? slugify(name) : '';
+  const sameId = name ? newFoodId(slugify(name), item.product?.nameJa, catalog, claimed) : '';
   const existing = catalog.get(sameId);
   // The food the new name would collide with stands for the new food, never for a sibling.
   const choices = toChoices(
     existing && !entries.includes(existing) ? [...entries, existing] : entries,
     siblings.filter((food) => food !== existing),
   );
-  if (name && !existing) choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...productFields(item.product) });
+  if (name && !existing) {
+    claimed.set(sameId, item.product?.nameJa);
+    choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...productFields(item.product) });
+  }
   return choices;
 }
 
-/** A product read from its pack is counted in pieces of its label's weight; without one it is spooned. */
-function productFields(product: ProductLabel | undefined): Pick<FoodChoice, 'unit' | 'gramsPerPiece' | 'product'> {
+/**
+ * A new food's id: its name's slug. A product is identified by its printed name, so when another
+ * food (of the catalog, or added by an earlier question) has that slug under another printed name
+ * (two brands of « Rice cracker »), its id gets a hash of its own: the same product always gets the
+ * same one, and a saved product is found again by it.
+ */
+function newFoodId(
+  slug: string, nameJa: string | undefined, catalog: Map<string, CatalogEntry>, claimed: Map<string, string | undefined>,
+): string {
+  if (!nameJa) return slug;
+  const holder = catalog.get(slug);
+  const taken = holder ? holder.nameJa !== nameJa : claimed.has(slug) && claimed.get(slug) !== nameJa;
+  return taken ? `${slug}-${stableHash(nameJa)}` : slug;
+}
+
+/**
+ * A product read from its pack is counted in pieces of its label's weight, in millilitres for a
+ * drink, else spooned. Counted from its label, it is never counted in pieces without a weight.
+ */
+function productFields(product: ProductLabel | undefined): Pick<FoodChoice, 'unit' | 'gramsPerPiece' | 'fromLabel' | 'product'> {
   if (!product) return {};
-  return product.gramsPerPiece === null ? { product } : { unit: 'piece', gramsPerPiece: product.gramsPerPiece, product };
+  const counted = product.nutrients ? { fromLabel: true as const } : {};
+  if (product.unit === 'piece' && product.gramsPerPiece !== null) {
+    return { unit: 'piece', gramsPerPiece: product.gramsPerPiece, ...counted, product };
+  }
+  return { ...(product.unit === 'ml' ? { unit: 'ml' as const } : {}), ...counted, product };
 }
 
 /**
@@ -249,6 +275,7 @@ type Settled =
 
 function settleItem(
   item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>, defaultAmounts: boolean,
+  claimed: Map<string, string | undefined>,
 ): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
@@ -260,7 +287,7 @@ function settleItem(
     const offered = offeredWith(item.heard, named, alternatives, catalog);
     const siblings = offered.filter((food) => !alternatives.includes(food));
     const entries = (named ? [named, ...offered] : offered).sort(byUsage);
-    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, siblings, catalog, addLabel) };
+    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, siblings, catalog, addLabel, claimed) };
     return { kind: 'question', settles: null, question };
   }
   // This family's first time eating an allergen food (a refused one was served, not eaten): a wrong row there records a false first
@@ -273,7 +300,8 @@ function settleItem(
     const offered = offeredWith(item.heard, chosen, alternatives, catalog);
     const siblings = offered.filter((food) => !alternatives.includes(food));
     const entries = [chosen, ...offered].sort(byUsageThenName);
-    const choices = firstIntroduction ? withNewFood(item, entries, siblings, catalog, escapeLabel) : toChoices(entries, siblings);
+    const choices = firstIntroduction
+      ? withNewFood(item, entries, siblings, catalog, escapeLabel, claimed) : toChoices(entries, siblings);
     question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
   }
@@ -320,11 +348,13 @@ function isDuplicate(result: Settled, settled: Set<string>): boolean {
 function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHint>) {
   const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
   const settled = new Set(ctx.existingFoodIds);
+  // New foods' ids, with the printed name each stands for: two products never share one.
+  const claimed = new Map<string, string | undefined>();
   const ready: MealItem[] = [];
   let asked: VoiceQuestion[] = [];
   for (const item of res.items) {
     // Decided first: a food question whose guess is already in the meal still offers the other variants.
-    const result = settleItem(item, res.transcript, catalog, ctx.defaultAmounts === true);
+    const result = settleItem(item, res.transcript, catalog, ctx.defaultAmounts === true, claimed);
     if (isDuplicate(result, settled)) {
       hints.add('duplicate');
       continue;
@@ -347,8 +377,9 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
 
 /**
  * The label's allergens that no food of the meal carries: one in the form already, a ready row,
- * or any food a question still offers, a new product with its own label's allergens included
- * (whichever is picked, the parent sees it there). In the label's order.
+ * or any food a question still offers (whichever is picked, the parent sees it there). A new
+ * product's own label allergens count only when it is its question's one choice: another food
+ * picked instead would carry none of them. In the label's order.
  */
 function labelAllergensLeft(
   res: VoiceMealResponse, ctx: DraftContext, ready: MealItem[], questions: VoiceQuestion[],
@@ -360,7 +391,7 @@ function labelAllergensLeft(
     ...ready.map((r) => r.foodId),
     ...questions.flatMap((q) => q.pick?.choices.map((c) => c.foodId) ?? []),
   ];
-  const products = questions.flatMap((q) => q.pick?.choices.flatMap((c) => c.product?.allergens ?? []) ?? []);
+  const products = questions.flatMap((q) => (q.pick?.choices.length === 1 ? q.pick.choices[0].product?.allergens ?? [] : []));
   const carried = new Set([...foodIds.flatMap((id) => catalog.get(id)?.allergens ?? []), ...products]);
   return res.labelAllergens.filter((a) => !carried.has(a));
 }

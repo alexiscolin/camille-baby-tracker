@@ -1,4 +1,5 @@
 import type { Food, SeedFood } from '../types/food';
+import { countedFromLabel } from './meal-nutrition';
 import type { CatalogEntry } from '../types/voice-meal';
 import { unitFields } from './natural-unit';
 
@@ -20,6 +21,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       name: f.name,
       ...(nameJa ? { nameJa } : {}),
       ...(seedRow ? { seed: true } : {}),
+      ...(countedFromLabel(f) ? { fromLabel: true } : {}),
       usageCount: f.usageCount,
       introduced: Boolean(f.firstTriedAt),
       allergens: f.allergens,

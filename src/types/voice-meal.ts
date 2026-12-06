@@ -8,7 +8,8 @@ export const MAX_VOICE_TEXT_LENGTH = 1000;
  * `unit`: counted or poured, from the seed (absent: spooned); `gramsPerPiece` sets its piece ceiling.
  * `seed`: the food has a seed row, so a count of it without a piece weight is asked, not taken at 30 g.
  */
-export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true }
+/** `fromLabel`: a family food counted from its own pack label (its nutrients), never from a guessed weight. */
+export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 /** `product`: photos only, a whole product's label as read and checked (parseProductLabel). */
 export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null; product?: ProductLabel }
@@ -18,9 +19,10 @@ export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | nu
  * `unit`: the food's natural unit, which its amount is asked in once it is picked. `unit`,
  * `gramsPerPiece` and `seed`: what an amount kept on the question is checked against once picked.
  * `sibling`: offered only because its name holds the words heard, not named by the model.
- * `product`: a new food read from its pack (photos), created with its label on Save.
+ * `product`: a new food read from its pack (photos), created with its label on Save. `fromLabel`:
+ * counted from a pack label, so never in pieces without a piece weight.
  */
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; sibling?: true; product?: ProductLabel }
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel }
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;

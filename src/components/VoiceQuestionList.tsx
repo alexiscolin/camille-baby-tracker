@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
-import type { ProductLabel } from '../types/food';
+import type { LabelIssue, ProductLabel } from '../types/food';
 import { AMOUNT_OPTIONS, amountUnit, type AmountUnit } from '../utils/voice-meal-questions';
 import { allergenLabel } from '../utils/allergens';
 import styles from './VoiceQuestionList.module.css';
@@ -29,23 +29,48 @@ function questionLine(q: VoiceQuestion): string | null {
 /** Three significant digits: 382 kcal, 6.5 kcal, 0.34 mg. */
 const shown = (n: number) => String(Number(n.toPrecision(3)));
 
+/** Why a product won't count, and what to do about it when the parent can. */
+const ISSUE_LINES: Record<LabelIssue, string> = {
+  'no-table': "No nutrition table on the photos: it won't count in the nutrient charts. Add a photo of the back to count it.",
+  'no-weight': "The table gives no serving weight: it won't count in the nutrient charts.",
+  powder: "The table is for the powder, not the prepared food: it won't count in the nutrient charts.",
+  unreadable: "The table didn't read cleanly: it won't count in the nutrient charts. Retake the back, flat and sharp.",
+};
+
+/** The pack's own line, on its own basis, so it reads as the pack does: energy, then iron, calcium and vitamin D when printed. */
+function packLine({ basis, energyKcal, ironMg, calciumMg, vitaminDUg }: NonNullable<ProductLabel['printed']>): string {
+  const values = [
+    `${shown(energyKcal)} kcal`,
+    ...(ironMg > 0 ? [`iron ${shown(ironMg)} mg`] : []),
+    ...(calciumMg > 0 ? [`calcium ${shown(calciumMg)} mg`] : []),
+    ...(vitaminDUg > 0 ? [`vitamin D ${shown(vitaminDUg)} µg`] : []),
+  ];
+  return `Pack, ${basis}: ${values.join(', ')}.`;
+}
+
+function countedLine({ unit, gramsPerPiece }: ProductLabel): string {
+  if (unit === 'piece' && gramsPerPiece !== null) return `Counted as ${shown(gramsPerPiece)} g a piece.`;
+  if (unit === 'ml') return 'Counted in ml.';
+  return 'No piece weight on the pack: counted in teaspoons.';
+}
+
+function allergenLine({ allergens }: ProductLabel): string {
+  if (allergens === null) return 'Allergen list not on the photos: check the pack before adding.';
+  if (allergens.length === 0) return 'Label allergens: none.';
+  return `Label allergens: ${allergens.map((a) => allergenLabel(a).toLowerCase()).join(', ')}.`;
+}
+
 /**
- * What a new product's label gives, for the parent to check before it is added: energy and iron
- * per piece (per 100 g without a piece weight), its allergens, or that it will count nothing.
+ * What a new product's pack gives, for the parent to check against the pack before it is added:
+ * its values as printed and how it will be counted, or why it won't count; then its allergens,
+ * unknown said as unknown. `warning`: the line the parent must not miss.
  */
-function labelLines(product: ProductLabel): string[] {
-  const { nutrients, gramsPerPiece, allergens } = product;
-  const lines: string[] = [];
-  if (!nutrients) {
-    lines.push("No nutrition table on the photos: it won't count in the charts.");
-  } else {
-    const scale = gramsPerPiece === null ? 1 : gramsPerPiece / 100;
-    const basis = gramsPerPiece === null ? 'per 100 g' : `per piece (${shown(gramsPerPiece)} g)`;
-    const iron = nutrients.ironMg * scale;
-    lines.push(`From the label, ${basis}: ${shown(nutrients.energyKcal * scale)} kcal${iron > 0 ? `, iron ${shown(iron)} mg` : ''}.`);
-  }
-  if (allergens.length > 0) lines.push(`Label allergens: ${allergens.map((a) => allergenLabel(a).toLowerCase()).join(', ')}.`);
-  return lines;
+function labelLines(product: ProductLabel): { text: string; warning?: true }[] {
+  const counts = product.nutrients
+    ? [...(product.printed ? [{ text: packLine(product.printed) }] : []), { text: countedLine(product) }]
+    : [{ text: ISSUE_LINES[product.issue ?? 'no-table'], warning: true as const }];
+  const allergens = allergenLine(product);
+  return [...counts, product.allergens === null ? { text: allergens, warning: true } : { text: allergens }];
 }
 
 interface VoiceQuestionListProps {
@@ -92,8 +117,8 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
         const unit = amountUnit(q);
         if (!line) return null;
         const lineId = `${idPrefix}-${q.id}`;
-        const product = q.pick?.choices.find((c) => c.product)?.product;
-        const facts = product ? labelLines(product) : [];
+        const product = q.pick?.choices.find((c) => c.product);
+        const facts = product?.product ? labelLines(product.product) : [];
         const factIds = facts.map((_, i) => `${lineId}-fact-${i}`);
         const answer = (a: VoiceAnswer) => {
           answered.current = { id: q.id, index };
@@ -108,7 +133,6 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
               }}
               role="group"
               aria-labelledby={lineId}
-              aria-describedby={factIds.length > 0 ? factIds.join(' ') : undefined}
               tabIndex={-1}
               className={styles.question}
             >
@@ -116,11 +140,6 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                 <CircleHelp size={16} className={styles.lineIcon} aria-hidden="true" />
                 {line}
               </p>
-              {facts.length > 0 && (
-                <div className={styles.facts}>
-                  {facts.map((fact, i) => <p key={fact} id={factIds[i]}>{fact}</p>)}
-                </div>
-              )}
               <div className={styles.options}>
                 {q.pick
                   ? q.pick.choices.map((choice) => (
@@ -128,6 +147,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                         key={choice.foodId}
                         type="button"
                         className={styles.option}
+                        aria-describedby={choice === product && facts.length > 0 ? factIds.join(' ') : undefined}
                         onClick={() => answer({ type: 'food', choice })}
                       >
                         {choice.label}
@@ -144,6 +164,14 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                       </button>
                     ))}
               </div>
+              {/* The new product's Add is the last answer: its pack card sits right under it. */}
+              {facts.length > 0 && (
+                <div className={styles.card}>
+                  {facts.map((fact, i) => (
+                    <p key={fact.text} id={factIds[i]} className={fact.warning ? styles.cardWarning : undefined}>{fact.text}</p>
+                  ))}
+                </div>
+              )}
               {/* Last for keyboard and screen readers (answers first); shown in the top corner. */}
               <button type="button" className={styles.remove} onClick={() => answer({ type: 'remove' })}>
                 Remove

@@ -392,6 +392,26 @@ describe('scoring photos', () => {
       expect(scoreEvalCase(stated, response(), draft([], [bare]), catalog)).toMatchObject({ productRight: 1, productTotal: 2 });
     });
 
+    // The allergens saved with the product for good: the exact list, unknown (null) never right.
+    it('should count the product allergens right only when they are the list the case states', () => {
+      const withAllergens = photoCase([], { product: { allergens: ['wheat', 'soy'] } });
+      const offered = (allergens: ProductLabel['allergens']) =>
+        draft([], [productQuestion({ group: 'grain', allergens, nutrients: IRON, gramsPerPiece: 1.7 })]);
+      expect(scoreEvalCase(withAllergens, response(), offered(['soy', 'wheat']), catalog)).toMatchObject({ productRight: 1, productTotal: 1 });
+      for (const wrong of [['wheat'], ['wheat', 'soy', 'milk'], null] as const) {
+        expect(scoreEvalCase(withAllergens, response(), offered(wrong === null ? null : [...wrong]), catalog), String(wrong))
+          .toMatchObject({ productRight: 0, productTotal: 1 });
+      }
+    });
+
+    // A pouch split into its foods, a product the list has: a label put on any food is wrong.
+    it('should count a case that expects no product right only when no food carries one', () => {
+      const none = photoCase([], { noProduct: true });
+      expect(scoreEvalCase(none, response(), draft([]), catalog)).toMatchObject({ productRight: 1, productTotal: 1 });
+      const carried = productQuestion({ group: 'grain', allergens: [], nutrients: IRON, gramsPerPiece: 1.7 });
+      expect(scoreEvalCase(none, response(), draft([], [carried]), catalog)).toMatchObject({ productRight: 0, productTotal: 1 });
+    });
+
     it('should leave the counts at zero when the case states no product', () => {
       expect(scoreEvalCase(photoCase([]), response(), draft([]), catalog)).toMatchObject({ productRight: 0, productTotal: 0 });
     });
@@ -427,6 +447,12 @@ describe('parsePhotoEvalExpectations', () => {
       .toEqual({ ironMg: 20, gramsPerPiece: 1.7 });
   });
 
+  it('should parse a product\'s stated allergens, and a case that expects no product', () => {
+    expect(parsePhotoEvalExpectations('[{"files":["a.jpg"],"items":[],"product":{"allergens":["wheat"]}}]')[0].product)
+      .toEqual({ allergens: ['wheat'] });
+    expect(parsePhotoEvalExpectations('[{"files":["a.jpg"],"items":[],"noProduct":true}]')[0].noProduct).toBe(true);
+  });
+
   it.each([
     ['not an array', '{"files":["a.jpg"]}'],
     ['no files', '[{"items":[]}]'],
@@ -441,6 +467,9 @@ describe('parsePhotoEvalExpectations', () => {
     ['a product that is not an object', '[{"files":["a.jpg"],"items":[],"product":5}]'],
     ['a product value that is not a number', '[{"files":["a.jpg"],"items":[],"product":{"ironMg":"20"}}]'],
     ['a product value that is not positive', '[{"files":["a.jpg"],"items":[],"product":{"gramsPerPiece":0}}]'],
+    ['product allergens that are not allergen keys', '[{"files":["a.jpg"],"items":[],"product":{"allergens":["soya"]}}]'],
+    ['noProduct that is not true', '[{"files":["a.jpg"],"items":[],"noProduct":"yes"}]'],
+    ['both a product and noProduct', '[{"files":["a.jpg"],"items":[],"product":{"ironMg":20},"noProduct":true}]'],
   ])('should reject %s with one clear message', (_name, text) => {
     expect(() => parsePhotoEvalExpectations(text)).toThrow(/photo-expectations\.json/);
   });

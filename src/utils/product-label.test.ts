@@ -1,98 +1,239 @@
 import { describe, expect, it } from 'vitest';
 import { parseProductLabel } from './product-label';
 
-/** A label as the model returns it: every field present, null when not printed. */
+/**
+ * A label as the model returns it: every value as printed, null when not printed. The apple
+ * senbei: 1 bag (3.4 g, 2 pieces) = 13 kcal, iron 0.68 mg.
+ */
 const label = (over: Record<string, unknown> = {}) => ({
   nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'],
-  basisGrams: 100, piecesInBasis: null,
-  energyKcal: 383, proteinG: 3.9, fatG: 1.0, carbohydrateG: 89.5, availableCarbsG: null, fiberG: 0.6, sugarsG: null,
-  saltG: 0.43, ironMg: 20, calciumMg: null, zincMg: null, potassiumMg: null,
-  vitaminAUg: null, vitaminCMg: null, vitaminDUg: null, vitaminB12Ug: null, folateUg: null,
+  basis: '1袋(3.4g・2枚)あたり', content: '40g(2枚×12袋)', needsPreparing: false, prepared: false,
+  energy: '13kcal', protein: '0.13g', fat: '0.03g', carbohydrate: '3.04g', availableCarbs: null, fiber: null,
+  sugars: null, salt: '0.015g', sodium: null, iron: '0.68mg', calcium: null, zinc: null, potassium: null,
+  vitaminA: null, vitaminC: null, vitaminD: null, vitaminB12: null, folate: null,
+  ...over,
+});
+const per100 = (over: Record<string, unknown> = {}) => label({
+  basis: '100gあたり', energy: '382kcal', protein: '3.8g', fat: '0.9g', carbohydrate: '89.4g', salt: '0.44g', iron: '20mg',
   ...over,
 });
 
 describe('parseProductLabel', () => {
-  it('should keep a per-100 g label as printed, with its group, allergens and Japanese name', () => {
-    const p = parseProductLabel(label())!;
-    expect(p).toMatchObject({ nameJa: 'りんごハイハイン', group: 'grain', allergens: ['apple'], gramsPerPiece: null });
-    expect(p.nutrients).toMatchObject({ energyKcal: 383, proteinG: 3.9, fatG: 1, ironMg: 20, fiberG: 0.6 });
+  describe('basis and piece weight', () => {
+    it('should scale a serving to 100 g and weigh a piece from the serving', () => {
+      const p = parseProductLabel(label())!;
+      expect(p).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7 });
+      expect(p.nutrients).toMatchObject({ ironMg: 20, energyKcal: 382.35, sodiumMg: 173.69 });
+      expect(p).not.toHaveProperty('issue');
+    });
+
+    it('should weigh a piece from 内容量 when the table is per 100 g', () => {
+      const p = parseProductLabel(per100())!;
+      expect(p.gramsPerPiece).toBe(1.667);
+      expect(p.unit).toBe('piece');
+      expect(p.nutrients!.ironMg).toBe(20);
+    });
+
+    it('should weigh a 1-piece basis printed without grams from 内容量', () => {
+      const p = parseProductLabel(label({ basis: '1枚あたり', energy: '6.4kcal', protein: '0.06g', fat: '0.01g', carbohydrate: '1.5g', salt: '0.007g', iron: '0.33mg' }))!;
+      expect(p.gramsPerPiece).toBe(1.667);
+      expect(p.nutrients!.ironMg).toBeCloseTo(19.8, 1);
+    });
+
+    it('should keep a tiny piece: bolo, 7 g for about 80', () => {
+      const p = parseProductLabel(label({
+        basis: '1袋(7g・約80粒)あたり', content: '7g×3袋', energy: '28kcal', protein: '0.3g', fat: '0.2g', carbohydrate: '6.3g', salt: '0.01g', iron: '0.1mg',
+      }))!;
+      expect(p.gramsPerPiece).toBe(0.088);
+      expect(p.unit).toBe('piece');
+    });
+
+    it('should not count pieces in bags, meals or boxes', () => {
+      const p = parseProductLabel(label({ basis: '1袋(10g)あたり', content: '10g×6袋' }))!;
+      expect(p.gramsPerPiece).toBeNull();
+      expect(p).not.toHaveProperty('unit');
+      expect(p.nutrients).not.toBeNull();
+    });
+
+    it('should refuse a piece count that is not whole', () => {
+      expect(parseProductLabel(label({ basis: '1袋(3.4g・0.5枚)あたり', content: null }))!.gramsPerPiece).toBeNull();
+    });
+
+    it('should keep a piece weight of 0.01 to 200 g only', () => {
+      const piece = (g: string) => parseProductLabel(per100({ basis: `1枚(${g})あたり`, content: null }))!.gramsPerPiece;
+      expect(piece('200g')).toBe(200);
+      expect(piece('250g')).toBeNull();
+      expect(parseProductLabel(per100({ basis: '1袋(1g・200粒)あたり', content: null }))!.gramsPerPiece).toBeNull();
+    });
+
+    it('should give no nutrients for a basis over 1000 g', () => {
+      expect(parseProductLabel(per100({ basis: '1袋(2000g)あたり' }))).toMatchObject({ nutrients: null, issue: 'unreadable' });
+    });
+
+    it('should make a product with a 100 ml basis a drink', () => {
+      const p = parseProductLabel(per100({ basis: '100mlあたり', content: '125ml', energy: '45kcal', protein: '0.2g', fat: '0g', carbohydrate: '11g', salt: '0.01g', iron: '0mg' }))!;
+      expect(p).toMatchObject({ unit: 'ml', gramsPerPiece: null });
+      expect(p.nutrients!.energyKcal).toBe(45);
+    });
+
+    it('should give no nutrients for a serving printed without its weight', () => {
+      const p = parseProductLabel(label({ basis: '1袋あたり', content: null }))!;
+      expect(p.nutrients).toBeNull();
+      expect(p.issue).toBe('no-weight');
+    });
   });
 
-  it('should scale a per-serving label to 100 g and give the weight of one piece', () => {
-    // 1 bag (3.4 g, 2 pieces): 13 kcal, 0.68 mg iron.
-    const p = parseProductLabel(label({
-      basisGrams: 3.4, piecesInBasis: 2, energyKcal: 13, proteinG: 0.13, fatG: 0.03, carbohydrateG: 3.04, fiberG: null,
-      saltG: 0.015, ironMg: 0.68,
-    }))!;
-    expect(p.gramsPerPiece).toBe(1.7);
-    expect(p.nutrients!.ironMg).toBe(20);
-    expect(p.nutrients!.energyKcal).toBe(382.35);
+  describe('values as printed', () => {
+    it('should map every printed value to its own nutrient', () => {
+      expect(parseProductLabel(per100({
+        energy: '361kcal', protein: '4g', fat: '1g', carbohydrate: '85g', fiber: '2g', sugars: '3g', salt: '0.254g',
+        iron: '7mg', calcium: '300mg', zinc: '2mg', potassium: '150mg', vitaminA: '200µg', vitaminC: '40mg',
+        vitaminD: '5µg', vitaminB12: '0.6µg', folate: '60µg',
+      }))!.nutrients).toEqual({
+        energyKcal: 361, proteinG: 4, fatG: 1, carbsG: 83, fiberG: 2, sugarsG: 3, ironMg: 7, calciumMg: 300, zincMg: 2,
+        sodiumMg: 100, potassiumMg: 150, vitaminAUgRae: 200, vitaminCMg: 40, vitaminDUg: 5, vitaminB12Ug: 0.6, folateUg: 60,
+      });
+    });
+
+    it('should read full-width digits, a decimal comma and µg', () => {
+      const p = parseProductLabel(per100({ iron: '２０ｍｇ', calcium: '120,5mg', vitaminD: '1.2µg' }))!;
+      expect(p.nutrients).toMatchObject({ ironMg: 20, calciumMg: 120.5, vitaminDUg: 1.2 });
+    });
+
+    it('should convert a value printed in another unit', () => {
+      expect(parseProductLabel(per100({ iron: '0.02g' }))!.nutrients!.ironMg).toBe(20);
+      expect(parseProductLabel(per100({ folate: '0.05mg' }))!.nutrients!.folateUg).toBe(50);
+      expect(parseProductLabel(per100({ salt: '440mg' }))!.nutrients!.sodiumMg).toBe(173.23);
+    });
+
+    it('should take kcal beside kJ, and convert kJ alone', () => {
+      expect(parseProductLabel(per100({ energy: '1598kJ/382kcal' }))!.nutrients!.energyKcal).toBe(382);
+      expect(parseProductLabel(per100({ energy: '1598kJ' }))!.nutrients!.energyKcal).toBe(381.93);
+    });
+
+    it('should turn salt into sodium, or take sodium printed alone', () => {
+      expect(parseProductLabel(per100({ salt: '0.254g' }))!.nutrients!.sodiumMg).toBe(100);
+      expect(parseProductLabel(per100({ salt: null, sodium: '100mg' }))!.nutrients!.sodiumMg).toBe(100);
+    });
+
+    it('should count Tr, 0 and a value under a threshold as 0', () => {
+      const n = parseProductLabel(per100({ fat: 'Tr', calcium: '0mg', zinc: '0.1mg未満' }))!.nutrients!;
+      expect(n).toMatchObject({ fatG: 0, calciumMg: 0, zincMg: 0 });
+    });
+
+    it('should count vitamin D in IU, and drop vitamin A in IU', () => {
+      const n = parseProductLabel(per100({ vitaminD: '40IU', vitaminA: '1000IU' }))!.nutrients!;
+      expect(n.vitaminDUg).toBe(1);
+      expect(n.vitaminAUgRae).toBe(0);
+    });
+
+    it('should take 糖質 as available carbohydrate, else 炭水化物 less 食物繊維', () => {
+      expect(parseProductLabel(per100({ availableCarbs: '88g', fiber: '1.4g' }))!.nutrients!.carbsG).toBe(88);
+      expect(parseProductLabel(per100({ fiber: '1.4g' }))!.nutrients!.carbsG).toBe(88);
+    });
+
+    it('should count a nutrient the label does not print as 0, never a guess', () => {
+      const n = parseProductLabel(per100())!.nutrients!;
+      expect(n).toMatchObject({ calciumMg: 0, zincMg: 0, vitaminDUg: 0, sugarsG: 0, folateUg: 0 });
+    });
   });
 
-  it('should turn salt into sodium', () => {
-    expect(parseProductLabel(label({ saltG: 0.254 }))!.nutrients!.sodiumMg).toBe(100);
+  describe('a table that does not read cleanly', () => {
+    it('should say there is no table when nothing is printed', () => {
+      const none = Object.fromEntries(['energy', 'protein', 'fat', 'carbohydrate', 'salt', 'iron'].map((k) => [k, null]));
+      const p = parseProductLabel(label({ ...none, basis: null }))!;
+      expect(p).toMatchObject({ nutrients: null, issue: 'no-table' });
+      expect(p.group).toBe('grain');
+    });
+
+    it.each([
+      ['energy', { energy: null }],
+      ['protein', { protein: null }],
+      ['fat', { fat: null }],
+      ['carbohydrate', { carbohydrate: null }],
+      ['salt and sodium', { salt: null }],
+    ])('should give no nutrients when %s, which every label prints, is missing', (_name, over) => {
+      expect(parseProductLabel(per100(over))).toMatchObject({ nutrients: null, issue: 'unreadable' });
+    });
+
+    it.each([
+      ['kJ read as kcal', { energy: '1598kcal' }],
+      ['an energy that the macronutrients do not give', { energy: '120kcal' }],
+      ['a misread iron (200 mg per 100 g)', { iron: '200mg' }],
+      ['macronutrients over 105 g per 100 g', { protein: '40g', fat: '40g', carbohydrate: '40g', energy: '680kcal' }],
+      ['fibre over carbohydrate', { fiber: '95g' }],
+      ['sugars over carbohydrate', { sugars: '95g' }],
+      ['a range', { iron: '15〜25mg' }],
+      ['a value with no number', { iron: 'some' }],
+      ['vitamin B12 in IU', { vitaminB12: '3IU' }],
+      ['calcium over 3000 mg', { calcium: '3001mg' }],
+      ['zinc over 50 mg', { zinc: '51mg' }],
+      ['potassium over 5000 mg', { potassium: '5001mg' }],
+      ['vitamin A over 10000 µg', { vitaminA: '10001µg' }],
+      ['vitamin C over 2000 mg', { vitaminC: '2001mg' }],
+      ['vitamin D over 100 µg', { vitaminD: '101µg' }],
+      ['vitamin B12 over 100 µg', { vitaminB12: '101µg' }],
+      ['folate over 3000 µg', { folate: '3001µg' }],
+      ['salt over 30 g', { salt: '31g' }],
+    ])('should give no nutrients for %s', (_name, over) => {
+      expect(parseProductLabel(per100(over))).toMatchObject({ nutrients: null, issue: 'unreadable' });
+    });
+
+    it('should accept a tiny serving whose rounded macronutrients miss its energy by a few kcal', () => {
+      const p = parseProductLabel(label({ basis: '1枚(1.7g)あたり', energy: '6kcal', protein: '0g', fat: '0g', carbohydrate: '1g', salt: '0g', iron: '0.34mg' }))!;
+      expect(p.nutrients).not.toBeNull();
+    });
+
+    it('should give no nutrients for a powder read as sold', () => {
+      const p = parseProductLabel(per100({ needsPreparing: true, iron: '9.4mg', energy: '511kcal', protein: '15g', fat: '26g', carbohydrate: '54g' }))!;
+      expect(p).toMatchObject({ nutrients: null, issue: 'powder' });
+    });
+
+    it('should count a powder from its prepared column, as a drink', () => {
+      const p = parseProductLabel(per100({
+        needsPreparing: true, prepared: true, basis: '調乳液100mlあたり', content: '800g',
+        energy: '67kcal', protein: '1.9g', fat: '3.4g', carbohydrate: '7.2g', salt: '0.06g', iron: '1.3mg',
+      }))!;
+      expect(p).toMatchObject({ unit: 'ml', gramsPerPiece: null });
+      expect(p.nutrients!.ironMg).toBe(1.3);
+    });
   });
 
-  it('should take 糖質 as available carbohydrate when printed, else 炭水化物 less 食物繊維', () => {
-    expect(parseProductLabel(label({ availableCarbsG: 80 }))!.nutrients!.carbsG).toBe(80);
-    expect(parseProductLabel(label({ carbohydrateG: 89.5, fiberG: 0.5 }))!.nutrients!.carbsG).toBe(89);
-    expect(parseProductLabel(label({ carbohydrateG: 89.5, fiberG: null }))!.nutrients!.carbsG).toBe(89.5);
+  describe('what the parent checks', () => {
+    it('should keep the table as printed, on its own basis', () => {
+      expect(parseProductLabel(label({ calcium: '20mg' }))!.printed).toEqual({
+        basis: '1袋(3.4g・2枚)あたり', energyKcal: 13, ironMg: 0.68, calciumMg: 20, vitaminDUg: 0,
+      });
+    });
+
+    it('should show nothing as printed when the table gives no nutrients', () => {
+      expect(parseProductLabel(per100({ iron: '200mg' }))).not.toHaveProperty('printed');
+    });
   });
 
-  it('should count a nutrient the label does not print as 0, never a guess', () => {
-    const n = parseProductLabel(label())!.nutrients!;
-    expect(n).toMatchObject({ calciumMg: 0, zincMg: 0, vitaminDUg: 0, sugarsG: 0, folateUg: 0 });
-  });
+  describe('allergens and name', () => {
+    it('should drop unknown and repeated allergens, and cap the Japanese name', () => {
+      const p = parseProductLabel(label({ allergens: ['apple', 'apple', 'soya', 7], nameJa: 'あ'.repeat(150) }))!;
+      expect(p.allergens).toEqual(['apple']);
+      expect(p.nameJa).toHaveLength(100);
+    });
 
-  it.each(['energyKcal', 'proteinG', 'fatG', 'saltG'])('should give no nutrients when %s, which every label prints, is missing', (key) => {
-    const p = parseProductLabel(label({ [key]: null }))!;
-    expect(p.nutrients).toBeNull();
-    expect(p.group).toBe('grain');
-  });
+    it('should keep « none declared » apart from « not on the photos »', () => {
+      expect(parseProductLabel(label({ allergens: [] }))!.allergens).toEqual([]);
+      expect(parseProductLabel(label({ allergens: null }))!.allergens).toBeNull();
+      expect(parseProductLabel(label({ allergens: 'apple' }))!.allergens).toBeNull();
+    });
 
-  it('should give no nutrients when no carbohydrate is printed', () => {
-    expect(parseProductLabel(label({ carbohydrateG: null, availableCarbsG: null }))!.nutrients).toBeNull();
-  });
-
-  it.each([
-    ['a misread iron (200 mg per 100 g)', { ironMg: 200 }],
-    ['an energy over 900 kcal per 100 g', { energyKcal: 1200 }],
-    ['macronutrients over 105 g per 100 g', { proteinG: 40, fatG: 40, carbohydrateG: 40 }],
-    ['a negative value', { fatG: -1 }],
-    ['a value that is not a number', { ironMg: '20' }],
-    ['a per-serving value scaled out of range', { basisGrams: 1, ironMg: 1 }],
-  ])('should give no nutrients for %s', (_name, over) => {
-    expect(parseProductLabel(label(over))!.nutrients).toBeNull();
-  });
-
-  it('should give no nutrients and no piece weight for a serving printed without its weight', () => {
-    const p = parseProductLabel(label({ basisGrams: null, piecesInBasis: 2 }))!;
-    expect(p.nutrients).toBeNull();
-    expect(p.gramsPerPiece).toBeNull();
-  });
-
-  it('should refuse a basis over 1000 g, and a piece weight out of 0.1-200 g', () => {
-    expect(parseProductLabel(label({ basisGrams: 2000 }))!.nutrients).toBeNull();
-    expect(parseProductLabel(label({ basisGrams: 100, piecesInBasis: 2000 }))!.gramsPerPiece).toBeNull();
-    expect(parseProductLabel(label({ basisGrams: 100, piecesInBasis: 0 }))!.gramsPerPiece).toBeNull();
-  });
-
-  it('should drop unknown and repeated allergens, and cap the Japanese name', () => {
-    const p = parseProductLabel(label({ allergens: ['apple', 'apple', 'soya', 7], nameJa: 'あ'.repeat(150) }))!;
-    expect(p.allergens).toEqual(['apple']);
-    expect(p.nameJa).toHaveLength(100);
-  });
-
-  it('should leave the Japanese name out when none is printed', () => {
-    expect(parseProductLabel(label({ nameJa: null }))!).not.toHaveProperty('nameJa');
-    expect(parseProductLabel(label({ nameJa: '  ' }))!).not.toHaveProperty('nameJa');
+    it('should leave the Japanese name out when none is printed', () => {
+      expect(parseProductLabel(label({ nameJa: null }))!).not.toHaveProperty('nameJa');
+      expect(parseProductLabel(label({ nameJa: '  ' }))!).not.toHaveProperty('nameJa');
+    });
   });
 
   it.each([
     ['not an object', 'label'],
     ['null', null],
     ['an unknown group', label({ group: 'snack' })],
-    ['allergens that are not a list', label({ allergens: 'apple' })],
   ])('should not be a product at all for %s', (_name, raw) => {
     expect(parseProductLabel(raw)).toBeNull();
   });

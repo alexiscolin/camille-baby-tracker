@@ -60,27 +60,37 @@
   }
 }
 
-/* What a new product's label gives, read before it is added: quieter than the question. */
-.facts {
+.options {
   grid-column: 1 / -1;
   grid-row: 2;
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+
+/*
+ * What a new product's pack gives, under its Add (always the last answer): quieter than the
+ * answers, set off by a rule on its left like a note on the pack. A line that must not be missed
+ * (it won't count, its allergens are unknown) is in the text colour, not the quiet one.
+ */
+.card {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
-  /* Under the question's words, past its 16 px icon. */
-  padding: 0 var(--space-sm) var(--space-sm) calc(16px + var(--space-sm));
+  margin: var(--space-sm) var(--space-sm) 0 0;
+  padding: var(--space-2xs) 0 var(--space-2xs) var(--space-sm);
+  border-left: 2px solid var(--color-primary-light);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
 }
 
-.options {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  padding-right: var(--space-sm);
+.cardWarning {
+  color: var(--color-text);
+  font-weight: 500;
 }
 
 /* All answers look alike and none is lit: nothing is pre-selected. */

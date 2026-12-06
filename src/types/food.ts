@@ -31,17 +31,28 @@ export const NUTRIENT_KEYS = [
 
 export type NutrientKey = (typeof NUTRIENT_KEYS)[number];
 
+/** Why a product read from its pack counts no nutrients: shown to the parent with what to do. */
+export type LabelIssue = 'no-table' | 'no-weight' | 'powder' | 'unreadable';
+
+/** The table as printed, on its own basis (« 1袋(3.4g・2枚)あたり »): what the parent checks against the pack. */
+export interface PrintedLabel { basis: string; energyKcal: number; ironMg: number; calciumMg: number; vitaminDUg: number }
+
 /**
- * A packaged product read from its own label (a photo of the pack): what the food it becomes
- * carries. `nutrients` are per 100 g, null when the label could not be trusted or read;
- * `gramsPerPiece` is null unless the label gives the weight of a counted serving.
+ * A packaged product as its own label describes it (photos only), checked by parseProductLabel.
+ * `allergens`: its allergen declaration; null when that was not on the photos, never read as none.
+ * `nutrients`: per 100 g (100 ml for a drink); null, with `issue` saying why, when the table was
+ * missing or could not be trusted. `unit`: piece with a piece weight, ml for a drink, else spooned.
+ * `printed`: the table as printed, set exactly when `nutrients` is.
  */
 export interface ProductLabel {
   nameJa?: string;
   group: FoodGroup;
-  allergens: Allergen[];
+  allergens: Allergen[] | null;
   nutrients: Nutrients | null;
+  unit?: SeedUnit;
   gramsPerPiece: number | null;
+  printed?: PrintedLabel;
+  issue?: LabelIssue;
 }
 
 export const FOOD_GROUPS = [

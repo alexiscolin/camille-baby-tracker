@@ -51,6 +51,19 @@ describe('buildCatalog', () => {
       .toBe('senbei-apple | Rice cracker, apple, iron-fortified | りんごハイハイン | family uses: 1 | unit: piece');
   });
 
+  // Its pieces are never counted without a weight: 30 g a piece would make 17 times the iron.
+  it('should mark a family product counted from its own label, and no other food', () => {
+    const nutrients = okayuSeed.nutrients;
+    const catalog = buildCatalog([
+      food({ id: 'senbei-apple', name: 'Rice cracker, apple', usageCount: 1, nutrients, nutrientSource: 'manual' }),
+      food({ id: 'okayu-7x', name: 'Okayu', usageCount: 1, nutrients, nutrientSource: 'seed' }),
+      food({ id: 'home-crepe', name: 'Home crepe', usageCount: 1, nutrientSource: 'manual' }),
+    ], FOOD_SEED);
+    expect(catalog.find((e) => e.id === 'senbei-apple')).toMatchObject({ fromLabel: true });
+    expect(catalog.find((e) => e.id === 'okayu-7x')).not.toHaveProperty('fromLabel');
+    expect(catalog.find((e) => e.id === 'home-crepe')).not.toHaveProperty('fromLabel');
+  });
+
   it('should keep the seed Japanese name over a stored one for a seed food', () => {
     const catalog = buildCatalog([food({ id: 'okayu-7x', name: 'Okayu', usageCount: 1, nameJa: 'べつ' })], FOOD_SEED);
     expect(catalog.find((e) => e.id === 'okayu-7x')!.nameJa).toBe(okayuSeed.nameJa);

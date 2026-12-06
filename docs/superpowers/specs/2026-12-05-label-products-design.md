@@ -63,3 +63,71 @@ A **label product** is one food that carries the values printed on its own pack.
 - **Split into ingredients plus an iron row**: keeps ingredient tracking, but invents a fake food and
   still gets amounts wrong. Rejected.
 - **Label product (chosen)**: one food per product, values from its label, verified by the parent.
+
+## Revision 2 (2026-12-05, after five reviews and a live run)
+
+The parent asked for best practices and the best UX. Five independent reviews (whole branch,
+numbers, downstream code, test strength, the live model on synthetic labels) found:
+
+- **The live API rejects the photo schema** (400 « too many states for serving »): a `maxItems` on
+  a 29-value enum list, or on `items` once `product` is inside, is enough. Main's photo schema has
+  the first one: production photos fail today (hotfix on its own branch). Photo schema: no
+  `maxItems` on items or allergen lists; the guard enforces the limits.
+- **A product with no piece weight counted 30 g a piece** (≈ 17× the iron): by hand, from a photo
+  note, or by a later dictation. Tiny pieces (bolo, 0.09 g) lost their weight to rounding.
+- **Wrong allergens saved for good**: a hidden allergen box read as « none »; a pouch's label put on
+  one of its split ingredients (seen live, twice: on a matched carrot and on 野菜ハイハイン);
+  two brands with the same English name merged.
+- **10× errors under the caps**: a misread basis, mixed columns, kJ as kcal, sodium as salt, IU as
+  µg, a powder read as sold and logged as prepared (≈ 7×).
+- **The card could not be checked against the pack** (values per piece or per 100 g only).
+
+### Principles
+1. The model transcribes, code interprets: the basis, 内容量 and every value as printed text with
+   its unit; units, counters, kJ, 未満 and Tr are read by code.
+2. Keep the label's basis, as Open Food Facts does: per 100 g / 100 ml or per serving, as sold or
+   prepared. A powder counts only from a prepared column.
+3. Never invent a weight: a product without a piece weight is never counted in pieces (form,
+   dictation, photo note), and a piece of it weighs nothing rather than 30 g.
+4. Cross-checks beside the caps: energy against 4·protein + 9·fat + 4·carbohydrate + 2·fibre;
+   fibre and sugars within carbohydrate; whole piece counts; bounds checked before rounding.
+5. A product is identified by its printed name (nameJa), never by a generic English name.
+6. Unknown is said, never shown as empty: an allergen list not on the photos is not « none ».
+7. The parent checks before it exists: the card sits under the « Add » it describes, shows the
+   values as printed on the pack's own basis, and when a product won't count says why and what to do.
+
+### Changes
+- **Product block** (strings as printed): nameJa, group, allergens (null when the 原材料名 /
+  allergen declaration is not on the photos), basis, content (内容量), needsPreparing, prepared,
+  energy, protein, fat, carbohydrate, availableCarbs (糖質), fiber, sugars, salt, sodium, iron,
+  calcium, zinc, potassium, vitaminA, vitaminC, vitaminD, vitaminB12, folate. One column only: per
+  100 g / 100 ml when printed, else the serving column; the prepared column when there is one.
+- **Piece weight**: from the basis (grams and a 枚・個・粒・本・切れ count) else from 内容量
+  (「40g(2枚×12袋)」 → 40 g / 24); 0.01–200 g unrounded, kept to 3 decimals. A 100 ml basis makes
+  the product a drink (unit ml).
+- **A product is dropped** from an item with a foodId, and from an item whose printed words are
+  not the product's name (a split ingredient).
+- **Add id**: when another food (catalog or the same draft) already has the slug with a different
+  nameJa, the slug gets a short hash of the nameJa.
+- **Allergens saved**: the label's (when shown) ∪ those the English or Japanese name implies.
+- **Counting**: fitsFood refuses pieces for a food with nutrients and no piece weight; the meal
+  form offers no « piece » for it; toGrams counts such a piece as 0 g.
+- **Stored nutrients** of a family food are checked on read (every key a number ≥ 0) or dropped;
+  typed search finds a product by its Japanese name.
+- **Allergen sheet**: setting an allergen's status names the other allergens it also changes
+  through a food carrying several (a label product often carries 小麦・乳成分・大豆).
+- **Eval**: a case may state a product's allergens, or that no product is expected.
+
+### Card copy (exact)
+- `Pack, ${basis}: ${kcal} kcal, iron ${iron} mg, calcium ${ca} mg, vitamin D ${d} µg.` — iron,
+  calcium and vitamin D only when printed and above 0; `${basis}` as printed.
+- `Counted as ${g} g a piece.` | `Counted in ml.` | `No piece weight on the pack: counted in teaspoons.`
+- `Label allergens: ${list}.` | `Label allergens: none.` | `Allergen list not on the photos: check the pack before adding.`
+- Won't count: `No nutrition table on the photos: it won't count in the nutrient charts. Add a photo of the back to count it.`
+  | `The table gives no serving weight: it won't count in the nutrient charts.`
+  | `The table is for the powder, not the prepared food: it won't count in the nutrient charts.`
+  | `The table didn't read cleanly: it won't count in the nutrient charts. Retake the back, flat and sharp.`
+
+### Still out of scope
+Editing a saved product's values; completing a saved product from a new photo (a product with an
+issue says to retake the back before it is added); per-allergen statuses.

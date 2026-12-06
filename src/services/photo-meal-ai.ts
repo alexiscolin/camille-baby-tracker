@@ -57,13 +57,17 @@ Each food
 - acceptance: null, unless a written note says how much of it the baby ate: all, most, half, taste or refused.
 
 Product label
-- product: for an item that is a whole product (a product that is one food, or a product taken whole, rules above) with foodId null: what its pack prints. null for any other item, for an item with a foodId, and when none of its label is visible.
-- nameJa: the product's name as printed on its front; null when the front is not visible.
+- product: only for an item with foodId null that is a whole product (a product that is one food, or a product taken whole, rules above): what its pack prints. product is null when foodId is set (a food of the list, a product the list names such as 野菜ハイハイン included), for every food taken from a product's ingredient list, and when none of its pack is visible. The foods split out of a pouch or jar (りんご, バナナ, にんじん) never carry that pack's label, even when its nutrition table is visible: the table is for the whole pack, not for one of its foods.
+- heard, for a product taken whole: its name as printed on its front.
+- nameJa: the product's name as printed on its front, in its own script; null when the front is not visible.
 - group: what the product mostly is: grain (rice, okayu, bread, noodles, crackers, senbei, cereal), vegetable, fruit, protein (meat, fish, egg, tofu, beans), dairy, fat or other.
-- allergens: this product's own allergen box only (アレルギー物質, 一部に〇〇を含む), as the keys listed under Label allergens; empty when its box is not visible.
-- Its nutrition table (栄養成分表示): basisGrams is the grams its values are printed for: 100 for 「100gあたり」, 3.4 for 「1袋(3.4g)あたり」; null when the grams of that serving are not printed. piecesInBasis is how many pieces that basis holds when the label says it: 「1袋(3.4g・2枚)あたり」 → 2, 「1枚(1.7g)あたり」 → 1; else null.
-- Each value as printed for that basis, a number without its unit, null when the label does not print it: energyKcal (エネルギー, the kcal figure, never kJ), proteinG (たんぱく質), fatG (脂質), carbohydrateG (炭水化物), availableCarbsG (糖質), fiberG (食物繊維), sugarsG (糖類), saltG (食塩相当量), ironMg (鉄), calciumMg (カルシウム), zincMg (亜鉛), potassiumMg (カリウム), vitaminAUg (ビタミンA, µg), vitaminCMg (ビタミンC, mg), vitaminDUg (ビタミンD, µg), vitaminB12Ug (ビタミンB12, µg), folateUg (葉酸, µg). 0 for a value printed as 0 or 微量.
-- Never compute, convert, scale or round a value, never take one from another product's label or from a % column, and never guess one the photos do not show. No nutrition table visible: basisGrams, piecesInBasis and every value null.
+- allergens: this product's own allergen declaration (アレルギー物質, 一部に〇〇を含む, its allergen box), as the keys listed under Label allergens; an empty list when its ingredient list is visible and declares none; null when neither its ingredient list nor its allergen box is visible.
+- basis: the line of its nutrition table (栄養成分表示) saying what the values are for, exactly as printed: 「100gあたり」, 「1袋(3.4g・2枚)あたり」, 「1枚あたり」, 「調乳液100mlあたり」, "per 100 g". null when no table is visible.
+- content: its net contents (内容量) exactly as printed: 「40g(2枚×12袋)」, 「7g×3袋」; null when not visible.
+- needsPreparing: true for a powder, flakes or a freeze-dried food mixed with water or milk before it is eaten (粉ミルク, フォローアップミルク, フレーク, フリーズドライ); else false.
+- Copy one column only: the column per 100 g or 100 ml when the table has one, else the serving column. When the table has a column for the prepared food (調乳液, 調理後, お湯で溶かした), copy that one and set prepared true; else prepared false. The basis and every value come from that same column.
+- Each value exactly as printed, with its unit, null when the label does not print it: energy (エネルギー; both figures when kJ and kcal are printed), protein (たんぱく質), fat (脂質), carbohydrate (炭水化物), availableCarbs (糖質), fiber (食物繊維), sugars (糖類), salt (食塩相当量), sodium (ナトリウム), iron (鉄), calcium (カルシウム), zinc (亜鉛), potassium (カリウム), vitaminA (ビタミンA), vitaminC (ビタミンC), vitaminD (ビタミンD), vitaminB12 (ビタミンB12), folate (葉酸). Examples: "382kcal", "1598kJ/382kcal", "0.68mg", "1.2µg", "Tr", "0.1mg未満".
+- Never compute, convert, scale or round a value, never take one from another product's label or from a % column, and never guess one the photos do not show.
 
 Transcript
 - transcript: each product's name as printed, a colon, then the words printed for the items taken from it: "鶏ささみと野菜のうどん: うどん, にんじん, 鶏ささみ". Products separated by " / ". Never the whole ingredient list. Under 400 characters.
@@ -72,26 +76,30 @@ Label allergens
 - labelAllergens: the allergens a label itself declares, from its allergen box (アレルギー物質, 特定原材料), from 「一部に〇〇を含む」 or from 「(〇〇を含む)」, as keys of the response schema: 卵 → egg, 乳成分 → milk, 小麦 → wheat, えび → shrimp, かに → crab, そば → buckwheat, 落花生 → peanut, くるみ → walnut, カシューナッツ → cashew, アーモンド → almond, あわび → abalone, いか → squid, いくら → salmon_roe, オレンジ → orange, キウイフルーツ → kiwi, 牛肉 → beef, ごま → sesame, さけ → salmon, さば → mackerel, 大豆 → soy, 鶏肉 → chicken, バナナ → banana, ピスタチオ → pistachio, 豚肉 → pork, マカダミアナッツ → macadamia, もも → peach, やまいも → yam, りんご → apple, ゼラチン → gelatin; and their English or French names on an imported label.
 - Only what a label declares: never infer an allergen from an ingredient's name, and never from a warning that the factory also handles it (同じ製造ラインで, may contain). No label readable: an empty list.`;
 
-const nullableNumber = () => Schema.number({ nullable: true });
-const allergenList = () => Schema.array({ maxItems: ALLERGENS.length, items: Schema.enumString({ enum: [...ALLERGENS] }) });
+const printedText = () => Schema.string({ nullable: true });
+// No maxItems on any list here: once the product block is in the items, the API refuses the schema
+// as « too many states for serving ». The response guard enforces the limits instead.
+const allergenList = (nullable = false) => Schema.array({ nullable, items: Schema.enumString({ enum: [...ALLERGENS] }) });
 
-/** What a whole product's pack prints, copied as printed: parseProductLabel does every conversion. */
+/** What a whole product's pack prints, as printed text: parseProductLabel does every reading and conversion. */
 const PRODUCT_LABEL_SCHEMA = Schema.object({
   nullable: true,
   properties: {
-    nameJa: Schema.string({ nullable: true }),
+    nameJa: printedText(),
     group: Schema.enumString({ enum: [...FOOD_GROUPS] }),
-    allergens: allergenList(),
-    basisGrams: nullableNumber(),
-    piecesInBasis: nullableNumber(),
-    ...Object.fromEntries(LABEL_VALUES.map((key) => [key, nullableNumber()])),
+    allergens: allergenList(true),
+    basis: printedText(),
+    content: printedText(),
+    needsPreparing: Schema.boolean(),
+    prepared: Schema.boolean(),
+    ...Object.fromEntries(LABEL_VALUES.map((key) => [key, printedText()])),
   },
 });
 
 export const PHOTO_MEAL_SCHEMA = Schema.object({
   properties: {
     transcript: Schema.string(),
-    items: mealItemsSchema({ product: PRODUCT_LABEL_SCHEMA }),
+    items: mealItemsSchema({ product: PRODUCT_LABEL_SCHEMA }, false),
     labelAllergens: allergenList(),
   },
 });

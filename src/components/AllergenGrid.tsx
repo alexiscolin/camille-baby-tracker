@@ -86,12 +86,25 @@ interface AllergenSheetProps {
   milkName: string;
   /** `null` clears a manual status back to whatever the log supports. */
   onSetStatus: (allergen: Allergen, status: FoodStatus | null) => void;
+  /**
+   * The other allergens the foods it applies to carry: a status is set on the food, so theirs may
+   * change too (a label product often carries wheat, milk and soy).
+   */
+  alsoCarried?: Allergen[];
+}
+
+function appliesTo(foodCount: number, alsoCarried: Allergen[]): string {
+  if (foodCount === 0) return 'No food in your catalog carries this allergen yet.';
+  const applies = `Applies to the ${foodCount} food${foodCount > 1 ? 's' : ''} in your catalog carrying it.`;
+  if (alsoCarried.length === 0) return applies;
+  const list = alsoCarried.map((a) => ALLERGEN_LABELS[a].toLowerCase()).join(', ');
+  return `${applies} ${foodCount > 1 ? 'They also carry' : 'It also carries'} ${list}: those may change too.`;
 }
 
 /**
  * Reuses EventModal's overlay: ✕, outside click and Escape all close it.
  */
-export function AllergenSheet({ status, foodCount, onClose, milkName, onSetStatus }: AllergenSheetProps) {
+export function AllergenSheet({ status, foodCount, onClose, milkName, onSetStatus, alsoCarried = [] }: AllergenSheetProps) {
   // Clearing wipes status + reactionEventIds across every food carrying this
   // allergen — including ones flagged by an unrelated, real reaction. That
   // blast radius gets the same two-tap confirmation as deleting an event.
@@ -207,11 +220,7 @@ export function AllergenSheet({ status, foodCount, onClose, milkName, onSetStatu
                 Allergy
               </button>
             </div>
-            <p className={styles.sheetNote}>
-              {foodCount === 0
-                ? 'No food in your catalog carries this allergen yet.'
-                : `Applies to the ${foodCount} food${foodCount > 1 ? 's' : ''} in your catalog carrying it.`}
-            </p>
+            <p className={styles.sheetNote}>{appliesTo(foodCount, alsoCarried)}</p>
             {foodCount > 0 && (
               <p className={styles.sheetNote}>
                 Tapping the active button again clears the flag and forgets which meals

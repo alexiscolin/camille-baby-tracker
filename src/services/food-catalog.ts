@@ -7,7 +7,8 @@ import {
 } from 'firebase/firestore';
 import type { FieldValue } from 'firebase/firestore';
 import { db } from './firebase';
-import { FOOD_GROUPS, FOOD_STATUSES } from '../types/food';
+import { FOOD_GROUPS, FOOD_STATUSES, NUTRIENT_KEYS } from '../types/food';
+import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../utils/product-label';
 import type { Food, SeedFood, FoodGroup, FoodStatus } from '../types/food';
 import { repairCustomFood } from '../utils/custom-food';
 import { unitFields } from '../utils/natural-unit';
@@ -59,8 +60,6 @@ export function foodFromSeed(
 
 /** Fields a seed food takes from its seed row only, and a family food keeps as its own. */
 const OWN_FIELDS = ['unit', 'gramsPerPiece', 'nameJa'] as const;
-const MIN_PIECE_GRAMS = 0.1;
-const MAX_PIECE_GRAMS = 200;
 
 /**
  * A family food's own unit, piece weight and Japanese name, those that are valid: the rules do
@@ -68,12 +67,27 @@ const MAX_PIECE_GRAMS = 200;
  */
 function ownFields(stored: Food): Pick<Food, (typeof OWN_FIELDS)[number]> {
   const { unit, gramsPerPiece, nameJa } = stored as { unit?: unknown; gramsPerPiece?: unknown; nameJa?: unknown };
+  const weighed = typeof gramsPerPiece === 'number' && gramsPerPiece >= MIN_PIECE_GRAMS && gramsPerPiece <= MAX_PIECE_GRAMS;
   return {
-    ...(unit === 'piece' || unit === 'ml' ? { unit } : {}),
-    ...(typeof gramsPerPiece === 'number' && gramsPerPiece >= MIN_PIECE_GRAMS && gramsPerPiece <= MAX_PIECE_GRAMS
-      ? { gramsPerPiece } : {}),
+    // Pieces without a weight they can use would weigh nothing: the unit goes with the weight.
+    ...((unit === 'piece' && weighed) || unit === 'ml' ? { unit } : {}),
+    ...(weighed ? { gramsPerPiece } : {}),
     ...(typeof nameJa === 'string' && nameJa.trim() ? { nameJa } : {}),
   };
+}
+
+/**
+ * Stored nutrients as the charts can use them: every value a number, finite and not negative. The
+ * rules do not check a family food's (a product read from its pack): one broken value drops them
+ * all, so the food counts nothing rather than NaN.
+ */
+function isNutrients(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const values = value as Record<string, unknown>;
+  return NUTRIENT_KEYS.every((key) => {
+    const n = values[key];
+    return typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  });
 }
 
 /**
@@ -88,6 +102,7 @@ function ownFields(stored: Food): Pick<Food, (typeof OWN_FIELDS)[number]> {
 function withSeed(stored: Food): Food {
   const food = { ...stored };
   for (const key of OWN_FIELDS) delete food[key];
+  if (food.nutrients !== undefined && !isNutrients(food.nutrients)) delete food.nutrients;
   const seed = seedById.get(food.id);
   if (!seed) return { ...food, ...ownFields(stored) };
   const joined = { ...food, ...unitFields(seed) };

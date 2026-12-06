@@ -3,7 +3,7 @@ import { getVoiceAI } from './ai-client';
 import { MEAL_SLOTS } from '../types/food';
 import { MAX_VOICE_TEXT_LENGTH, type VoiceInput, type VoiceMealResponse } from '../types/voice-meal';
 import { BadResponseError, normalizeAudioMime } from '../utils/voice-meal-errors';
-import { ACCEPTANCES, MAX_ALTERNATIVES, parseVoiceMealResponse, UNITS, WEEKDAYS } from '../utils/voice-meal-response';
+import { ACCEPTANCES, MAX_ALTERNATIVES, MAX_RESPONSE_ITEMS, parseVoiceMealResponse, UNITS, WEEKDAYS } from '../utils/voice-meal-response';
 
 // Lazy chunk only: load with `await import('./voice-meal-ai')`, never a static import.
 
@@ -24,11 +24,6 @@ export const VOICE_MAX_OUTPUT_TOKENS = 4096;
 export const VOICE_REQUEST_TIMEOUT_MS = 30_000;
 /** App-side deadline over the whole analysis: reCAPTCHA, App Check token, then the request. */
 export const ANALYSIS_DEADLINE_MS = 45_000;
-/**
- * Items the model may return: more than the 12 a meal holds (MAX_MEAL_ITEMS), so the draft sees
- * the foods past its capacity and says they were dropped instead of losing them silently.
- */
-const MAX_RESPONSE_ITEMS = 20;
 
 export const VOICE_MEAL_INSTRUCTIONS = `You extract one baby meal from a parent's description and return it as JSON that follows the response schema.
 
@@ -74,10 +69,14 @@ Reaction
 
 const nullableEnum = (values: readonly string[]) => Schema.enumString({ enum: [...values], nullable: true });
 
-/** One entry per food, shared with the photo call, which adds its own fields after these. */
-export function mealItemsSchema(extra: Record<string, TypedSchema> = {}) {
+/**
+ * One entry per food, shared with the photo call, which adds its own fields after these. `capped`:
+ * the list holds MAX_RESPONSE_ITEMS at most; the photo call cannot say so (with its product block
+ * the API refuses the schema as « too many states »), and its guard keeps that many instead.
+ */
+export function mealItemsSchema(extra: Record<string, TypedSchema> = {}, capped = true) {
   return Schema.array({
-    maxItems: MAX_RESPONSE_ITEMS,
+    ...(capped ? { maxItems: MAX_RESPONSE_ITEMS } : {}),
     items: Schema.object({
       properties: {
         heard: Schema.string(),

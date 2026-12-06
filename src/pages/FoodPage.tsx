@@ -250,6 +250,8 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
     setOpenAllergen(null);
   }
 
+  const carryingOpen = openAllergen ? foods.filter((f) => f.allergens.includes(openAllergen.allergen)) : [];
+
   if (loading) {
     return <div className={styles.loading}>Loading foods...</div>;
   }
@@ -462,7 +464,8 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
         <AllergenSheet
           status={openAllergen}
           milkName={milkName}
-          foodCount={foods.filter((f) => f.allergens.includes(openAllergen.allergen)).length}
+          foodCount={carryingOpen.length}
+          alsoCarried={[...new Set(carryingOpen.flatMap((f) => f.allergens))].filter((a) => a !== openAllergen.allergen)}
           onClose={() => setOpenAllergen(null)}
           onSetStatus={setAllergenStatus}
         />

@@ -61,7 +61,7 @@ export function EvalReportView({ report, kind }: { report: EvalReport; kind: Eva
         <li>Questions per meal: {summary.questionsPerMeal.toFixed(2)}</li>
         {!photo && <li>Reaction mentions: {summary.reactionRight} / {summary.reactionTotal} right</li>}
         {photo && <li>Label allergens: {pct(summary.labelRecall)} read, {summary.labelFalse} not on the label</li>}
-        {photo && <li>Label values (iron, piece weight): {pct(summary.productAccuracy)} within 5 %</li>}
+        {photo && <li>Label values (iron, piece weight, allergens, no label where none belongs): {pct(summary.productAccuracy)} right</li>}
         {photo && <li>Prompt tokens per case: {summary.promptTokensPerCase === null ? 'n/a' : Math.round(summary.promptTokensPerCase)}</li>}
         <li>Latency p50 / p95: {summary.p50LatencyMs} / {summary.p95LatencyMs} ms</li>
       </ul>

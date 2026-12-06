@@ -1,23 +1,32 @@
 import { FOOD_GROUPS } from '../types/food';
-import type { FoodGroup, Nutrients, ProductLabel } from '../types/food';
+import type { FoodGroup, LabelIssue, Nutrients, PrintedLabel, ProductLabel, SeedUnit } from '../types/food';
 import { isAllergen } from './allergens';
 import type { Allergen } from './allergens';
 
 /**
- * Trust boundary for a product's label as the photo model read it. The model copies the printed
- * numbers and their basis; this code does every conversion. Only printed values are used: a
- * nutrient the label does not print counts 0, never a guess. A label missing one of the five
- * values every Japanese label must print, printed per serving with no weight, or with any value
- * out of a plausible range, gives no nutrients at all: the safe direction.
+ * Trust boundary for a product's label as the photo model read it. The model transcribes: the
+ * basis, 内容量 and every value as printed text with its unit. This code interprets: units and
+ * counters, kJ, 未満 and Tr, the scaling to 100 g and the piece weight. Only printed values are
+ * used: a nutrient the label does not print counts 0, never a guess. A table missing one of the
+ * five values every Japanese label prints, printed per serving with no weight, for a powder as
+ * sold, out of a plausible range, or whose energy does not match its macronutrients gives no
+ * nutrients at all, with the reason: the safe direction.
  */
 
+/** A piece weighs 0.01 g (one bolo is about 0.09 g) to 200 g: outside, it is a misread count. */
+export const MIN_PIECE_GRAMS = 0.01;
+export const MAX_PIECE_GRAMS = 200;
 const MAX_NAME_LENGTH = 100;
+const MAX_BASIS_TEXT = 40;
 const MAX_BASIS_GRAMS = 1000;
-const MIN_PIECE_GRAMS = 0.1;
-const MAX_PIECE_GRAMS = 200;
 const MAX_MACROS_PER_100G = 105;
-/** 食塩相当量 is sodium × 2.54. */
+/** 食塩相当量 (g) = sodium (mg) × 2.54 / 1000 (食品表示基準). */
 const SALT_PER_SODIUM = 2.54;
+const KJ_PER_KCAL = 4.184;
+const VITAMIN_D_UG_PER_IU = 0.025;
+/** Printed energy may miss 4·P + 9·F + 4·C + 2·fibre by this share (label tolerance, factors) or this many kcal (rounding). */
+const ENERGY_TOLERANCE = 0.3;
+const ENERGY_SLACK_KCAL = 5;
 
 /** Plausible ceilings per 100 g: a value above one is a misread digit, not a food. */
 const MAX_PER_100G: Record<keyof Nutrients, number> = {
@@ -26,72 +35,197 @@ const MAX_PER_100G: Record<keyof Nutrients, number> = {
   vitaminAUgRae: 10_000, vitaminCMg: 2000, vitaminDUg: 100, vitaminB12Ug: 100, folateUg: 3000,
 };
 
-/** The printed values the model returns, each null when the label does not print it (the photo schema lists the same). */
-export const LABEL_VALUES = [
-  'energyKcal', 'proteinG', 'fatG', 'carbohydrateG', 'availableCarbsG', 'fiberG', 'sugarsG', 'saltG',
-  'ironMg', 'calciumMg', 'zincMg', 'potassiumMg', 'vitaminAUg', 'vitaminCMg', 'vitaminDUg', 'vitaminB12Ug', 'folateUg',
-] as const;
-type Printed = Record<(typeof LABEL_VALUES)[number], number | null>;
+type Canonical = 'kcal' | 'g' | 'mg' | 'ug';
+
+/** The values the model transcribes, in the unit each is counted in (the photo schema lists the same keys). */
+const VALUE_UNITS = {
+  energy: 'kcal', protein: 'g', fat: 'g', carbohydrate: 'g', availableCarbs: 'g', fiber: 'g', sugars: 'g',
+  salt: 'g', sodium: 'mg', iron: 'mg', calcium: 'mg', zinc: 'mg', potassium: 'mg',
+  vitaminA: 'ug', vitaminC: 'mg', vitaminD: 'ug', vitaminB12: 'ug', folate: 'ug',
+} as const satisfies Record<string, Canonical>;
+type ValueKey = keyof typeof VALUE_UNITS;
+export const LABEL_VALUES = Object.keys(VALUE_UNITS) as ValueKey[];
+type Printed = Record<ValueKey, number | null>;
+
+/** Grams in one of each printed mass unit (after NFKC, µ is μ). */
+const GRAMS: Record<string, number> = { g: 1, mg: 1e-3, μg: 1e-6, mcg: 1e-6, ug: 1e-6 };
+const GRAMS_IN: Record<Exclude<Canonical, 'kcal'>, number> = { g: 1, mg: 1e-3, ug: 1e-6 };
+/** Counters of pieces a baby eats one by one; a bag, a pack or a box is never a piece. */
+const PIECE_COUNTERS = '枚|個|粒|本|切れ|切|pieces?|pcs|biscuits?|crackers?';
+const PACK_COUNTERS = '袋|包|パック|箱';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const round = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
-/** A positive finite number, else null. `undefined` and `null` both mean « not printed ». */
-function positive(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+/** Full-width digits and units to ASCII, µ to μ, lower case, no spaces, a decimal comma to a point. */
+const normalize = (text: string) =>
+  text.normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/(\d),(\d)/g, '$1.$2');
+
+/** A printed value in its canonical unit: null when not printed, 'bad' when it cannot be one number. */
+function readValue(raw: unknown, key: ValueKey): number | null | 'bad' {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : 'bad';
+  if (typeof raw !== 'string') return 'bad';
+  const t = normalize(raw);
+  if (t === '' || /^[-ー―‐−]+$/.test(t)) return null;
+  if (/^(tr\.?|trace|微量|痕跡)$/.test(t) || t.includes('未満') || t.startsWith('<')) return 0;
+  if (/\d[〜~-]\d/.test(t)) return 'bad';
+  const canonical: Canonical = VALUE_UNITS[key];
+  if (canonical === 'kcal') {
+    const kcal = /(\d+(?:\.\d+)?)kcal/.exec(t);
+    if (kcal) return Number(kcal[1]);
+    const kj = /(\d+(?:\.\d+)?)kj/.exec(t);
+    if (kj) return Number(kj[1]) / KJ_PER_KCAL;
+    const bare = /^(\d+(?:\.\d+)?)$/.exec(t);
+    return bare ? Number(bare[1]) : 'bad';
+  }
+  const m = /^(\d+(?:\.\d+)?)(mg|μg|mcg|ug|g|iu)?/.exec(t);
+  if (!m) return 'bad';
+  const value = Number(m[1]);
+  const unit = m[2];
+  if (!unit) return value;
+  if (unit === 'iu') {
+    if (key === 'vitaminD') return value * VITAMIN_D_UG_PER_IU;
+    // Vitamin A in IU depends on its source (retinol or carotene): not counted rather than guessed.
+    return key === 'vitaminA' ? null : 'bad';
+  }
+  return (value * GRAMS[unit]) / GRAMS_IN[canonical];
 }
 
-/** The printed values, or null when one of them is not a number ≥ 0 (a wrong type is not « not printed »). */
-function readPrinted(raw: Record<string, unknown>): Printed | null {
+/** Every value, or 'bad' when one of them cannot be read. */
+function readValues(raw: Record<string, unknown>): Printed | 'bad' {
   const printed = {} as Printed;
   for (const key of LABEL_VALUES) {
-    const v = raw[key];
-    if (v === null || v === undefined) printed[key] = null;
-    else if (typeof v === 'number' && Number.isFinite(v) && v >= 0) printed[key] = v;
-    else return null;
+    const v = readValue(raw[key], key);
+    if (v === 'bad') return 'bad';
+    printed[key] = v;
   }
   return printed;
 }
 
-function toNutrients(raw: Record<string, unknown>, basis: number | null): Nutrients | null {
-  if (basis === null || basis > MAX_BASIS_GRAMS) return null;
-  const p = readPrinted(raw);
-  if (!p) return null;
-  const carbs = p.availableCarbsG ?? (p.carbohydrateG === null ? null : Math.max(0, p.carbohydrateG - (p.fiberG ?? 0)));
-  if (p.energyKcal === null || p.proteinG === null || p.fatG === null || carbs === null || p.saltG === null) return null;
+const wholeCount = (text: string | undefined) => {
+  const n = Number(text);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
 
-  const per100 = (v: number | null) => round2(((v ?? 0) * 100) / basis);
-  const nutrients: Nutrients = {
-    energyKcal: per100(p.energyKcal), proteinG: per100(p.proteinG), fatG: per100(p.fatG), carbsG: per100(carbs),
-    fiberG: per100(p.fiberG), sugarsG: per100(p.sugarsG), ironMg: per100(p.ironMg), calciumMg: per100(p.calciumMg),
-    zincMg: per100(p.zincMg), sodiumMg: round2((p.saltG * 100 * 1000) / basis / SALT_PER_SODIUM),
-    potassiumMg: per100(p.potassiumMg), vitaminAUgRae: per100(p.vitaminAUg), vitaminCMg: per100(p.vitaminCMg),
-    vitaminDUg: per100(p.vitaminDUg), vitaminB12Ug: per100(p.vitaminB12Ug), folateUg: per100(p.folateUg),
+/** The basis as printed: its grams or ml, and its piece count when it gives one (« 1袋(3.4g・2枚) » → 3.4 g, 2). */
+function readBasis(raw: unknown): { amount: number | null; ml: boolean; pieces: number | null } {
+  if (typeof raw !== 'string') return { amount: null, ml: false, pieces: null };
+  const t = normalize(raw);
+  const amount = /(\d+(?:\.\d+)?)(ml|g)(?![a-z])/.exec(t);
+  const pieces = new RegExp(`(\\d+(?:\\.\\d+)?)(?:${PIECE_COUNTERS})`).exec(t);
+  return {
+    amount: amount ? Number(amount[1]) : null,
+    ml: amount?.[2] === 'ml',
+    pieces: pieces ? wholeCount(pieces[1]) : null,
   };
-  const outOfRange = (Object.keys(MAX_PER_100G) as (keyof Nutrients)[]).some((k) => nutrients[k] > MAX_PER_100G[k]);
-  const macros = nutrients.proteinG + nutrients.fatG + nutrients.carbsG + nutrients.fiberG;
-  return outOfRange || macros > MAX_MACROS_PER_100G ? null : nutrients;
 }
 
-function pieceWeight(basis: number | null, pieces: number | null): number | null {
-  if (basis === null || pieces === null || basis > MAX_BASIS_GRAMS) return null;
-  const grams = round2(basis / pieces);
-  return grams >= MIN_PIECE_GRAMS && grams <= MAX_PIECE_GRAMS ? grams : null;
+/** The weight of one piece from 内容量: « 40g(2枚×12袋) » → 40 g / 24. Null without grams and a piece count. */
+function contentPieceGrams(raw: unknown): number | null {
+  if (typeof raw !== 'string') return null;
+  const t = normalize(raw);
+  const grams = /(\d+(?:\.\d+)?)g(?![a-z])/.exec(t);
+  if (!grams) return null;
+  const piecesPerPack = new RegExp(`(\\d+)(?:${PIECE_COUNTERS})[×x*](\\d+)(?:${PACK_COUNTERS})`).exec(t)
+    ?? new RegExp(`(\\d+)(?:${PACK_COUNTERS})[×x*](\\d+)(?:${PIECE_COUNTERS})`).exec(t);
+  const counts = [...t.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)(?:${PIECE_COUNTERS})`, 'g'))];
+  const pieces = piecesPerPack
+    ? Number(piecesPerPack[1]) * Number(piecesPerPack[2])
+    : counts.length === 1 ? wholeCount(counts[0][1]) : null;
+  return pieces ? Number(grams[1]) / pieces : null;
 }
 
-/** The product a label describes, or null when the block is not a product (no valid group or allergen list). */
+const inPieceRange = (g: number | null): g is number => g !== null && g >= MIN_PIECE_GRAMS && g <= MAX_PIECE_GRAMS;
+
+/** Energy within tolerance of what its macronutrients give (current factors, or 4 kcal for all carbohydrate). */
+function energyMatches(p: Printed, carbs: number): boolean {
+  const protein = p.protein ?? 0;
+  const fat = p.fat ?? 0;
+  const fiber = p.fiber ?? 0;
+  const energy = p.energy ?? 0;
+  const expected = [
+    4 * protein + 9 * fat + 4 * carbs + 2 * fiber,
+    4 * protein + 9 * fat + 4 * (p.carbohydrate ?? carbs + fiber),
+  ];
+  return expected.some((e) => Math.abs(energy - e) <= Math.max(ENERGY_TOLERANCE * Math.max(energy, e), ENERGY_SLACK_KCAL));
+}
+
+/** Fibre, sugars and 糖質 are parts of 炭水化物: none can be more. */
+function partsFit(p: Printed): boolean {
+  if (p.carbohydrate === null) return true;
+  const total = p.carbohydrate + 0.05;
+  return [p.fiber, p.sugars, p.availableCarbs].every((part) => part === null || part <= total);
+}
+
+type Reading = { nutrients: Nutrients; printed: Omit<PrintedLabel, 'basis'> } | { issue: LabelIssue };
+
+function toNutrients(p: Printed, basis: number | null): Reading {
+  const carbs = p.availableCarbs ?? (p.carbohydrate === null ? null : Math.max(0, p.carbohydrate - (p.fiber ?? 0)));
+  const salt = p.salt ?? (p.sodium === null ? null : (p.sodium * SALT_PER_SODIUM) / 1000);
+  if (p.energy === null || p.protein === null || p.fat === null || carbs === null || salt === null) return { issue: 'unreadable' };
+  if (basis === null) return { issue: 'no-weight' };
+  if (basis > MAX_BASIS_GRAMS || !partsFit(p) || !energyMatches(p, carbs)) return { issue: 'unreadable' };
+
+  const per100 = (v: number | null) => ((v ?? 0) * 100) / basis;
+  const raw: Nutrients = {
+    energyKcal: per100(p.energy), proteinG: per100(p.protein), fatG: per100(p.fat), carbsG: per100(carbs),
+    fiberG: per100(p.fiber), sugarsG: per100(p.sugars), ironMg: per100(p.iron), calciumMg: per100(p.calcium),
+    zincMg: per100(p.zinc), sodiumMg: p.sodium !== null ? per100(p.sodium) : (per100(salt) * 1000) / SALT_PER_SODIUM,
+    potassiumMg: per100(p.potassium), vitaminAUgRae: per100(p.vitaminA), vitaminCMg: per100(p.vitaminC),
+    vitaminDUg: per100(p.vitaminD), vitaminB12Ug: per100(p.vitaminB12), folateUg: per100(p.folate),
+  };
+  const keys = Object.keys(MAX_PER_100G) as (keyof Nutrients)[];
+  if (keys.some((k) => raw[k] > MAX_PER_100G[k])) return { issue: 'unreadable' };
+  if (raw.proteinG + raw.fatG + raw.carbsG + raw.fiberG > MAX_MACROS_PER_100G) return { issue: 'unreadable' };
+  const nutrients = Object.fromEntries(keys.map((k) => [k, round(raw[k], 2)])) as unknown as Nutrients;
+  return {
+    nutrients,
+    printed: {
+      energyKcal: round(p.energy, 2), ironMg: round(p.iron ?? 0, 3), calciumMg: round(p.calcium ?? 0, 3),
+      vitaminDUg: round(p.vitaminD ?? 0, 3),
+    },
+  };
+}
+
+/** The allergen declaration: null when it was not on the photos (not a list), never read as none. */
+function readAllergens(raw: unknown): Allergen[] | null {
+  if (!Array.isArray(raw)) return null;
+  return [...new Set(raw.filter((a): a is Allergen => typeof a === 'string' && isAllergen(a)))];
+}
+
+/** A product's label as the photo model transcribed it, checked and converted; null when the block is not a product. */
 export function parseProductLabel(raw: unknown): ProductLabel | null {
   if (!isRecord(raw)) return null;
-  const { group, allergens, nameJa } = raw;
+  const group = raw.group;
   if (typeof group !== 'string' || !(FOOD_GROUPS as readonly string[]).includes(group)) return null;
-  if (!Array.isArray(allergens)) return null;
-  const basis = positive(raw.basisGrams);
-  const name = typeof nameJa === 'string' ? nameJa.trim().slice(0, MAX_NAME_LENGTH) : '';
-  return {
-    ...(name ? { nameJa: name } : {}),
+
+  const basis = readBasis(raw.basis);
+  const contentGrams = basis.ml ? null : contentPieceGrams(raw.content);
+  // A basis of pieces printed without grams (« 1枚あたり ») weighs what 内容量 gives a piece.
+  const basisGrams = basis.amount ?? (basis.pieces !== null && contentGrams !== null ? basis.pieces * contentGrams : null);
+  const fromBasis = !basis.ml && basis.amount !== null && basis.pieces !== null ? basis.amount / basis.pieces : null;
+  const pieceGrams = basis.ml ? null : fromBasis ?? contentGrams;
+  const gramsPerPiece = inPieceRange(pieceGrams) ? round(pieceGrams, 3) : null;
+  const unit: SeedUnit | undefined = basis.ml ? 'ml' : gramsPerPiece !== null ? 'piece' : undefined;
+
+  const values = readValues(raw);
+  const nothingPrinted = values !== 'bad' && LABEL_VALUES.every((k) => values[k] === null);
+  const reading: Reading = values === 'bad' ? { issue: 'unreadable' }
+    : nothingPrinted ? { issue: 'no-table' }
+      : raw.needsPreparing === true && raw.prepared !== true ? { issue: 'powder' }
+        : toNutrients(values, basisGrams);
+
+  const nameJa = typeof raw.nameJa === 'string' ? raw.nameJa.trim().slice(0, MAX_NAME_LENGTH) : '';
+  const label: ProductLabel = {
+    ...(nameJa ? { nameJa } : {}),
     group: group as FoodGroup,
-    allergens: [...new Set(allergens.filter((a): a is Allergen => typeof a === 'string' && isAllergen(a)))],
-    nutrients: toNutrients(raw, basis),
-    gramsPerPiece: pieceWeight(basis, positive(raw.piecesInBasis)),
+    allergens: readAllergens(raw.allergens),
+    nutrients: 'nutrients' in reading ? reading.nutrients : null,
+    ...(unit ? { unit } : {}),
+    gramsPerPiece,
   };
+  if ('issue' in reading) return { ...label, issue: reading.issue };
+  const basisText = typeof raw.basis === 'string' ? raw.basis.trim().slice(0, MAX_BASIS_TEXT) : '';
+  return { ...label, printed: { basis: basisText, ...reading.printed } };
 }

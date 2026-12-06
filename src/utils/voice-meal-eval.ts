@@ -37,7 +37,10 @@ export interface EvalCaseScore {
   labelRight: number;
   labelExpected: number;
   labelFalse: number;
-  /** Label values (a product's iron per 100 g, its piece weight) read within 5 %, of those the case states. */
+  /**
+   * Label values right of those the case states: a product's iron per 100 g and piece weight within
+   * 5 %, its exact allergen list, or no product at all when the case expects none.
+   */
   productRight: number;
   productTotal: number;
 }
@@ -64,7 +67,7 @@ export interface EvalSummary {
   /** Photos: share of the stated label allergens read, and allergens read that no label declares. */
   labelRecall: number | null;
   labelFalse: number;
-  /** Photos: share of the stated label values read within 5 %. */
+  /** Photos: share of the stated label values read right (numbers within 5 %). */
   productAccuracy: number | null;
   /** Photos: mean prompt tokens per case (images included), null when no usage was reported. */
   promptTokensPerCase: number | null;
@@ -84,17 +87,23 @@ export interface PhotoEvalExpectation {
   items: (ExpectedItem & { optional?: true })[];
   /** The allergens the label itself declares; label scores stay 0 without it. */
   labelAllergens?: Allergen[];
-  /** A new product taken whole: its iron per 100 g and its piece weight, as its label gives them. */
+  /** A new product taken whole: its iron per 100 g, its piece weight and its allergens, as its label gives them. */
   product?: ProductExpectation;
+  /** No food may carry a label: a pouch split into its foods, a product the list already has. */
+  noProduct?: true;
 }
 
-interface ProductExpectation { ironMg?: number; gramsPerPiece?: number }
+interface ProductExpectation { ironMg?: number; gramsPerPiece?: number; allergens?: Allergen[] }
 const PRODUCT_VALUES = ['ironMg', 'gramsPerPiece'] as const;
 /** A label value read within this share of the stated one counts right. */
 const PRODUCT_TOLERANCE = 0.05;
 
 /** What scoring reads from either kind of case. */
-type ScoredExpectation = Pick<EvalExpectation, 'mentionsReaction' | 'when'> & Pick<PhotoEvalExpectation, 'items' | 'labelAllergens' | 'product'>;
+type ScoredExpectation = Pick<EvalExpectation, 'mentionsReaction' | 'when'>
+  & Pick<PhotoEvalExpectation, 'items' | 'labelAllergens' | 'product' | 'noProduct'>;
+
+const sameAllergens = (a: readonly Allergen[], b: readonly Allergen[]) =>
+  a.length === b.length && a.every((x) => b.includes(x));
 
 /** A food the draft fills without asking which one: a ready row, or the food behind a « how much? » question. */
 interface FilledFood { foodId: string; quantity?: number; unit?: FoodUnit; acceptance?: Acceptance }
@@ -208,9 +217,13 @@ export function scoreEvalCase(
     score.labelFalse = [...read].filter((a) => !stated.has(a)).length;
   }
 
+  // The product the parent is offered to add: what the label read reached the draft as.
+  const offeredProduct = draft.questions.flatMap((q) => q.pick?.choices ?? []).find((c) => c.product)?.product;
+  if (expected.noProduct) {
+    score.productTotal++;
+    if (!offeredProduct) score.productRight++;
+  }
   if (expected.product) {
-    // The product the parent is offered to add: what the label read reached the draft as.
-    const offeredProduct = draft.questions.flatMap((q) => q.pick?.choices ?? []).find((c) => c.product)?.product;
     const read = { ironMg: offeredProduct?.nutrients?.ironMg, gramsPerPiece: offeredProduct?.gramsPerPiece ?? undefined };
     for (const key of PRODUCT_VALUES) {
       const want = expected.product[key];
@@ -218,6 +231,11 @@ export function scoreEvalCase(
       score.productTotal++;
       const got = read[key];
       if (got !== undefined && Math.abs(got - want) <= want * PRODUCT_TOLERANCE) score.productRight++;
+    }
+    if (expected.product.allergens) {
+      score.productTotal++;
+      const got = offeredProduct?.allergens;
+      if (got && sameAllergens(got, expected.product.allergens)) score.productRight++;
     }
   }
   return score;
@@ -311,11 +329,15 @@ function parseList(text: string, name: string): unknown[] {
 
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
 
+const isAllergenList = (value: unknown): value is Allergen[] =>
+  Array.isArray(value) && value.every((a) => typeof a === 'string' && isAllergen(a));
+
 function isProductExpectation(value: unknown): value is ProductExpectation {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const p = value as Record<string, unknown>;
   return PRODUCT_VALUES.every((key) => p[key] === undefined
-    || (typeof p[key] === 'number' && Number.isFinite(p[key]) && p[key] > 0));
+    || (typeof p[key] === 'number' && Number.isFinite(p[key]) && p[key] > 0))
+    && (p.allergens === undefined || isAllergenList(p.allergens));
 }
 
 /** `where` names the entry in every message: « expectations.json entry 2 (a.m4a) ». */
@@ -349,7 +371,7 @@ export function parseEvalExpectations(text: string): EvalExpectation[] {
 export function parsePhotoEvalExpectations(text: string): PhotoEvalExpectation[] {
   const parsed = parseList(text, 'photo-expectations.json');
   parsed.forEach((entry: unknown, i) => {
-    const e = entry as { files?: unknown; items?: unknown; labelAllergens?: unknown; product?: unknown } | null;
+    const e = entry as { files?: unknown; items?: unknown; labelAllergens?: unknown; product?: unknown; noProduct?: unknown } | null;
     const where = `photo-expectations.json entry ${i + 1}`;
     if (!e || !isStringList(e.files) || e.files.length === 0) {
       throw new Error(`${where}: "files" must be a non-empty list of photo names`);
@@ -357,12 +379,14 @@ export function parsePhotoEvalExpectations(text: string): PhotoEvalExpectation[]
     const named = `${where} (${e.files.join(', ')})`;
     checkItems(e.items, named, true);
     const labels = e.labelAllergens;
-    if (labels !== undefined && !(Array.isArray(labels) && labels.every((a) => typeof a === 'string' && isAllergen(a)))) {
+    if (labels !== undefined && !isAllergenList(labels)) {
       throw new Error(`${named}: "labelAllergens" must be a list of allergen keys`);
     }
     if (e.product !== undefined && !isProductExpectation(e.product)) {
-      throw new Error(`${named}: "product" must be an object of positive numbers: "ironMg" (per 100 g), "gramsPerPiece"`);
+      throw new Error(`${named}: "product" must be an object of positive numbers, "ironMg" (per 100 g) and "gramsPerPiece", and "allergens", a list of allergen keys`);
     }
+    if (e.noProduct !== undefined && e.noProduct !== true) throw new Error(`${named}: "noProduct" must be true when given`);
+    if (e.noProduct === true && e.product !== undefined) throw new Error(`${named}: a case states "product" or "noProduct", not both`);
   });
   return parsed as PhotoEvalExpectation[];
 }

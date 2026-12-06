@@ -50,6 +50,12 @@ describe('rankSuggestions', () => {
     expect(result.filter((r) => r.id === 'shirasu')).toHaveLength(1);
   });
 
+  it('should find a family product by its own Japanese name', () => {
+    const product = { ...catalogFood('senbei-apple', 'Rice cracker, apple', 1), nameJa: 'りんごハイハイン' } as Food;
+    expect(rankSuggestions('ハイハイン', [product], seed).map((r) => r.id)).toEqual(['senbei-apple']);
+    expect(rankSuggestions('ハイハイン', [product], seed)[0].nameJa).toBe('りんごハイハイン');
+  });
+
   it('should be case-insensitive', () => {
     expect(rankSuggestions('KABO', foods, seed)[0].id).toBe('kabocha');
   });
