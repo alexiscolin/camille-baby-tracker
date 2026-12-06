@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getWeaningStage, STAGE_LABELS } from './weaning-stage';
+import { getWeaningStage, STAGE_LABELS, stageAtMonths } from './weaning-stage';
 
 const birth = new Date('2026-02-01T00:00:00Z');
 const at = (months: number) => {
@@ -7,6 +7,12 @@ const at = (months: number) => {
   d.setMonth(d.getMonth() + months);
   return d;
 };
+
+describe('stageAtMonths', () => {
+  it('should give the stage at an age in whole months, none before 5', () => {
+    expect([4, 5, 7, 8, 9, 12].map(stageAtMonths)).toEqual([null, 1, 2, 2, 3, 4]);
+  });
+});
 
 describe('getWeaningStage', () => {
   it('should return null before 5 months', () => {

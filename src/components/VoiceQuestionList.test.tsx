@@ -24,7 +24,7 @@ const someCarrot: VoiceQuestion = { id: 'q-carrot', heard: 'un peu de carotte', 
 
 const EGG_LINE = "« de l'œuf » — which one?";
 const KABOCHA_LINE = '« kabocha maison » — not in your list';
-const CARROT_LINE = '« un peu de carotte » · Carrot — how much?';
+const CARROT_LINE = '« un peu de carotte » · Carrot — how much did she eat?';
 
 describe('VoiceQuestionList', () => {
   it('should render each question with its options and nothing pressed', () => {
@@ -33,7 +33,7 @@ describe('VoiceQuestionList', () => {
     const expected: [string, string[]][] = [
       [EGG_LINE, ['Egg yolk', 'Whole egg', 'Egg white', 'Remove']],
       [KABOCHA_LINE, ['Kabocha', 'Add “Kabocha maison”', 'Remove']],
-      [CARROT_LINE, ['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Remove']],
+      [CARROT_LINE, ['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Refused', 'Remove']],
     ];
     for (const [line, options] of expected) {
       expect(screen.getByText(line)).toBeInTheDocument();
@@ -49,7 +49,7 @@ describe('VoiceQuestionList', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
-  it('should call onAnswer with the choice, the amount, or remove', async () => {
+  it('should call onAnswer with the choice, the amount, Refused or remove', async () => {
     const user = userEvent.setup();
     const onAnswer = vi.fn();
     render(<VoiceQuestionList questions={[egg, homemade, someCarrot]} onAnswer={onAnswer} />);
@@ -65,10 +65,12 @@ describe('VoiceQuestionList', () => {
       await user.click(carrotGroup.getByRole('button', { name: label }));
       expect(onAnswer).toHaveBeenLastCalledWith('q-carrot', { type: 'amount', quantity });
     }
+    await user.click(carrotGroup.getByRole('button', { name: 'Refused' }));
+    expect(onAnswer).toHaveBeenLastCalledWith('q-carrot', { type: 'refused' });
 
     await user.click(within(screen.getByRole('group', { name: KABOCHA_LINE })).getByRole('button', { name: 'Remove' }));
     expect(onAnswer).toHaveBeenLastCalledWith('q-kabocha', { type: 'remove' });
-    expect(onAnswer).toHaveBeenCalledTimes(7);
+    expect(onAnswer).toHaveBeenCalledTimes(8);
   });
 
   it('should show the amount options after the food is answered', () => {
@@ -77,9 +79,9 @@ describe('VoiceQuestionList', () => {
     rerender(<VoiceQuestionList questions={[answered]} onAnswer={vi.fn()} />);
 
     // The settled food is named, so a mis-tapped variant shows before the amount is chosen.
-    const group = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much?" });
+    const group = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much did she eat?" });
     expect(within(group).getAllByRole('button').map((b) => b.textContent))
-      .toEqual(['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Remove']);
+      .toEqual(['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Refused', 'Remove']);
     expect(screen.queryByRole('button', { name: 'Whole egg' })).not.toBeInTheDocument();
   });
 
@@ -92,20 +94,20 @@ describe('VoiceQuestionList', () => {
     render(<VoiceQuestionList questions={[{ ...someCarrot, unit }]} onAnswer={onAnswer} />);
 
     const group = screen.getByRole('group', { name: CARROT_LINE });
-    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([...labels, 'Remove']);
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([...labels, 'Refused', 'Remove']);
     await user.click(within(group).getByRole('button', { name: tapped }));
     expect(onAnswer).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity });
   });
 
   it('should name the food of an amount question by its full name when it has no short label', () => {
     render(<VoiceQuestionList questions={[{ ...someCarrot, food: { ...carrot, label: '' } }]} onAnswer={vi.fn()} />);
-    expect(screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much?' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much did she eat?' })).toBeInTheDocument();
   });
 
   it('should name a food added as new by its name, not by the button label', () => {
     const added: VoiceQuestion = { id: 'q-kabocha', heard: 'kabocha maison', food: newKabocha, amountOpen: true };
     render(<VoiceQuestionList questions={[added]} onAnswer={vi.fn()} />);
-    expect(screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much?' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much did she eat?' })).toBeInTheDocument();
   });
 
   it('should label each group by its line instead of repeating it', () => {
@@ -132,7 +134,7 @@ describe('VoiceQuestionList', () => {
     const ADD = 'Add “Rice cracker, apple”';
     const senbei: FoodChoice = { foodId: 'senbei', name: 'Baby senbei', label: 'Baby senbei' };
     const asked = (p: ProductLabel, others: FoodChoice[] = []): VoiceQuestion => ({
-      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: true,
       pick: { kind: 'unknown', choices: [...others, {
         foodId: 'rice-cracker-apple', name: 'Rice cracker, apple', label: ADD, isNew: true, product: p,
       }] },
@@ -223,9 +225,9 @@ describe('VoiceQuestionList', () => {
     await user.click(screen.getByRole('button', { name: 'Whole egg' }));
     rerender(<VoiceQuestionList questions={[{ ...egg, pick: undefined, food: whole }, someCarrot]} onAnswer={onAnswer} />);
     // Same question, now asking the amount: focus stays on it.
-    expect(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much?" })).toHaveFocus();
+    expect(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much did she eat?" })).toHaveFocus();
 
-    await user.click(within(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much?" })).getByRole('button', { name: '1 tsp' }));
+    await user.click(within(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much did she eat?" })).getByRole('button', { name: '1 tsp' }));
     rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={onAnswer} />);
     expect(screen.getByRole('group', { name: CARROT_LINE })).toHaveFocus();
   });

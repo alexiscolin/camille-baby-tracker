@@ -3,11 +3,14 @@ import { FoodTagInput } from '../FoodTagInput';
 import { SegmentedControl } from '../SegmentedControl';
 import { VoiceMealInput } from '../VoiceMealInput';
 import { VoiceQuestionList } from '../VoiceQuestionList';
+import { PhotoLines } from './PhotoLines';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
 import { canCountPieces } from '../../utils/meal-nutrition';
-import { MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
+import { stageAtMonths } from '../../utils/weaning-stage';
+import { lineKey } from '../../utils/photo-lines';
+import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
   Food,
@@ -29,13 +32,6 @@ const UNIT_LABELS: Record<FoodUnit, string> = {
   piece: 'piece',
 };
 
-const ACCEPTANCE_LABELS: Record<Acceptance, string> = {
-  all: 'Ate it all',
-  most: 'Most of it',
-  half: 'About half',
-  taste: 'Just a taste',
-  refused: 'Refused',
-};
 
 const SEVERITIES = ['mild', 'moderate', 'severe'] as const satisfies readonly ReactionSeverity[];
 const SEVERITY_LABELS: Record<ReactionSeverity, string> = {
@@ -137,15 +133,20 @@ export function MealFields({
   // Rows and open questions share the meal's 12 slots: a dictation never fills more than is
   // left, and the Foods input stops early enough for every question to still become a row.
   const freeSlots = MAX_MEAL_ITEMS - questions.length;
+  // A photo's rows are drawn as lines with chips: they are neither chips of the input nor rows to edit.
+  const typedItems = items.filter((item) => !item.scale);
+  const lineItems = items.filter((item) => item.scale);
+  const stage = ageMonths === undefined ? null : stageAtMonths(ageMonths);
   const voiceContext = {
     existingFoodIds: [
-      ...items.map((item) => item.foodId),
+      ...items.map((item) => lineKey(item.foodId, item.scale)),
       ...questions.flatMap((q) => (q.food ? [q.food.foodId] : [])),
     ],
     capacity: freeSlots - items.length,
     allowSlotTime: voice.allowSlotTime,
     formDay: voice.formDay,
     formTime: voice.formTime,
+    ...(stage ? { stage } : {}),
   };
 
   function patchItem(index: number, patch: Partial<MealItem>) {
@@ -202,23 +203,24 @@ export function MealFields({
           />
         </div>
         <FoodTagInput
-          items={items}
+          items={typedItems}
           onChange={(next) => {
             // The open panel is keyed by array index. Removing a chip reindexes
             // the list, so leaving it open would silently edit a different food.
             setExpandedItem(null);
-            onItemsChange(next);
+            onItemsChange([...next, ...lineItems]);
           }}
           foods={foods}
-          maxItems={freeSlots}
+          maxItems={freeSlots - lineItems.length}
         />
       </div>
 
       {hasNewFood && <p className={styles.newFoodHint}>{NEW_FOOD_HINT}</p>}
 
-      {items.length > 0 && (
+      {typedItems.length > 0 && (
         <div className={styles.itemList}>
           {items.map((item, index) => {
+            if (item.scale) return null;
             const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
             const hintId = `${baseId}-hint-${index}`;
             return (
@@ -298,6 +300,15 @@ export function MealFields({
           })}
         </div>
       )}
+
+      <PhotoLines
+        items={items}
+        hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
+        onChange={(next) => {
+          setExpandedItem(null);
+          onItemsChange(next);
+        }}
+      />
 
       <VoiceQuestionList questions={questions} onAnswer={onAnswerQuestion} />
 

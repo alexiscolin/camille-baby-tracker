@@ -89,6 +89,19 @@ describe('useVoiceMeal', () => {
     expect(media.tracks.every((t) => t.stopped)).toBe(true);
   });
 
+  // A spoken amount beats an invented one: dictation keeps its amount cards.
+  it('should never size a dictated food at her stage', async () => {
+    const said = response('des carottes');
+    said.items = [{ ...said.items[0], foodId: 'carrot', quantity: null, unit: null }];
+    service.analyseMeal.mockResolvedValue(said);
+    const hook = setup();
+    hook.rerender({ onDraft: hook.onDraft, context: { ...CONTEXT, stage: 2 } });
+    await text(hook, 'des carottes');
+    const draft: VoiceDraft = hook.onDraft.mock.calls[0][0];
+    expect(draft.ready).toEqual([]);
+    expect(draft.questions).toEqual([expect.objectContaining({ amountOpen: true, food: expect.objectContaining({ foodId: 'carrot' }) })]);
+  });
+
   it('should analyse typed text', async () => {
     const hook = setup();
 

@@ -3,7 +3,6 @@ import { act, renderHook } from '@testing-library/react';
 import { FOOD_SEED } from '../data/food-seed';
 import type { DraftContext, PhotoAnalysis, VoiceDraft, VoiceMealResponse } from '../types/voice-meal';
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
-import { toVoiceDraft } from '../utils/voice-meal-draft';
 import { PhotoUnreadableError } from '../utils/voice-meal-errors';
 import { useVoiceMeal } from './useVoiceMeal';
 
@@ -33,7 +32,6 @@ const RESPONSE: VoiceMealResponse = {
   items: [{ heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null }],
 };
 const ANALYSIS: PhotoAnalysis = { response: RESPONSE, usage: null };
-const photoDraft = (): VoiceDraft => toVoiceDraft(RESPONSE, { ...CONTEXT, catalog: CATALOG, now: NOW, saidAt: NOW, defaultAmounts: true });
 
 const files = (n: number) => Array.from({ length: n }, (_, i) => new File([`raw${i}`], `p${i + 1}.heic`, { type: 'image/heic' }));
 const jpegOf = (file: Blob) => new Blob([`jpeg:${(file as File).name}`], { type: 'image/jpeg' });
@@ -66,7 +64,7 @@ describe('useVoiceMeal with photos', () => {
     vi.restoreAllMocks();
   });
 
-  it('should prepare every photo in order, send them, and hand up a draft with default amounts', async () => {
+  it('should prepare every photo in order, send them, and hand up a draft that asks how much was eaten', async () => {
     const hook = setup();
     const picked = files(2);
 
@@ -75,9 +73,22 @@ describe('useVoiceMeal with photos', () => {
     expect(prep.preparePhoto.mock.calls).toEqual([[picked[0], 1], [picked[1], 2]]);
     expect(photoService.analysePhotos).toHaveBeenCalledWith([jpegOf(picked[0]), jpegOf(picked[1])], CATALOG_LINES, expect.any(AbortSignal));
     expect(voiceService.analyseMeal).not.toHaveBeenCalled();
-    expect(hook.onDraft).toHaveBeenCalledWith(photoDraft());
-    expect(photoDraft().ready[0]).toMatchObject({ foodId: 'carrot', quantity: 1, unit: 'tsp' });
+    const draft: VoiceDraft = hook.onDraft.mock.calls[0][0];
+    expect(draft.ready).toEqual([]);
+    expect(draft.questions).toEqual([
+      expect.objectContaining({ heard: 'にんじん', amountOpen: true, food: expect.objectContaining({ foodId: 'carrot' }) }),
+    ]);
+    expect(draft.hints).toEqual([]);
     expect(hook.result.current.phase).toBe('done');
+  });
+
+  it('should size what the photos show at her stage', async () => {
+    const onDraft = vi.fn();
+    renderHook(() => useVoiceMeal({ foods: [], context: { ...CONTEXT, stage: 2 }, onDraft })).result.current.analysePhotos(files(1));
+    await act(async () => {});
+    const draft: VoiceDraft = onDraft.mock.calls[0][0];
+    expect(draft.ready).toEqual([expect.objectContaining({ foodId: 'carrot', quantity: 30, unit: 'g', scale: expect.objectContaining({ estimated: true }) })]);
+    expect(draft.questions).toEqual([]);
   });
 
   it('should be analysing while the photos are prepared', async () => {

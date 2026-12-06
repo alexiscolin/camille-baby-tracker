@@ -51,6 +51,8 @@ export interface ProductLabel {
   nutrients: Nutrients | null;
   unit?: SeedUnit;
   gramsPerPiece: number | null;
+  /** Pieces in one bag (« 2枚×12袋 » → 2): one bag is what a photo meal starts it at. Absent: unknown. */
+  piecesPerPack?: number;
   printed?: PrintedLabel;
   issue?: LabelIssue;
 }
@@ -128,6 +130,42 @@ export interface MealItem {
   firstTry?: boolean;
   /** In memory only: a new food read from its pack, created with its label on Save. Never saved on the meal. */
   product?: ProductLabel;
+  /** In memory only: the photo line this row is drawn on. Never saved on the meal. */
+  scale?: MealScale;
+}
+
+/**
+ * What a food's plausible amount is sized from: its seed row's portion fields. `gramsPerTsp` is
+ * absent for a family food without a seed row, which then has no portion to estimate from.
+ * `ceilingGrams`: the grams past which it passes a daily upper limit (liver: vitamin A).
+ */
+export type PortionFood = Pick<SeedFood, 'id' | 'group' | 'allergens' | 'gramsPerPiece'> & {
+  gramsPerTsp?: number;
+  energyKcal?: number;
+  unit?: SeedUnit;
+  ceilingGrams?: number;
+};
+
+/** What she ate, as a parent says it. */
+export const ACCEPTANCE_LABELS: Record<Acceptance, string> = {
+  all: 'Ate it all',
+  most: 'Most of it',
+  half: 'About half',
+  taste: 'Just a taste',
+  refused: 'Refused',
+};
+
+/**
+ * A photo line: `quantity = one × factor`, its chips setting the factor, as fractions of the whole
+ * (¼ … ×2) or as a count (1 … 4). `estimated`: printed nowhere, shown « ≈ » until a chip is tapped.
+ * `pack`: the product the row was read from (`key`: its name's nameKey; `grams`: one container),
+ * whose rows move together; `guessed`: its weight was not on the photos.
+ */
+export interface MealScale {
+  one: number;
+  steps: 'fraction' | 'count';
+  estimated: boolean;
+  pack?: { key: string; name: string; grams: number; guessed: boolean };
 }
 
 export const FOOD_STATUSES = [

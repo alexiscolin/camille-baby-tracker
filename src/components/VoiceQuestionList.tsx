@@ -22,7 +22,7 @@ const foodName = (food: FoodChoice) => (food.isNew ? food.name : food.label || f
 function questionLine(q: VoiceQuestion): string | null {
   const heard = `« ${q.heard} »`;
   if (q.pick) return `${heard} — ${q.pick.kind === 'variant' ? 'which one?' : 'not in your list'}`;
-  if (q.food && q.amountOpen) return `${heard} · ${foodName(q.food)} — how much?`;
+  if (q.food && q.amountOpen) return `${heard} · ${foodName(q.food)} — how much did she eat?`;
   return null;
 }
 
@@ -156,16 +156,22 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                         {choice.label}
                       </button>
                     ))
-                  : AMOUNT_OPTIONS[unit].map((quantity) => (
-                      <button
-                        key={quantity}
-                        type="button"
-                        className={styles.option}
-                        onClick={() => answer({ type: 'amount', quantity })}
-                      >
-                        {amountLabel(quantity, unit)}
-                      </button>
-                    ))}
+                  : [
+                      ...AMOUNT_OPTIONS[unit].map((quantity) => (
+                        <button
+                          key={quantity}
+                          type="button"
+                          className={styles.option}
+                          onClick={() => answer({ type: 'amount', quantity })}
+                        >
+                          {amountLabel(quantity, unit)}
+                        </button>
+                      )),
+                      // Served, not eaten: still a first taste offered, so it is saved, not removed.
+                      <button key="refused" type="button" className={styles.option} onClick={() => answer({ type: 'refused' })}>
+                        Refused
+                      </button>,
+                    ]}
               </div>
               {/* The new product's Add is the last answer: its pack card sits right under it. */}
               {facts.length > 0 && (

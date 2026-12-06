@@ -21,7 +21,6 @@ const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed' | 'label-allergens'
   duplicate: 'Already in this meal — skipped.',
   overflow: '12 foods max — the rest was skipped.',
   empty: 'No food recognised. Try again, or add foods by hand.',
-  'default-amounts': "Amounts aren't on photos — defaults set, adjust them if needed.",
 };
 
 /** Retry cannot fix these; their message already says what to do instead. */

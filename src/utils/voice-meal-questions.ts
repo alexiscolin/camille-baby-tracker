@@ -1,4 +1,4 @@
-import type { FoodUnit, MealItem } from '../types/food';
+import type { FoodUnit, MealItem, MealScale } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
 import { newMealItem } from './natural-unit';
@@ -35,24 +35,38 @@ function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealI
   return row;
 }
 
+/**
+ * A pick that joins a photo line: at `factor` times its line's one (one bag of a product, in its
+ * pieces), in grams for a pack's row or a portion; eaten, unless a note said otherwise.
+ */
+function lineRow(food: FoodChoice, q: VoiceQuestion, scale: MealScale): MealItem {
+  const unit = !scale.pack && food.unit ? food.unit : 'g';
+  return { ...toRow(food, { ...q, acceptance: q.acceptance ?? 'all' }, scale.one * (food.factor ?? 1), unit), scale };
+}
+
 /** Applies one tap to a question: a finished row, a still-open question, or nothing (removed). */
 export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealItem; next?: VoiceQuestion } {
   if (a.type === 'remove') return {};
 
+  // The amount asked is what she ate, all of it: it answers any acceptance heard with it, and says
+  // so, or the eaten share would only ever count refusals.
   if (a.type === 'amount') {
     if (!q.food) return { next: q };
-    return { done: toRow(q.food, q, a.quantity, amountUnit(q)) };
+    return { done: toRow(q.food, { ...q, acceptance: 'all' }, a.quantity, amountUnit(q)) };
+  }
+
+  // Served, not eaten: the food's default amount, as when added by hand, so it counts as tried.
+  if (a.type === 'refused') {
+    if (!q.food) return { next: q };
+    const { quantity, unit } = newMealItem({ id: q.food.foodId, name: q.food.name, unit: q.food.unit });
+    return { done: toRow(q.food, { ...q, acceptance: 'refused' }, quantity, unit) };
   }
 
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };
   // A kept amount was checked against the model's guess: 30 baby senbei are not 30 shoyu senbei.
   const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
   if (kept) return { done: toRow(a.choice, q, kept.quantity, kept.unit) };
-  if (q.defaultAmount) {
-    // Photos: no amount step; the picked food starts at its default, as when added by hand.
-    const { quantity, unit } = newMealItem({ id: a.choice.foodId, name: a.choice.name, unit: a.choice.unit });
-    return { done: toRow(a.choice, q, quantity, unit) };
-  }
+  if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
   const next: VoiceQuestion = { ...q, food: a.choice, amountOpen: true };
   delete next.pick;
   delete next.quantity;

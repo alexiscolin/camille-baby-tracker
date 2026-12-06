@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
-import type { ProductLabel } from '../types/food';
+import type { MealScale, ProductLabel } from '../types/food';
 import { answerQuestion } from './voice-meal-questions';
 
 const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot' };
@@ -42,17 +42,19 @@ describe('answerQuestion', () => {
     expect(q.pick).toBeDefined();
   });
 
-  it('should turn an amount answer into a tsp row', () => {
+  // The amount asked is what she ate, all of it: it answers an acceptance heard with it (« elle en a
+  // mangé la moitié »), and is recorded as such, so the eaten share counts it.
+  it('should turn an amount answer into a tsp row of what she ate, all of it', () => {
     const q: VoiceQuestion = { id: 'q2', heard: 'pea', food: pea, amountOpen: true, acceptance: 'most' };
     expect(answerQuestion(q, { type: 'amount', quantity: 0.5 })).toEqual({
-      done: { foodId: 'pea', name: 'Pea', quantity: 0.5, unit: 'tsp', acceptance: 'most' },
+      done: { foodId: 'pea', name: 'Pea', quantity: 0.5, unit: 'tsp', acceptance: 'all' },
     });
   });
 
   it.each([['ml', 100], ['piece', 2]] as const)('should turn an amount answer into a %s row when the question asks in it', (unit, quantity) => {
     const q: VoiceQuestion = { id: 'q3', heard: 'du lait', food: pea, amountOpen: true, unit };
     expect(answerQuestion(q, { type: 'amount', quantity })).toEqual({
-      done: { foodId: 'pea', name: 'Pea', quantity, unit },
+      done: { foodId: 'pea', name: 'Pea', quantity, unit, acceptance: 'all' },
     });
   });
 
@@ -132,33 +134,69 @@ describe('answerQuestion', () => {
   });
 });
 
-describe('answerQuestion with defaultAmount (photos)', () => {
-  const udonBoiled: FoodChoice = { foodId: 'udon-boiled', name: 'Udon, boiled', label: 'Udon, boiled' };
-  const udonDried: FoodChoice = { foodId: 'udon-dried', name: 'Udon, dried', label: 'Udon, dried' };
-  const photoQuestion = (choices: FoodChoice[], over: Partial<VoiceQuestion> = {}): VoiceQuestion => ({
-    id: 'p1', heard: 'うどん', pick: { kind: 'variant', choices }, amountOpen: false, defaultAmount: true, ...over,
+describe('answerQuestion — Refused', () => {
+  const formula: FoodChoice = { foodId: 'formula', name: 'Formula', label: 'Formula', unit: 'ml' };
+  const amountQuestion = (food: FoodChoice, over: Partial<VoiceQuestion> = {}): VoiceQuestion => ({
+    id: 'qa', heard: food.name, food, amountOpen: true, ...over,
   });
 
-  it("should finish with the picked food's default amount", () => {
-    const r = answerQuestion(photoQuestion([udonBoiled, udonDried]), { type: 'food', choice: udonDried });
-    expect(r).toEqual({ done: { foodId: 'udon-dried', name: 'Udon, dried', quantity: 1, unit: 'tsp' } });
+  it("should save a refused food at its default amount, as served and not eaten", () => {
+    expect(answerQuestion(amountQuestion(carrot), { type: 'refused' }))
+      .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp', acceptance: 'refused' } });
+    expect(answerQuestion(amountQuestion(formula), { type: 'refused' }).done)
+      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml', acceptance: 'refused' });
   });
 
-  it('should give a picked drink 50 ml', () => {
-    const milk: FoodChoice = { foodId: 'formula', name: 'Formula', label: 'Formula', unit: 'ml' };
-    expect(answerQuestion(photoQuestion([milk]), { type: 'food', choice: milk }).done)
-      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml' });
+  it('should replace an acceptance heard with Refused', () => {
+    expect(answerQuestion(amountQuestion(carrot, { acceptance: 'all' }), { type: 'refused' }).done?.acceptance).toBe('refused');
   });
 
-  it('should give a new food 1 tsp', () => {
-    const added: FoodChoice = { isNew: true, foodId: 'pumpkin-paste', name: 'Pumpkin paste', label: 'Add “Pumpkin paste”' };
-    const q = photoQuestion([added], { pick: { kind: 'unknown', choices: [added] } });
-    expect(answerQuestion(q, { type: 'food', choice: added }).done)
-      .toEqual({ foodId: 'pumpkin-paste', name: 'Pumpkin paste', quantity: 1, unit: 'tsp' });
+  it("should keep a new product's label on a refused row, so the product is still created", () => {
+    const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, unit: 'piece', gramsPerPiece: 1.7 };
+    const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
+    expect(answerQuestion(amountQuestion(senbei), { type: 'refused' }).done)
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 1, unit: 'piece', acceptance: 'refused', product });
   });
 
-  it('should keep the acceptance on the row', () => {
-    const r = answerQuestion(photoQuestion([udonBoiled], { acceptance: 'half' }), { type: 'food', choice: udonBoiled });
-    expect(r.done?.acceptance).toBe('half');
+  it('should leave a question whose food is still open as it is', () => {
+    const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined });
+    expect(answerQuestion(q, { type: 'refused' })).toEqual({ next: q });
+  });
+});
+
+describe('answerQuestion — a pick that joins a photo line', () => {
+  const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
+  const line: MealScale = { one: 12, steps: 'fraction', estimated: true, pack: PACK };
+  const open = { amountOpen: true, quantity: undefined, unit: undefined, acceptance: undefined };
+
+  it('should finish at its one, in grams, eaten, with its line', () => {
+    const q = foodQuestion({ ...open, pick: { kind: 'variant', choices: [{ ...carrot, scale: line }, pea] } });
+    expect(answerQuestion(q, { type: 'food', choice: { ...carrot, scale: line } })).toEqual({
+      done: { foodId: 'carrot', name: 'Carrot', quantity: 12, unit: 'g', acceptance: 'all', scale: line },
+    });
+  });
+
+  it('should start a new product at one bag, counted in pieces', () => {
+    const product: ProductLabel = {
+      nameJa: '鉄分りんごせんべい', group: 'grain', allergens: [], nutrients: null, unit: 'piece', gramsPerPiece: 1.7, piecesPerPack: 2,
+    };
+    const bag: MealScale = { one: 1, steps: 'count', estimated: true };
+    const choice: FoodChoice = { foodId: 'senbei-iron', name: 'Senbei', label: 'Add “Senbei”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product, scale: bag, factor: 2 };
+    const q = foodQuestion({ ...open, pick: { kind: 'unknown', choices: [choice] } });
+    expect(answerQuestion(q, { type: 'food', choice }).done).toEqual({
+      foodId: 'senbei-iron', name: 'Senbei', quantity: 2, unit: 'piece', acceptance: 'all', product, scale: bag,
+    });
+  });
+
+  it('should keep what a note says she ate', () => {
+    const q = foodQuestion({ ...open, acceptance: 'refused', pick: { kind: 'variant', choices: [{ ...carrot, scale: line }, pea] } });
+    expect(answerQuestion(q, { type: 'food', choice: { ...carrot, scale: line } }).done).toMatchObject({ quantity: 12, acceptance: 'refused' });
+  });
+
+  it('should keep an amount written on the photos over the line', () => {
+    const q = foodQuestion({ amountOpen: false, quantity: 3, unit: 'tsp', pick: { kind: 'variant', choices: [{ ...carrot, scale: line }, pea] } });
+    const { done } = answerQuestion(q, { type: 'food', choice: { ...carrot, scale: line } });
+    expect(done).toMatchObject({ foodId: 'carrot', quantity: 3, unit: 'tsp' });
+    expect(done).not.toHaveProperty('scale');
   });
 });

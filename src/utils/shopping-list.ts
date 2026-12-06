@@ -72,7 +72,8 @@ const MEAT_IDS =new Set(LADDERS.meat.flatMap((r) => r.ids));
 
 const roundUp10 = (g: number) => Math.ceil(g / 10) * 10;
 
-function slotOf(group: FoodGroup): Slot | null {
+/** The guide's per-meal slot a group fills: grain, vegetables and fruit, or protein. */
+export function slotOf(group: FoodGroup): Slot | null {
   if (group === 'grain') return 'grain';
   if (group === 'vegetable' || group === 'fruit') return 'vegFruit';
   if (group === 'protein' || group === 'dairy') return 'protein';
@@ -89,7 +90,7 @@ function proteinKind(food: Pick<Food, 'id' | 'group' | 'allergens'>): ProteinKin
 }
 
 /** Foods served by the pinch: seasonings, powders, oils. A portion table row would be absurd. */
-const isPinchFood = (food: Pick<SeedFood, 'group' | 'gramsPerTsp'>) =>
+export const isPinchFood = (food: Pick<SeedFood, 'group' | 'gramsPerTsp'>) =>
   food.gramsPerTsp <= 3 || food.group === 'other' || food.group === 'fat';
 
 /**

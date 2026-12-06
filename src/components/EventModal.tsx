@@ -4,7 +4,7 @@ import { Timestamp, deleteField, increment } from 'firebase/firestore';
 import { differenceInMonths, format } from 'date-fns';
 import { addEvent, updateEvent, deleteEvent, deleteMeal } from '../services/events';
 import { upsertFood, updateFood, foodFromSeed } from '../services/food-catalog';
-import { inferCustomFood } from '../utils/custom-food';
+import { inferCustomFood, productAllergens } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
 import { triedDates } from '../utils/tried-dates';
 import { useFoods } from '../hooks/useFoods';
@@ -22,6 +22,7 @@ import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TS
 import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
+import { joinLine } from '../utils/photo-lines';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
@@ -87,11 +88,10 @@ function minimalFood(foodId: string, name: string): Food {
  */
 function productFood(foodId: string, name: string, product: ProductLabel, readOn: Date): Food {
   const food = minimalFood(foodId, name);
-  const named = product.nameJa ? inferCustomFood(product.nameJa).allergens : [];
   return {
     ...food,
     group: product.group,
-    allergens: [...new Set([...(product.allergens ?? []), ...food.allergens, ...named])],
+    allergens: productAllergens(name, product),
     ...(product.nutrients ? { nutrients: product.nutrients } : {}),
     ...(product.nameJa ? { nameJa: product.nameJa } : {}),
     ...(product.unit === 'piece' && product.gramsPerPiece !== null ? { unit: 'piece' as const, gramsPerPiece: product.gramsPerPiece } : {}),
@@ -300,7 +300,8 @@ export function EventModal(props: EventModalProps) {
     const { done, next } = answerQuestion(question, answer);
     if (done) {
       // The food may have been typed in by hand while its question was open: never a second row.
-      setMealItems((items) => (items.some((i) => i.foodId === done.foodId) ? items : [...items, done]));
+      // A pack's food joins its line as the line stands now.
+      setMealItems((items) => joinLine(items, done));
     }
     setVoiceQuestions((questions) => (next
       ? questions.map((q) => (q.id === id ? next : q))

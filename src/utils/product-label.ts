@@ -141,6 +141,14 @@ const PACKS = `(?:${PACK_COUNTERS})(?:入り?)?`;
  * (« 40g(12袋、1袋あたり2枚) »): a piece weighed 12 times too much is worse than none. A piece
  * never weighs more than the bag it comes in.
  */
+/** « 2枚×12袋 » or « 12袋×2枚 »: the pieces in one bag, and the bags. */
+function bagsOfPieces(t: string): { perBag: number; bags: number } | null {
+  const piecesFirst = new RegExp(`(\\d+)${PIECES}[×x*](\\d+)${PACKS}`).exec(t);
+  if (piecesFirst) return { perBag: Number(piecesFirst[1]), bags: Number(piecesFirst[2]) };
+  const bagsFirst = new RegExp(`(\\d+)${PACKS}[×x*](\\d+)${PIECES}`).exec(t);
+  return bagsFirst ? { perBag: Number(bagsFirst[2]), bags: Number(bagsFirst[1]) } : null;
+}
+
 function contentPieceGrams(raw: unknown): number | null {
   if (typeof raw !== 'string') return null;
   const t = normalize(raw);
@@ -149,12 +157,11 @@ function contentPieceGrams(raw: unknown): number | null {
   const first = /(\d+(?:\.\d+)?)g(?![a-z])/.exec(t);
   const total = bag ? Number(bag[1]) * Number(bag[2]) : first ? Number(first[1]) : null;
   if (total === null) return null;
-  const perPack = new RegExp(`(\\d+)${PIECES}[×x*](\\d+)${PACKS}`).exec(t)
-    ?? new RegExp(`(\\d+)${PACKS}[×x*](\\d+)${PIECES}`).exec(t);
+  const perPack = bagsOfPieces(t);
   const counts = [...t.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)(?:${PIECE_COUNTERS})`, 'g'))];
   const single = counts.length === 1 ? wholeCount(counts[0][1]) : null;
   // One count of pieces beside bags says pieces in all only when a bag's weight can check it.
-  const pieces = perPack ? Number(perPack[1]) * Number(perPack[2])
+  const pieces = perPack ? perPack.perBag * perPack.bags
     : new RegExp(PACK_COUNTERS).test(t) && bagGrams === null ? null : single;
   if (!pieces) return null;
   const grams = total / pieces;
@@ -162,6 +169,26 @@ function contentPieceGrams(raw: unknown): number | null {
 }
 
 const inPieceRange = (g: number | null): g is number => g !== null && g >= MIN_PIECE_GRAMS && g <= MAX_PIECE_GRAMS;
+
+/**
+ * One container of a pack, from its 内容量: « 70g » → 70; « 15g×8個 » → one unit of 15 g (`units`).
+ * ml counts as g. Null for an approximate (約), ranged or missing weight: never a number not printed.
+ */
+export function packGrams(content: unknown): { grams: number; units: boolean } | null {
+  if (typeof content !== 'string') return null;
+  const t = normalize(content);
+  if (t.includes('約') || /\d[〜~\-–—−]\d/.test(t)) return null;
+  const unit = /(?<![\d.a-z])(\d+(?:\.\d+)?)(?:g|ml)[×x*]\d+/.exec(t);
+  if (unit && Number(unit[1]) > 0) return { grams: Number(unit[1]), units: true };
+  const whole = /(?<![\d.a-z])(\d+(?:\.\d+)?)(?:g|ml)(?![a-z])/.exec(t);
+  return whole && Number(whole[1]) > 0 ? { grams: Number(whole[1]), units: false } : null;
+}
+
+/** Pieces in one bag: the basis's when it is for one bag (« 1袋(3.4g・2枚)あたり »), else 内容量's. */
+function piecesInBag(basis: { pieces: number | null; pack: boolean }, content: unknown): number | null {
+  if (basis.pack && basis.pieces !== null) return basis.pieces;
+  return typeof content === 'string' ? bagsOfPieces(normalize(content))?.perBag ?? null : null;
+}
 
 /** Energy within tolerance of what its macronutrients give (current factors, or 4 kcal for all carbohydrate). */
 function energyMatches(p: Printed, carbs: number): boolean {
@@ -235,6 +262,7 @@ export function parseProductLabel(raw: unknown): ProductLabel | null {
   const pieceGrams = basis.ml ? null : fromBasis ?? fitsBag(contentGrams);
   const gramsPerPiece = inPieceRange(pieceGrams) ? round(pieceGrams, 3) : null;
   const unit: SeedUnit | undefined = basis.ml ? 'ml' : gramsPerPiece !== null ? 'piece' : undefined;
+  const piecesPerPack = gramsPerPiece === null ? null : piecesInBag(basis, raw.content);
 
   const values = readValues(raw);
   const nothingPrinted = values !== 'bad' && LABEL_VALUES.every((k) => values[k] === null);
@@ -254,6 +282,7 @@ export function parseProductLabel(raw: unknown): ProductLabel | null {
     nutrients: 'nutrients' in reading ? reading.nutrients : null,
     ...(unit ? { unit } : {}),
     gramsPerPiece,
+    ...(piecesPerPack ? { piecesPerPack } : {}),
   };
   if ('issue' in reading) return { ...label, issue: reading.issue };
   const basisText = typeof raw.basis === 'string' ? raw.basis.trim().slice(0, MAX_BASIS_TEXT) : '';

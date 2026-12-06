@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProductLabel } from './product-label';
+import { packGrams, parseProductLabel } from './product-label';
 
 /**
  * A label as the model returns it: every value as printed, null when not printed. The apple
@@ -294,5 +294,40 @@ describe('parseProductLabel', () => {
     ['an unknown group', label({ group: 'snack' })],
   ])('should not be a product at all for %s', (_name, raw) => {
     expect(parseProductLabel(raw)).toBeNull();
+  });
+});
+
+describe('packGrams', () => {
+  it.each([
+    ['70g', { grams: 70, units: false }],
+    ['１００ｍｌ', { grams: 100, units: false }],
+    ['40g(2枚×12袋)', { grams: 40, units: false }],
+    ['15g×8個', { grams: 15, units: true }],
+    ['7g×3袋', { grams: 7, units: true }],
+  ])('should read one container of « %s »', (content, expected) => {
+    expect(packGrams(content)).toEqual(expected);
+  });
+
+  // An approximate or ranged weight is not read: never a number the pack does not print.
+  it.each(['約70g', '70〜80g', '1kg', '', 'りんご', null, 70])('should read nothing from %s', (content) => {
+    expect(packGrams(content)).toBeNull();
+  });
+});
+
+describe('parseProductLabel — pieces per bag', () => {
+  it('should count the pieces in one bag from its basis', () => {
+    expect(parseProductLabel(label())!.piecesPerPack).toBe(2);
+  });
+
+  it.each([
+    ['2枚×12袋', '40g(2枚×12袋)'],
+    ['bags times pieces', '40g(12袋×2枚入)'],
+  ])('should count them from 内容量 when the basis gives none (%s)', (_name, content) => {
+    expect(parseProductLabel(per100({ content }))!.piecesPerPack).toBe(2);
+  });
+
+  it('should give none for pieces sold loose, or a product not counted in pieces', () => {
+    expect(parseProductLabel(per100({ content: '40g(24枚)' }))).not.toHaveProperty('piecesPerPack');
+    expect(parseProductLabel(per100({ content: '70g', basis: '100gあたり' }))).not.toHaveProperty('piecesPerPack');
   });
 });

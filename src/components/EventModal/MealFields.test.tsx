@@ -70,6 +70,44 @@ describe('MealFields', () => {
     vi.clearAllMocks();
   });
 
+  describe('photo lines', () => {
+    const photoKabocha: MealItem = {
+      foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true },
+    };
+    const pea: MealItem = { foodId: 'pea', name: 'Pea', quantity: 1, unit: 'tsp' };
+
+    it('should draw a photo row as a line, never as a chip or a row to edit', () => {
+      render(<MealFields {...base} items={[photoKabocha, pea]} />);
+      expect(screen.getByRole('group', { name: 'Kabocha' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit Kabocha' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /remove kabocha/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit Pea' })).toBeInTheDocument();
+    });
+
+    it('should keep the photo lines when a food is typed in beside them', async () => {
+      const user = userEvent.setup();
+      const onItemsChange = vi.fn();
+      render(<MealFields {...base} items={[photoKabocha]} onItemsChange={onItemsChange} />);
+      await user.type(screen.getByRole('combobox'), 'kab');
+      await user.click(await screen.findByRole('option', { name: /^Kabocha/ }));
+      expect(onItemsChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'kabocha', unit: 'tsp' }), photoKabocha]);
+    });
+
+    it('should show a photo food\'s age advice on its line', () => {
+      const octopus: MealItem = { ...photoKabocha, foodId: 'octopus-boiled', name: 'Octopus' };
+      render(<MealFields {...base} items={[octopus]} ageMonths={8} />);
+      expect(screen.getByRole('group', { name: 'Octopus' })).toHaveTextContent('From 36 months.');
+    });
+
+    it('should rescale a line from its chips', async () => {
+      const user = userEvent.setup();
+      const onItemsChange = vi.fn();
+      render(<MealFields {...base} items={[photoKabocha, pea]} onItemsChange={onItemsChange} />);
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha' })).getByRole('button', { name: '½' }));
+      expect(onItemsChange).toHaveBeenCalledWith([{ ...photoKabocha, quantity: 15, scale: { ...photoKabocha.scale!, estimated: false } }, pea]);
+    });
+  });
+
   it('should offer the four meal slots', () => {
     render(<MealFields {...base} />);
     for (const slot of ['Breakfast', 'Lunch', 'Dinner', 'Snack']) {
@@ -173,7 +211,7 @@ describe('MealFields', () => {
     );
 
     const row = screen.getByRole('button', { name: /edit rice/i });
-    const question = screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much?' });
+    const question = screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much did she eat?' });
     const reactionToggle = screen.getByRole('button', { name: /log a reaction/i });
     // Rows, then the open questions, then the reaction block.
     expect(row.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

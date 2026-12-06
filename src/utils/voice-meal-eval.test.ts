@@ -373,7 +373,7 @@ describe('scoring photos', () => {
       zincMg: 0, sodiumMg: 170, potassiumMg: 0, vitaminAUgRae: 0, vitaminCMg: 0, vitaminDUg: 0, vitaminB12Ug: 0, folateUg: 0,
     };
     const productQuestion = (product: ProductLabel): VoiceQuestion => ({
-      id: 'q-p', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      id: 'q-p', heard: 'りんごハイハイン', amountOpen: true,
       pick: { kind: 'unknown', choices: [{ foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add', isNew: true, product }] },
     });
     const stated = photoCase([], { product: { ironMg: 20, gramsPerPiece: 1.7 } });

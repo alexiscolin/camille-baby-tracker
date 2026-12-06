@@ -2,6 +2,7 @@ import type { Food, SeedFood } from '../types/food';
 import { countedFromLabel } from './meal-nutrition';
 import type { CatalogEntry } from '../types/voice-meal';
 import { unitFields } from './natural-unit';
+import { toPortionFood } from './photo-amounts';
 
 /**
  * The food list sent to the model: every seed food plus the family's own. A catalog food has its
@@ -22,6 +23,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       ...(nameJa ? { nameJa } : {}),
       ...(seedRow ? { seed: true } : {}),
       ...(countedFromLabel(f) ? { fromLabel: true } : {}),
+      ...(seedRow ? { portion: toPortionFood(seedRow) } : {}),
       usageCount: f.usageCount,
       introduced: Boolean(f.firstTriedAt),
       allergens: f.allergens,
@@ -40,6 +42,7 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
       allergens: s.allergens,
       ...unitFields(s),
       seed: true,
+      portion: toPortionFood(s),
     }));
 
   return [...fromCatalog, ...fromSeed].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
