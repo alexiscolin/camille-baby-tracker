@@ -93,6 +93,12 @@ describe('MealFields', () => {
       expect(onItemsChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'kabocha', unit: 'tsp' }), photoKabocha]);
     });
 
+    it('should show a photo food\'s age advice on its line', () => {
+      const octopus: MealItem = { ...photoKabocha, foodId: 'octopus-boiled', name: 'Octopus' };
+      render(<MealFields {...base} items={[octopus]} ageMonths={8} />);
+      expect(screen.getByRole('group', { name: 'Octopus' })).toHaveTextContent('From 36 months.');
+    });
+
     it('should rescale a line from its chips', async () => {
       const user = userEvent.setup();
       const onItemsChange = vi.fn();

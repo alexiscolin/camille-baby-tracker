@@ -135,6 +135,27 @@ export interface MealItem {
 }
 
 /**
+ * What a food's plausible amount is sized from: its seed row's portion fields. `gramsPerTsp` is
+ * absent for a family food without a seed row, which then has no portion to estimate from.
+ * `ceilingGrams`: the grams past which it passes a daily upper limit (liver: vitamin A).
+ */
+export type PortionFood = Pick<SeedFood, 'id' | 'group' | 'allergens' | 'gramsPerPiece'> & {
+  gramsPerTsp?: number;
+  energyKcal?: number;
+  unit?: SeedUnit;
+  ceilingGrams?: number;
+};
+
+/** What she ate, as a parent says it. */
+export const ACCEPTANCE_LABELS: Record<Acceptance, string> = {
+  all: 'Ate it all',
+  most: 'Most of it',
+  half: 'About half',
+  taste: 'Just a taste',
+  refused: 'Refused',
+};
+
+/**
  * A photo line: `quantity = one × factor`, its chips setting the factor, as fractions of the whole
  * (¼ … ×2) or as a count (1 … 4). `estimated`: printed nowhere, shown « ≈ » until a chip is tapped.
  * `pack`: the product the row was read from (`key`: its name's nameKey; `grams`: one container),

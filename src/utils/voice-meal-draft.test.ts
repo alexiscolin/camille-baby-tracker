@@ -1684,6 +1684,18 @@ describe('toVoiceDraft for photos', () => {
       expect(d.questions.map((q) => [q.food?.foodId, q.amountOpen])).toEqual([['apple', true], ['banana', true], ['carrot', true], ['kabocha', true]]);
     });
 
+    // A note on the photos (a daycare notebook) is taken as is: an estimate never says « eaten » for « refused ».
+    it('should keep what a note says she ate on an estimated line', () => {
+      const d = toVoiceDraft(res({ items: [
+        item({ heard: 'かぼちゃ', foodId: 'kabocha', ...noAmount, acceptance: 'refused' }),
+        item({ heard: 'おかゆ', foodId: 'okayu-7x', ...noAmount, acceptance: 'half' }),
+        ...pouch({ acceptance: 'most' }),
+      ] }), lines());
+      expect(d.ready.map((r) => [r.foodId, r.acceptance])).toEqual([
+        ['kabocha', 'refused'], ['okayu-7x', 'half'], ['apple', 'most'], ['banana', 'most'], ['carrot', 'most'],
+      ]);
+    });
+
     describe('a label product counted in pieces', () => {
       const SENBEI: ProductLabel = {
         nameJa: '鉄分りんごせんべい', group: 'grain', allergens: ['apple'], nutrients: null, unit: 'piece', gramsPerPiece: 1.7, piecesPerPack: 2,
@@ -1701,6 +1713,9 @@ describe('toVoiceDraft for photos', () => {
         expect(addChoice(toVoiceDraft(res({ items: [senbei({ ...SENBEI, allergens: null })] }), lines()))).not.toHaveProperty('scale');
         const neverApple = lines({ catalog: buildCatalog([], FOOD_SEED) });
         expect(addChoice(toVoiceDraft(res({ items: [senbei()] }), neverApple))).not.toHaveProperty('scale');
+        // Saved with the allergens its names imply too: たまごボーロ is egg, whatever the label was read as.
+        const boro: ProductLabel = { ...SENBEI, nameJa: 'たまごボーロ' };
+        expect(addChoice(toVoiceDraft(res({ items: [senbei(boro)] }), lines()))).not.toHaveProperty('scale');
         const noBag: ProductLabel = { ...SENBEI, piecesPerPack: undefined };
         expect(addChoice(toVoiceDraft(res({ items: [senbei(noBag)] }), lines()))).not.toHaveProperty('scale');
       });

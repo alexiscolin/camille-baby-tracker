@@ -36,12 +36,12 @@ function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealI
 }
 
 /**
- * A pick that joins a photo line: eaten, at `factor` times its line's one (one bag of a product,
- * in its pieces), in grams for a pack's row or a portion.
+ * A pick that joins a photo line: at `factor` times its line's one (one bag of a product, in its
+ * pieces), in grams for a pack's row or a portion; eaten, unless a note said otherwise.
  */
 function lineRow(food: FoodChoice, q: VoiceQuestion, scale: MealScale): MealItem {
   const unit = !scale.pack && food.unit ? food.unit : 'g';
-  return { ...toRow(food, { ...q, acceptance: 'all' }, scale.one * (food.factor ?? 1), unit), scale };
+  return { ...toRow(food, { ...q, acceptance: q.acceptance ?? 'all' }, scale.one * (food.factor ?? 1), unit), scale };
 }
 
 /** Applies one tap to a question: a finished row, a still-open question, or nothing (removed). */

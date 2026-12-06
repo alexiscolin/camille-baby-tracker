@@ -14,7 +14,7 @@ describe('buildCatalog', () => {
   it("should carry a seed row's portion fields, for a seed food or a family food that has one", () => {
     const kabocha = FOOD_SEED.find((s) => s.id === 'kabocha')!;
     const catalog = buildCatalog([food({ id: 'kabocha', name: 'Kabocha', usageCount: 4 }), food({ id: 'mine', name: 'Mine', usageCount: 1, group: 'vegetable' })], FOOD_SEED);
-    const portion = { id: 'kabocha', group: kabocha.group, allergens: kabocha.allergens, gramsPerTsp: kabocha.gramsPerTsp, energyKcal: kabocha.nutrients.energyKcal };
+    const portion = { id: 'kabocha', group: kabocha.group, allergens: kabocha.allergens, gramsPerTsp: kabocha.gramsPerTsp, energyKcal: kabocha.nutrients.energyKcal, ceilingGrams: expect.any(Number) };
     expect(catalog.find((e) => e.id === 'kabocha')!.portion).toEqual(portion);
     expect(catalog.find((e) => e.id === 'okayu-7x')!.portion).toMatchObject({ group: 'grain', gramsPerTsp: okayuSeed.gramsPerTsp });
     expect(catalog.find((e) => e.id === 'mine')).not.toHaveProperty('portion');

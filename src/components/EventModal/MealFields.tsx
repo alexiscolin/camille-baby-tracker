@@ -10,7 +10,7 @@ import { novelFoodIds } from '../../utils/food-status';
 import { canCountPieces } from '../../utils/meal-nutrition';
 import { stageAtMonths } from '../../utils/weaning-stage';
 import { lineKey } from '../../utils/photo-lines';
-import { MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
+import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
   Food,
@@ -32,13 +32,6 @@ const UNIT_LABELS: Record<FoodUnit, string> = {
   piece: 'piece',
 };
 
-const ACCEPTANCE_LABELS: Record<Acceptance, string> = {
-  all: 'Ate it all',
-  most: 'Most of it',
-  half: 'About half',
-  taste: 'Just a taste',
-  refused: 'Refused',
-};
 
 const SEVERITIES = ['mild', 'moderate', 'severe'] as const satisfies readonly ReactionSeverity[];
 const SEVERITY_LABELS: Record<ReactionSeverity, string> = {
@@ -310,6 +303,7 @@ export function MealFields({
 
       <PhotoLines
         items={items}
+        hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
         onChange={(next) => {
           setExpandedItem(null);
           onItemsChange(next);

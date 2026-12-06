@@ -92,4 +92,16 @@ describe('PhotoLines', () => {
     const { container } = render(<PhotoLines items={[{ foodId: 'pea', name: 'Pea', quantity: 1, unit: 'tsp' }]} onChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('should show each food\'s advice on its line', () => {
+    const hintOf = (item: MealItem) => (item.foodId === 'banana' ? 'Mash it well.' : null);
+    render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} hintOf={hintOf} />);
+    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).toHaveTextContent('Banana: Mash it well.');
+    expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('Mash');
+  });
+
+  it('should say what a note said she ate', () => {
+    render(<PhotoLines items={[{ ...kabocha, acceptance: 'half' }]} onChange={vi.fn()} />);
+    expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent('≈30 g, a portion at her stage · About half');
+  });
 });

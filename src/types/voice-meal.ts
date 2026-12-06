@@ -1,5 +1,4 @@
-import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, ProductLabel, SeedUnit, WeaningStage } from './food';
-import type { PortionFood } from '../utils/photo-amounts';
+import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, PortionFood, ProductLabel, SeedUnit, WeaningStage } from './food';
 import type { Allergen } from '../utils/allergens';
 
 /** Typed meal descriptions are cut to this many characters before they reach the model. */

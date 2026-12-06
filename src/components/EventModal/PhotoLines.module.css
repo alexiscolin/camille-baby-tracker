@@ -63,7 +63,6 @@
 
 .amounts {
   grid-column: 1 / -1;
-  grid-row: 2;
   margin: 0 0 var(--space-sm);
   padding-right: var(--space-sm);
   color: var(--color-text-secondary);
@@ -71,9 +70,16 @@
   overflow-wrap: anywhere;
 }
 
+.hint {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--space-sm);
+  padding-right: var(--space-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 .chips {
   grid-column: 1 / -1;
-  grid-row: 3;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);

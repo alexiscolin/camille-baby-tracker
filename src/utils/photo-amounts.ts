@@ -1,26 +1,48 @@
-import type { SeedFood, SeedUnit, WeaningStage } from '../types/food';
+import type { NutrientKey, PortionFood, SeedFood, WeaningStage } from '../types/food';
+import { referenceFor } from '../data/nutrient-reference';
 import { packGrams } from './product-label';
 import { isPinchFood, servingGrams, slotOf } from './shopping-list';
 
-/**
- * What a food's plausible amount is sized from: its seed row's portion fields. `gramsPerTsp` is
- * absent for a family food without a seed row, which then has no portion to estimate from.
- */
-export type PortionFood = Pick<SeedFood, 'id' | 'group' | 'allergens' | 'gramsPerPiece'> & {
-  gramsPerTsp?: number;
-  energyKcal?: number;
-  unit?: SeedUnit;
-};
+export type { PortionFood } from '../types/food';
 
 /** Above this, a lone food is too dense to size from a portion (cheeses): it is asked. */
 const MAX_ESTIMATED_KCAL = 250;
 /** A container weight is one meal only within this range of her stage meal. */
 const PACK_RANGE = { min: 1 / 3, max: 5 } as const;
+/**
+ * And only within this range in grams: a baby food pouch, jar, cup or tray is 40–180 g. Below is a
+ * dry product, above a family pack, whatever a grain or dairy portion makes ×5 of her meal. A
+ * count of units (「15g×8個」) is small by design: only the ceiling applies to it.
+ */
+const CONTAINER_GRAMS = { min: 40, max: 180 } as const;
+
+/** Each nutrient's strictest daily upper limit over the weaning ages. */
+const CEILINGS: ReadonlyMap<NutrientKey, number> = (() => {
+  const strictest = new Map<NutrientKey, number>();
+  for (const months of [6, 9, 12, 18]) {
+    for (const { key, ceiling } of referenceFor(months)) {
+      if (ceiling !== undefined && ceiling > 0) strictest.set(key, Math.min(strictest.get(key) ?? Infinity, ceiling));
+    }
+  }
+  return strictest;
+})();
+
+/** The grams of a food past which it passes a daily upper limit; undefined when none is near. */
+function ceilingGrams(s: SeedFood): number | undefined {
+  let grams = Infinity;
+  for (const [key, ceiling] of CEILINGS) {
+    const per100 = s.nutrients[key];
+    if (per100 > 0) grams = Math.min(grams, (ceiling / per100) * 100);
+  }
+  return Number.isFinite(grams) ? grams : undefined;
+}
 
 export function toPortionFood(s: SeedFood): PortionFood {
+  const ceiling = ceilingGrams(s);
   return {
     id: s.id, group: s.group, allergens: s.allergens, gramsPerTsp: s.gramsPerTsp, energyKcal: s.nutrients.energyKcal,
     ...(s.gramsPerPiece ? { gramsPerPiece: s.gramsPerPiece } : {}), ...(s.unit ? { unit: s.unit } : {}),
+    ...(ceiling === undefined ? {} : { ceilingGrams: ceiling }),
   };
 }
 
@@ -72,18 +94,27 @@ export function packOneGrams(
   content: string | null, foods: PortionFood[], stage: WeaningStage,
 ): { grams: number; units: boolean; guessed: boolean } | null {
   const read = packGrams(content);
+  const container = read && read.grams <= CONTAINER_GRAMS.max && (read.units || read.grams >= CONTAINER_GRAMS.min) ? read : null;
   const meal = stageMeal(foods, stage);
-  if (meal === 0) return read ? { ...read, guessed: false } : null;
-  if (read && read.grams >= meal * PACK_RANGE.min && read.grams <= meal * PACK_RANGE.max) return { ...read, guessed: false };
+  if (meal === 0) return container ? { ...container, guessed: false } : null;
+  if (container && container.grams >= meal * PACK_RANGE.min && container.grams <= meal * PACK_RANGE.max) {
+    return { ...container, guessed: false };
+  }
   return { grams: meal, units: false, guessed: true };
 }
 
-/** A lone food's guide portion, or null when it is asked instead: pinch, dense, counted, poured or unknown foods. */
+/**
+ * A lone food's guide portion, or null when it is asked instead: pinch, dense, counted, poured or
+ * unknown foods, a food with no portion at her stage (dairy at 5–6 months), and a portion past a
+ * daily upper limit (liver).
+ */
 function lonePortion(food: PortionFood, stage: WeaningStage): number | null {
   if (food.unit || food.gramsPerTsp === undefined) return null;
   if (isPinchFood({ group: food.group, gramsPerTsp: food.gramsPerTsp })) return null;
   if ((food.energyKcal ?? 0) > MAX_ESTIMATED_KCAL) return null;
-  return portionOf(food, stage);
+  const portion = portionOf(food, stage);
+  if (portion === null || portion <= 0) return null;
+  return food.ceilingGrams !== undefined && portion > food.ceilingGrams ? null : portion;
 }
 
 /**

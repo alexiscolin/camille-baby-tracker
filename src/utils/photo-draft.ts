@@ -1,7 +1,7 @@
-import type { MealItem, MealScale, WeaningStage } from '../types/food';
+import type { Acceptance, MealItem, MealScale, WeaningStage } from '../types/food';
 import type { CatalogEntry, FoodChoice, VoiceMealResponseItem } from '../types/voice-meal';
 import type { Settled } from './voice-meal-draft';
-import { nameKey } from './custom-food';
+import { nameKey, productAllergens } from './custom-food';
 import { lonePortions, packOneGrams, packShares, splitPack, type PortionFood } from './photo-amounts';
 import { lineKey } from './photo-lines';
 
@@ -17,8 +17,9 @@ function estimable(foodId: string, catalog: Map<string, CatalogEntry>): CatalogE
   return entry && !firstIntroduction(entry) ? entry : undefined;
 }
 
-function lineRow(food: FoodChoice, scale: MealScale): Settled {
-  const row: MealItem = { foodId: food.foodId, name: food.name, quantity: scale.one, unit: 'g', acceptance: 'all', scale };
+/** A note on the photos is taken as is: what it says she ate (a refusal included) stays on the row. */
+function lineRow(food: FoodChoice, scale: MealScale, heard: Acceptance | null): Settled {
+  const row: MealItem = { foodId: food.foodId, name: food.name, quantity: scale.one, unit: 'g', acceptance: heard ?? 'all', scale };
   return { kind: 'row', settles: lineKey(food.foodId, scale), row };
 }
 
@@ -34,11 +35,11 @@ function sizePack(group: ReadItem[], catalog: Map<string, CatalogEntry>, stage: 
   if (!container) return group.map((r) => r.result);
   const grams = splitPack(container.grams, packShares(group.map((r) => r.item.share ?? null)));
   const pack = { key: nameKey(name), name, grams: container.grams, guessed: container.guessed };
-  return group.map(({ result }, i) => {
+  return group.map(({ item, result }, i) => {
     const scale: MealScale = { one: grams[i], steps: container.units ? 'count' : 'fraction', estimated: true, pack };
     if (result.kind !== 'question') return result;
     const { question } = result;
-    if (question.food) return estimable(question.food.foodId, catalog) ? lineRow(question.food, scale) : result;
+    if (question.food) return estimable(question.food.foodId, catalog) ? lineRow(question.food, scale, item.acceptance) : result;
     if (!question.pick) return result;
     const choices = question.pick.choices.map((c) => (!c.isNew && estimable(c.foodId, catalog) ? { ...c, scale } : c));
     return { ...result, question: { ...question, pick: { ...question.pick, choices } } };
@@ -61,13 +62,13 @@ function sizeLone(reads: ReadItem[], catalog: Map<string, CatalogEntry>, stage: 
   const among = (food: PortionFood, others: PortionFood[]) => lonePortions([...others, food], stage).at(-1) ?? null;
   const scale = (one: number): MealScale => ({ one, steps: 'fraction', estimated: true });
 
-  return reads.map(({ result }, i) => {
+  return reads.map(({ item, result }, i) => {
     if (result.kind !== 'question') return result;
     const { question } = result;
     const food = settled[i];
     if (food && question.food) {
       const one = among(food, present([...settled.filter((_, k) => k !== i), ...firsts]));
-      return one === null ? result : lineRow(question.food, scale(one));
+      return one === null ? result : lineRow(question.food, scale(one), item.acceptance);
     }
     if (!question.pick) return result;
     const others = present([...settled, ...firsts.filter((_, k) => k !== i)]);
@@ -90,8 +91,8 @@ function withBag(result: Settled, eaten: Set<string>): Settled {
   const choices = question.pick!.choices.map((c): FoodChoice => {
     const bag = c.product?.piecesPerPack;
     if (!c.isNew || !bag || c.unit !== 'piece' || !c.gramsPerPiece) return c;
-    // An allergen declaration not on the photos is not read as none.
-    if (!c.product!.allergens?.every((a) => eaten.has(a))) return c;
+    // An allergen declaration not on the photos is not read as none; the allergens its names imply are saved too.
+    if (!c.product!.allergens || !productAllergens(c.name, c.product!).every((a) => eaten.has(a))) return c;
     return { ...c, scale: { one: 1, steps: 'count', estimated: true }, factor: bag };
   });
   return { ...result, question: { ...question, pick: { ...question.pick!, choices } } };

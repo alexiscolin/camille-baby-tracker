@@ -167,7 +167,7 @@ describe('answerQuestion — Refused', () => {
 describe('answerQuestion — a pick that joins a photo line', () => {
   const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
   const line: MealScale = { one: 12, steps: 'fraction', estimated: true, pack: PACK };
-  const open = { amountOpen: true, quantity: undefined, unit: undefined };
+  const open = { amountOpen: true, quantity: undefined, unit: undefined, acceptance: undefined };
 
   it('should finish at its one, in grams, eaten, with its line', () => {
     const q = foodQuestion({ ...open, pick: { kind: 'variant', choices: [{ ...carrot, scale: line }, pea] } });
@@ -186,6 +186,11 @@ describe('answerQuestion — a pick that joins a photo line', () => {
     expect(answerQuestion(q, { type: 'food', choice }).done).toEqual({
       foodId: 'senbei-iron', name: 'Senbei', quantity: 2, unit: 'piece', acceptance: 'all', product, scale: bag,
     });
+  });
+
+  it('should keep what a note says she ate', () => {
+    const q = foodQuestion({ ...open, acceptance: 'refused', pick: { kind: 'variant', choices: [{ ...carrot, scale: line }, pea] } });
+    expect(answerQuestion(q, { type: 'food', choice: { ...carrot, scale: line } }).done).toMatchObject({ quantity: 12, acceptance: 'refused' });
   });
 
   it('should keep an amount written on the photos over the line', () => {

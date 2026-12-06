@@ -4,7 +4,7 @@ import { Timestamp, deleteField, increment } from 'firebase/firestore';
 import { differenceInMonths, format } from 'date-fns';
 import { addEvent, updateEvent, deleteEvent, deleteMeal } from '../services/events';
 import { upsertFood, updateFood, foodFromSeed } from '../services/food-catalog';
-import { inferCustomFood } from '../utils/custom-food';
+import { inferCustomFood, productAllergens } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
 import { triedDates } from '../utils/tried-dates';
 import { useFoods } from '../hooks/useFoods';
@@ -88,11 +88,10 @@ function minimalFood(foodId: string, name: string): Food {
  */
 function productFood(foodId: string, name: string, product: ProductLabel, readOn: Date): Food {
   const food = minimalFood(foodId, name);
-  const named = product.nameJa ? inferCustomFood(product.nameJa).allergens : [];
   return {
     ...food,
     group: product.group,
-    allergens: [...new Set([...(product.allergens ?? []), ...food.allergens, ...named])],
+    allergens: productAllergens(name, product),
     ...(product.nutrients ? { nutrients: product.nutrients } : {}),
     ...(product.nameJa ? { nameJa: product.nameJa } : {}),
     ...(product.unit === 'piece' && product.gramsPerPiece !== null ? { unit: 'piece' as const, gramsPerPiece: product.gramsPerPiece } : {}),

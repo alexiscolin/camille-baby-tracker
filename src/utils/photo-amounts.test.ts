@@ -76,3 +76,31 @@ describe('lonePortions', () => {
     expect(lonePortions([food], 2)).toEqual([null]);
   });
 });
+
+describe('the final review', () => {
+  const okayu = seed('okayu-7x');
+  const yoghurt = seed('yoghurt-low-fat');
+  const liver = seed('chicken-liver-boiled');
+
+  // Grain and dairy portions are large: ⅓–5× of her meal let a 500 g family pack through.
+  it('should never take a family pack or a dry pack for one container, whatever its foods', () => {
+    expect(packOneGrams('500g', [okayu, carrot], 2)?.guessed).toBe(true);
+    expect(packOneGrams('400g', [okayu, carrot], 3)?.guessed).toBe(true);
+    expect(packOneGrams('7g', [apple, carrot], 1)?.guessed).toBe(true);
+  });
+
+  it('should check a printed weight even when no food of the pack has a portion', () => {
+    expect(packOneGrams('500g', [], 2)).toBeNull();
+    expect(packOneGrams('70g', [], 2)).toEqual({ grams: 70, units: false, guessed: false });
+  });
+
+  it('should ask, never estimate at ≈1 g, a food with no portion at her stage', () => {
+    expect(lonePortions([yoghurt], 1)).toEqual([null]);
+  });
+
+  // Chicken liver: a 15 g meat portion is about three times the daily vitamin A ceiling.
+  it('should ask, never estimate, a portion past a daily upper limit', () => {
+    expect(lonePortions([liver], 2)).toEqual([null]);
+    expect(lonePortions([kabocha], 2)).toEqual([30]);
+  });
+});

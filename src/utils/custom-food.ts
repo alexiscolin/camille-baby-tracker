@@ -1,6 +1,6 @@
 import { FOOD_SEED, IMPLIED_ALLERGENS } from '../data/food-seed';
 import type { Allergen } from './allergens';
-import type { Food, FoodGroup, SeedFood } from '../types/food';
+import type { Food, FoodGroup, ProductLabel, SeedFood } from '../types/food';
 
 /** One form for katakana/hiragana and half/full-width, so ウドン, ｳﾄﾞﾝ and うどん compare equal. */
 export function foldText(text: string): string {
@@ -150,4 +150,13 @@ export function repairCustomFood(food: Food): Food {
     group: food.group === 'other' ? inferred.group : food.group,
     allergens: [...new Set([...food.allergens, ...inferred.allergens])],
   };
+}
+
+/**
+ * A new product's allergens as saved: its label's (none known when its list was not on the photos)
+ * plus those its English and Japanese names imply.
+ */
+export function productAllergens(name: string, product: ProductLabel): Allergen[] {
+  const named = product.nameJa ? inferCustomFood(product.nameJa).allergens : [];
+  return [...new Set([...(product.allergens ?? []), ...inferCustomFood(name).allergens, ...named])];
 }
