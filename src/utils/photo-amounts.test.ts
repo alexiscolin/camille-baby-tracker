@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { FOOD_SEED } from '../data/food-seed';
+import { lonePortions, packOneGrams, packShares, splitPack, toPortionFood } from './photo-amounts';
+
+const seed = (id: string) => toPortionFood(FOOD_SEED.find((s) => s.id === id)!);
+const [apple, banana, carrot, kabocha] = ['apple', 'banana', 'carrot', 'kabocha'].map(seed);
+
+describe('packShares', () => {
+  it('should split by rank, most first, when no share is printed', () => {
+    expect(packShares([null, null, null])).toEqual([3 / 6, 2 / 6, 1 / 6]);
+  });
+
+  it('should keep printed shares and split what is left by rank among the rest', () => {
+    expect(packShares([40, null, null])).toEqual([0.4, 0.4, 0.2]);
+  });
+
+  it('should keep every share as printed when all are, the rest being water', () => {
+    expect(packShares([40, 30, 20])).toEqual([0.4, 0.3, 0.2]);
+  });
+
+  it.each([
+    ['sum over 100', [70, 50, null]],
+    ['nothing left for the unprinted', [100, null]],
+    ['all printed, over 100', [60, 60]],
+  ])('should ignore printed shares that cannot be right (%s)', (_name, shares) => {
+    const n = shares.length;
+    const total = (n * (n + 1)) / 2;
+    expect(packShares(shares)).toEqual(shares.map((_, i) => (n - i) / total));
+  });
+});
+
+describe('splitPack', () => {
+  it('should give each ingredient its grams, rounded, at least 1', () => {
+    expect(splitPack(70, packShares([null, null, null]))).toEqual([35, 23, 12]);
+    expect(splitPack(3, [0.9, 0.1])).toEqual([3, 1]);
+  });
+});
+
+describe('packOneGrams', () => {
+  it('should take the printed weight of one container', () => {
+    expect(packOneGrams('70g', [apple, banana, carrot], 2)).toEqual({ grams: 70, units: false, guessed: false });
+    expect(packOneGrams('15g×8個', [carrot], 2)).toEqual({ grams: 15, units: true, guessed: false });
+  });
+
+  // A freeze-dried pack weighs a few grams, a family pack hundreds: neither is one meal.
+  it.each([['7g'], ['500g'], [null], ['約70g']])('should fall back to her stage meal for « %s »', (content) => {
+    expect(packOneGrams(content, [apple, banana, carrot], 2)).toEqual({ grams: 30, units: false, guessed: true });
+  });
+
+  it('should count one stage portion per guide slot the pack spans', () => {
+    const okayu = seed('okayu-10x');
+    expect(packOneGrams(null, [okayu, carrot], 2)).toEqual({ grams: 110, units: false, guessed: true });
+  });
+
+  it('should give nothing for a pack of foods without a portion, with no weight printed', () => {
+    expect(packOneGrams(null, [{ ...carrot, gramsPerTsp: undefined }], 2)).toBeNull();
+  });
+});
+
+describe('lonePortions', () => {
+  it('should give a lone food the guide portion at her stage', () => {
+    expect(lonePortions([kabocha], 2)).toEqual([30]);
+  });
+
+  it('should share one slot portion among the lone foods of that slot', () => {
+    expect(lonePortions([kabocha, carrot, seed('okayu-10x')], 2)).toEqual([15, 15, 80]);
+  });
+
+  it.each([
+    ['a pinch food', seed('shokupan')],
+    ['a cheese, over 250 kcal per 100 g', seed('processed-cheese')],
+    ['a food counted in pieces', { ...kabocha, unit: 'piece' as const }],
+    ['a drink', { ...kabocha, unit: 'ml' as const }],
+    ['a family food without a seed row', { ...kabocha, gramsPerTsp: undefined }],
+  ])('should not estimate %s', (_name, food) => {
+    expect(lonePortions([food], 2)).toEqual([null]);
+  });
+});
