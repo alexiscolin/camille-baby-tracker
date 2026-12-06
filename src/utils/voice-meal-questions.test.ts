@@ -42,18 +42,19 @@ describe('answerQuestion', () => {
     expect(q.pick).toBeDefined();
   });
 
-  // The amount asked is what she ate: an acceptance heard with it (« elle en a mangé la moitié ») is answered by it.
-  it('should turn an amount answer into a tsp row of what she ate, with no acceptance', () => {
+  // The amount asked is what she ate, all of it: it answers an acceptance heard with it (« elle en a
+  // mangé la moitié »), and is recorded as such, so the eaten share counts it.
+  it('should turn an amount answer into a tsp row of what she ate, all of it', () => {
     const q: VoiceQuestion = { id: 'q2', heard: 'pea', food: pea, amountOpen: true, acceptance: 'most' };
     expect(answerQuestion(q, { type: 'amount', quantity: 0.5 })).toEqual({
-      done: { foodId: 'pea', name: 'Pea', quantity: 0.5, unit: 'tsp' },
+      done: { foodId: 'pea', name: 'Pea', quantity: 0.5, unit: 'tsp', acceptance: 'all' },
     });
   });
 
   it.each([['ml', 100], ['piece', 2]] as const)('should turn an amount answer into a %s row when the question asks in it', (unit, quantity) => {
     const q: VoiceQuestion = { id: 'q3', heard: 'du lait', food: pea, amountOpen: true, unit };
     expect(answerQuestion(q, { type: 'amount', quantity })).toEqual({
-      done: { foodId: 'pea', name: 'Pea', quantity, unit },
+      done: { foodId: 'pea', name: 'Pea', quantity, unit, acceptance: 'all' },
     });
   });
 

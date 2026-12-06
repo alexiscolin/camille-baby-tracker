@@ -1421,7 +1421,7 @@ describe('toVoiceDraft for photos', () => {
       const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
       expect(amountUnit(asked)).toBe('piece');
       expect(answerQuestion(asked, { type: 'amount', quantity: 2 }).done).toEqual({
-        foodId: slugify(NAME), name: NAME, quantity: 2, unit: 'piece', product: product(),
+        foodId: slugify(NAME), name: NAME, quantity: 2, unit: 'piece', acceptance: 'all', product: product(),
       });
     });
 
@@ -1433,7 +1433,7 @@ describe('toVoiceDraft for photos', () => {
       const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
       expect(amountUnit(asked)).toBe('tsp');
       expect(answerQuestion(asked, { type: 'amount', quantity: 1 }).done).toEqual({
-        foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'tsp', product: unweighed,
+        foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'tsp', acceptance: 'all', product: unweighed,
       });
     });
 

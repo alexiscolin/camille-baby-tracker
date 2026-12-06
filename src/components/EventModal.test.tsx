@@ -1045,7 +1045,7 @@ describe('EventModal — dictating a meal', () => {
     expect(save).toHaveFocus();
 
     await user.click(save);
-    expect(savedRows()).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' }]);
+    expect(savedRows()).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'all' }]);
   });
 
   it('should disable Update while a dictation is analysing', () => {
@@ -1100,7 +1100,7 @@ describe('EventModal — dictating a meal', () => {
       'fam-1',
       expect.objectContaining({ id: 'kabocha-maison', name: 'Kabocha maison' }),
     );
-    expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp' }]);
+    expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp', acceptance: 'all' }]);
   });
 
   describe('a new product read from its pack', () => {
@@ -1148,7 +1148,7 @@ describe('EventModal — dictating a meal', () => {
         nutrientSource: 'manual', sourceRef: 'Pack label, read from a photo on 2026-03-14',
         status: 'untried', usageCount: 0, exposureCount: 0,
       }));
-      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'piece' }]);
+      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'piece', acceptance: 'all' }]);
       expect(savedMeal().items[0]).not.toHaveProperty('product');
     });
 
@@ -1175,7 +1175,7 @@ describe('EventModal — dictating a meal', () => {
       const food = mockUpsertFood.mock.calls[0][1] as Food;
       expect(food).toMatchObject({ unit: 'ml', group: 'fruit' });
       expect(food).not.toHaveProperty('gramsPerPiece');
-      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 50, unit: 'ml' }]);
+      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 50, unit: 'ml', acceptance: 'all' }]);
     });
 
     it('should create it without nutrients, unit or piece weight when the label gives none', async () => {
@@ -1184,7 +1184,7 @@ describe('EventModal — dictating a meal', () => {
       const food = mockUpsertFood.mock.calls[0][1] as Food;
       expect(food).toMatchObject({ group: 'grain', nutrientSource: 'manual' });
       for (const key of ['nutrients', 'unit', 'gramsPerPiece', 'nameJa']) expect(food).not.toHaveProperty(key);
-      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'tsp' }]);
+      expect(savedRows()).toEqual([{ foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'tsp', acceptance: 'all' }]);
     });
   });
 
@@ -1347,8 +1347,8 @@ describe('EventModal — dictating a meal', () => {
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(savedRows()).toEqual([
       { foodId: 'kabocha', name: 'Kabocha', quantity: 1, unit: 'tsp' },
-      { foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' },
-      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', quantity: 0.5, unit: 'tsp' },
+      { foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'all' },
+      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', quantity: 0.5, unit: 'tsp', acceptance: 'all' },
     ]);
   });
 

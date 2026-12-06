@@ -39,10 +39,11 @@ function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealI
 export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealItem; next?: VoiceQuestion } {
   if (a.type === 'remove') return {};
 
-  // The amount asked is what she ate, so it answers any acceptance heard with it.
+  // The amount asked is what she ate, all of it: it answers any acceptance heard with it, and says
+  // so, or the eaten share would only ever count refusals.
   if (a.type === 'amount') {
     if (!q.food) return { next: q };
-    return { done: toRow(q.food, { ...q, acceptance: undefined }, a.quantity, amountUnit(q)) };
+    return { done: toRow(q.food, { ...q, acceptance: 'all' }, a.quantity, amountUnit(q)) };
   }
 
   // Served, not eaten: the food's default amount, as when added by hand, so it counts as tried.
