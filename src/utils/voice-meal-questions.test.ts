@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
-import type { ProductLabel } from '../types/food';
+import type { MealScale, ProductLabel } from '../types/food';
 import { answerQuestion } from './voice-meal-questions';
 
 const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot' };
@@ -161,5 +161,37 @@ describe('answerQuestion — Refused', () => {
   it('should leave a question whose food is still open as it is', () => {
     const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined });
     expect(answerQuestion(q, { type: 'refused' })).toEqual({ next: q });
+  });
+});
+
+describe('answerQuestion — a pick that joins a photo line', () => {
+  const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
+  const line: MealScale = { one: 12, steps: 'fraction', estimated: true, pack: PACK };
+  const open = { amountOpen: true, quantity: undefined, unit: undefined };
+
+  it('should finish at its one, in grams, eaten, with its line', () => {
+    const q = foodQuestion({ ...open, pick: { kind: 'variant', choices: [{ ...carrot, scale: line }, pea] } });
+    expect(answerQuestion(q, { type: 'food', choice: { ...carrot, scale: line } })).toEqual({
+      done: { foodId: 'carrot', name: 'Carrot', quantity: 12, unit: 'g', acceptance: 'all', scale: line },
+    });
+  });
+
+  it('should start a new product at one bag, counted in pieces', () => {
+    const product: ProductLabel = {
+      nameJa: '鉄分りんごせんべい', group: 'grain', allergens: [], nutrients: null, unit: 'piece', gramsPerPiece: 1.7, piecesPerPack: 2,
+    };
+    const bag: MealScale = { one: 1, steps: 'count', estimated: true };
+    const choice: FoodChoice = { foodId: 'senbei-iron', name: 'Senbei', label: 'Add “Senbei”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product, scale: bag, factor: 2 };
+    const q = foodQuestion({ ...open, pick: { kind: 'unknown', choices: [choice] } });
+    expect(answerQuestion(q, { type: 'food', choice }).done).toEqual({
+      foodId: 'senbei-iron', name: 'Senbei', quantity: 2, unit: 'piece', acceptance: 'all', product, scale: bag,
+    });
+  });
+
+  it('should keep an amount written on the photos over the line', () => {
+    const q = foodQuestion({ amountOpen: false, quantity: 3, unit: 'tsp', pick: { kind: 'variant', choices: [{ ...carrot, scale: line }, pea] } });
+    const { done } = answerQuestion(q, { type: 'food', choice: { ...carrot, scale: line } });
+    expect(done).toMatchObject({ foodId: 'carrot', quantity: 3, unit: 'tsp' });
+    expect(done).not.toHaveProperty('scale');
   });
 });

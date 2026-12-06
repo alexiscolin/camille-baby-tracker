@@ -1630,6 +1630,19 @@ describe('toVoiceDraft for photos', () => {
       expect(d.hints).toEqual(['duplicate']);
     });
 
+    it('should take a pouch already in the meal as a duplicate, never a carrot eaten beside it', () => {
+      const existingFoodIds = ['apple', 'banana', 'carrot'].map((id) => `${nameKey(POUCH)}|${id}`);
+      const d = toVoiceDraft(res({ items: [...pouch(), item({ heard: 'にんじん', foodId: 'carrot', ...noAmount })] }), lines({ existingFoodIds }));
+      expect(d.ready.map((r) => [r.foodId, r.scale?.pack])).toEqual([['carrot', undefined]]);
+      expect(d.hints).toEqual(['duplicate']);
+    });
+
+    it('should count a label allergen carried by a pack\'s food already in the meal', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'かぼちゃ', foodId: 'kabocha', ...noAmount })], labelAllergens: ['wheat'] }),
+        lines({ existingFoodIds: [`${nameKey(POUCH)}|udon-boiled`] }));
+      expect(d.hints).not.toContain('label-allergens');
+    });
+
     it('should keep two photos of one pouch as one line', () => {
       const d = toVoiceDraft(res({ items: [...pouch(), ...pouch()] }), lines());
       expect(d.ready.map((r) => [r.foodId, r.quantity])).toEqual([['apple', 35], ['banana', 23], ['carrot', 12]]);

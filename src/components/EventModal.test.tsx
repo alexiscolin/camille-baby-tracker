@@ -1103,6 +1103,48 @@ describe('EventModal — dictating a meal', () => {
     expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp', acceptance: 'all' }]);
   });
 
+  describe('a photo line', () => {
+    const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
+    const scale = (one: number) => ({ one, steps: 'fraction' as const, estimated: true, pack: PACK });
+    const appleAtHalf: MealItem = { foodId: 'apple', name: 'Apple', quantity: 17.5, unit: 'g', acceptance: 'all', scale: scale(35) };
+    const pouchCarrot: VoiceQuestion = {
+      id: 'q-carrot', heard: 'にんじん', amountOpen: true,
+      pick: { kind: 'variant', choices: [
+        { foodId: 'carrot', name: 'Carrot', label: 'Carrot', scale: scale(12) },
+        { foodId: 'carrot-raw', name: 'Carrot, raw', label: 'Carrot, raw', scale: scale(12) },
+      ] },
+    };
+    const pick = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(within(screen.getByRole('group', { name: '« にんじん » — which one?' })).getByRole('button', { name: 'Carrot' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+    };
+
+    it('should put a picked pouch food on its line, at the factor the line is at, and save no line', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ ready: [appleAtHalf], questions: [pouchCarrot] });
+      await pick(user);
+      expect(savedRows()).toEqual([
+        { foodId: 'apple', name: 'Apple', quantity: 17.5, unit: 'g', acceptance: 'all' },
+        { foodId: 'carrot', name: 'Carrot', quantity: 6, unit: 'g', acceptance: 'all' },
+      ]);
+    });
+
+    it('should keep a pouch carrot beside a carrot eaten on its own', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ ready: [{ foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp' }], questions: [pouchCarrot] });
+      await pick(user);
+      expect(savedRows().map((r) => [r.foodId, r.quantity, r.unit])).toEqual([['carrot', 1, 'tsp'], ['carrot', 12, 'g']]);
+    });
+
+    it('should tell the next analysis which pack each food of the meal came from', () => {
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ ready: [appleAtHalf, { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp' }] });
+      expect(mockUseVoiceMeal.mock.lastCall![0].context.existingFoodIds).toEqual(['pouch|apple', 'carrot']);
+    });
+  });
+
   describe('a new product read from its pack', () => {
     const IRON: Nutrients = {
       energyKcal: 382, proteinG: 3.8, fatG: 0.9, carbsG: 89, fiberG: 0.5, sugarsG: 0, ironMg: 20, calciumMg: 0,

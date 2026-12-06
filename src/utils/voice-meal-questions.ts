@@ -1,4 +1,4 @@
-import type { FoodUnit, MealItem } from '../types/food';
+import type { FoodUnit, MealItem, MealScale } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
 import { newMealItem } from './natural-unit';
@@ -35,6 +35,15 @@ function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealI
   return row;
 }
 
+/**
+ * A pick that joins a photo line: eaten, at `factor` times its line's one (one bag of a product,
+ * in its pieces), in grams for a pack's row or a portion.
+ */
+function lineRow(food: FoodChoice, q: VoiceQuestion, scale: MealScale): MealItem {
+  const unit = !scale.pack && food.unit ? food.unit : 'g';
+  return { ...toRow(food, { ...q, acceptance: 'all' }, scale.one * (food.factor ?? 1), unit), scale };
+}
+
 /** Applies one tap to a question: a finished row, a still-open question, or nothing (removed). */
 export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealItem; next?: VoiceQuestion } {
   if (a.type === 'remove') return {};
@@ -57,6 +66,7 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   // A kept amount was checked against the model's guess: 30 baby senbei are not 30 shoyu senbei.
   const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
   if (kept) return { done: toRow(a.choice, q, kept.quantity, kept.unit) };
+  if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
   const next: VoiceQuestion = { ...q, food: a.choice, amountOpen: true };
   delete next.pick;
   delete next.quantity;

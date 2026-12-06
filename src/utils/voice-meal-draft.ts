@@ -13,7 +13,8 @@ import { askedUnit } from './voice-meal-questions';
 import { validAmount, type Amount } from './voice-meal-amount';
 import { unitFields } from './natural-unit';
 import type { Allergen } from './allergens';
-import { lineKey, sizePhotoItems } from './photo-draft';
+import { sizePhotoItems } from './photo-draft';
+import { foodIdOf, lineKey } from './photo-lines';
 
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -400,7 +401,8 @@ function labelAllergensLeft(
     ...questions.flatMap((q) => [...(q.food ? [q.food.foodId] : []), ...(q.pick?.choices.map((c) => c.foodId) ?? [])]),
   ];
   const products = questions.flatMap((q) => (q.pick?.choices.length === 1 ? q.pick.choices[0].product?.allergens ?? [] : []));
-  const carried = new Set([...foodIds.flatMap((id) => catalog.get(id)?.allergens ?? []), ...products]);
+  // An id already in the form may be a pack's row, keyed within its pack.
+  const carried = new Set([...foodIds.flatMap((id) => catalog.get(foodIdOf(id))?.allergens ?? []), ...products]);
   return res.labelAllergens.filter((a) => !carried.has(a));
 }
 

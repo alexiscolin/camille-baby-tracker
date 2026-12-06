@@ -3,17 +3,10 @@ import type { CatalogEntry, FoodChoice, VoiceMealResponseItem } from '../types/v
 import type { Settled } from './voice-meal-draft';
 import { nameKey } from './custom-food';
 import { lonePortions, packOneGrams, packShares, splitPack, type PortionFood } from './photo-amounts';
+import { lineKey } from './photo-lines';
 
 /** One item of the answer and what it became. */
 export interface ReadItem { item: VoiceMealResponseItem; result: Settled }
-
-/**
- * Where a row stands in the meal: its food, or for a pack's row that food within that pack, so a
- * pouch's carrot is its own row beside a carrot eaten on its own.
- */
-export function lineKey(foodId: string, scale?: MealScale): string {
-  return scale?.pack ? `${scale.pack.key}|${foodId}` : foodId;
-}
 
 /** A first allergen introduction is never estimated, food or dose: a wrong one records a false exposure. */
 const firstIntroduction = (entry: CatalogEntry) => entry.allergens.length > 0 && !entry.introduced;

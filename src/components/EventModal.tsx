@@ -22,6 +22,7 @@ import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TS
 import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
+import { joinLine } from '../utils/photo-lines';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
@@ -300,7 +301,8 @@ export function EventModal(props: EventModalProps) {
     const { done, next } = answerQuestion(question, answer);
     if (done) {
       // The food may have been typed in by hand while its question was open: never a second row.
-      setMealItems((items) => (items.some((i) => i.foodId === done.foodId) ? items : [...items, done]));
+      // A pack's food joins its line as the line stands now.
+      setMealItems((items) => joinLine(items, done));
     }
     setVoiceQuestions((questions) => (next
       ? questions.map((q) => (q.id === id ? next : q))
