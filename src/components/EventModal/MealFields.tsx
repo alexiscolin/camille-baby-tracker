@@ -3,6 +3,7 @@ import { FoodTagInput } from '../FoodTagInput';
 import { SegmentedControl } from '../SegmentedControl';
 import { VoiceMealInput } from '../VoiceMealInput';
 import { VoiceQuestionList } from '../VoiceQuestionList';
+import { PhotoLines } from './PhotoLines';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
@@ -139,6 +140,9 @@ export function MealFields({
   // Rows and open questions share the meal's 12 slots: a dictation never fills more than is
   // left, and the Foods input stops early enough for every question to still become a row.
   const freeSlots = MAX_MEAL_ITEMS - questions.length;
+  // A photo's rows are drawn as lines with chips: they are neither chips of the input nor rows to edit.
+  const typedItems = items.filter((item) => !item.scale);
+  const lineItems = items.filter((item) => item.scale);
   const stage = ageMonths === undefined ? null : stageAtMonths(ageMonths);
   const voiceContext = {
     existingFoodIds: [
@@ -206,23 +210,24 @@ export function MealFields({
           />
         </div>
         <FoodTagInput
-          items={items}
+          items={typedItems}
           onChange={(next) => {
             // The open panel is keyed by array index. Removing a chip reindexes
             // the list, so leaving it open would silently edit a different food.
             setExpandedItem(null);
-            onItemsChange(next);
+            onItemsChange([...next, ...lineItems]);
           }}
           foods={foods}
-          maxItems={freeSlots}
+          maxItems={freeSlots - lineItems.length}
         />
       </div>
 
       {hasNewFood && <p className={styles.newFoodHint}>{NEW_FOOD_HINT}</p>}
 
-      {items.length > 0 && (
+      {typedItems.length > 0 && (
         <div className={styles.itemList}>
           {items.map((item, index) => {
+            if (item.scale) return null;
             const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
             const hintId = `${baseId}-hint-${index}`;
             return (
@@ -302,6 +307,14 @@ export function MealFields({
           })}
         </div>
       )}
+
+      <PhotoLines
+        items={items}
+        onChange={(next) => {
+          setExpandedItem(null);
+          onItemsChange(next);
+        }}
+      />
 
       <VoiceQuestionList questions={questions} onAnswer={onAnswerQuestion} />
 
