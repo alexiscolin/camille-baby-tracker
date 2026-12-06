@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FoodTagInput } from './FoodTagInput';
 import type { Food, MealItem } from '../types/food';
@@ -92,6 +92,65 @@ describe('FoodTagInput', () => {
     await user.type(screen.getByRole('combobox'), 'kab');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
+  });
+
+  describe('a list left open over the page', () => {
+    const page = (onChange = vi.fn(), onOutside = vi.fn()) => render(
+      <>
+        <FoodTagInput items={[]} onChange={onChange} foods={foods} />
+        <p>Amounts below</p>
+        <button type="button" onClick={onOutside}>Edit Kabocha</button>
+        <input aria-label="Notes" />
+      </>,
+    );
+
+    it('should close when a field further down is tapped, and let that tap through', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const onOutside = vi.fn();
+      page(onChange, onOutside);
+      await user.click(screen.getByRole('combobox'));
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(onOutside).toHaveBeenCalled();
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    // iOS keeps the field focused when the tap lands on plain text: no blur ever comes.
+    it('should close on a tap outside it even when the field keeps its focus', async () => {
+      const user = userEvent.setup();
+      page();
+      await user.click(screen.getByRole('combobox'));
+
+      fireEvent.pointerDown(screen.getByText('Amounts below'));
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox')).toHaveFocus();
+    });
+
+    it('should close when focus moves on to another field', async () => {
+      const user = userEvent.setup();
+      page();
+      await user.type(screen.getByRole('combobox'), 'kab');
+
+      await user.tab();
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    it('should open again when the still-focused field is tapped', async () => {
+      const user = userEvent.setup();
+      page();
+      await user.click(screen.getByRole('combobox'));
+      fireEvent.pointerDown(screen.getByText('Amounts below'));
+
+      await user.click(screen.getByRole('combobox'));
+
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
   });
 
   it('should remove an item when its chip remove button is pressed', async () => {
