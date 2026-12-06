@@ -79,8 +79,6 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
       // The form may have changed during the analysis: read its context now, keep the catalog as sent.
       const draft = toVoiceDraft(res, {
         ...latest.current.context, catalog, now: new Date(), saidAt,
-        // Photos never show what was eaten: no amount is asked, as for a food added by hand.
-        ...(input.kind === 'images' ? { defaultAmounts: true as const } : {}),
       });
       busy.current = false;
       lastInput.current = null;

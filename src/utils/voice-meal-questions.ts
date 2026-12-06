@@ -1,7 +1,6 @@
 import type { FoodUnit, MealItem } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
-import { newMealItem } from './natural-unit';
 
 /**
  * Amounts offered when one must be asked: in the unit said when only its number was off (over the
@@ -48,11 +47,6 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   // A kept amount was checked against the model's guess: 30 baby senbei are not 30 shoyu senbei.
   const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
   if (kept) return { done: toRow(a.choice, q, kept.quantity, kept.unit) };
-  if (q.defaultAmount) {
-    // Photos: no amount step; the picked food starts at its default, as when added by hand.
-    const { quantity, unit } = newMealItem({ id: a.choice.foodId, name: a.choice.name, unit: a.choice.unit });
-    return { done: toRow(a.choice, q, quantity, unit) };
-  }
   const next: VoiceQuestion = { ...q, food: a.choice, amountOpen: true };
   delete next.pick;
   delete next.quantity;

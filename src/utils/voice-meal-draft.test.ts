@@ -1296,7 +1296,7 @@ describe('comparable', () => {
   });
 });
 
-describe('toVoiceDraft with defaultAmounts (photos)', () => {
+describe('toVoiceDraft for photos', () => {
   const PHOTO_CATALOG: CatalogEntry[] = [
     ...CATALOG,
     { id: 'senbei', name: 'Baby senbei', usageCount: 2, introduced: true, allergens: [], unit: 'piece', gramsPerPiece: 2 },
@@ -1304,10 +1304,10 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
     { id: 'udon-boiled', name: 'Udon, boiled', usageCount: 3, introduced: true, allergens: ['wheat'] },
     { id: 'udon-dried', name: 'Udon, dried', usageCount: 0, introduced: true, allergens: ['wheat'] },
   ];
-  const photo = (over: Partial<DraftContext> = {}) => ctx({ catalog: PHOTO_CATALOG, defaultAmounts: true, ...over });
+  const photo = (over: Partial<DraftContext> = {}) => ctx({ catalog: PHOTO_CATALOG, ...over });
   const noAmount = { quantity: null, unit: null } as const;
 
-  it('should give a known food without an amount its default amount, as when added by hand', () => {
+  it('should ask how much of a known food the photo gave no amount for, in its natural unit', () => {
     const d = toVoiceDraft(res({
       items: [
         item({ heard: 'にんじん', ...noAmount }),
@@ -1315,51 +1315,48 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
         item({ heard: 'ミルク', foodId: 'formula', ...noAmount, acceptance: 'all' }),
       ],
     }), photo());
-    expect(d.ready).toEqual([
-      { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp' },
-      { foodId: 'senbei', name: 'Baby senbei', quantity: 1, unit: 'piece' },
-      { foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml', acceptance: 'all' },
+    expect(d.ready).toEqual([]);
+    expect(d.questions.map((q) => [q.food?.foodId, q.amountOpen, q.unit])).toEqual([
+      ['carrot', true, undefined], ['senbei', true, 'piece'], ['formula', true, 'ml'],
     ]);
-    expect(d.questions).toEqual([]);
-    expect(d.hints).toEqual(['default-amounts']);
-  });
-
-  it('should keep an amount the photo gave, without the defaults hint', () => {
-    const d = toVoiceDraft(res({ items: [item({ quantity: 2, unit: 'tsp' })] }), photo());
-    expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' }]);
     expect(d.hints).toEqual([]);
   });
 
-  it('should still ask which variant, without an amount step', () => {
+  it('should keep an amount the photo gave', () => {
+    const d = toVoiceDraft(res({ items: [item({ quantity: 2, unit: 'tsp' })] }), photo());
+    expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' }]);
+    expect(d.questions).toEqual([]);
+    expect(d.hints).toEqual([]);
+  });
+
+  it('should ask which variant, then the amount', () => {
     const d = toVoiceDraft(res({
       items: [item({ heard: '全卵', foodId: 'egg-whole-boiled', alternatives: ['egg-yolk'], ...noAmount })],
     }), photo());
-    expect(d.ready).toEqual([]);
     const [q] = d.questions;
     expect(q.pick?.kind).toBe('variant');
-    expect(q.amountOpen).toBe(false);
-    expect(q.defaultAmount).toBe(true);
-    expect(q).not.toHaveProperty('unit');
-    expect(q).not.toHaveProperty('quantity');
-    expect(d.hints).toEqual(['default-amounts']);
+    expect(q.amountOpen).toBe(true);
+    expect(q).not.toHaveProperty('defaultAmount');
+    expect(d.hints).toEqual([]);
   });
 
-  it('should still ask about an unknown food, without an amount step', () => {
+  it('should ask about an unknown food, then the amount', () => {
     const d = toVoiceDraft(res({
       items: [item({ heard: 'かぼちゃペースト', foodId: null, newFoodName: 'Pumpkin paste', ...noAmount })],
     }), photo());
     const [q] = d.questions;
     expect(q.pick?.kind).toBe('unknown');
-    expect(q.amountOpen).toBe(false);
-    expect(q.defaultAmount).toBe(true);
+    expect(q.amountOpen).toBe(true);
   });
 
-  it('should leave a voice draft as it was without the flag', () => {
-    const d = toVoiceDraft(res({ items: [item({ ...noAmount })] }), ctx({ catalog: PHOTO_CATALOG }));
-    expect(d.ready).toEqual([]);
-    expect(d.questions[0].amountOpen).toBe(true);
-    expect(d.questions[0]).not.toHaveProperty('defaultAmount');
-    expect(d.hints).toEqual([]);
+  // Seen in review: a food matched outright is now an amount question, not a ready row.
+  it('should not hint a label allergen carried by a food it asks the amount of', () => {
+    const d = toVoiceDraft(res({
+      items: [item({ heard: 'Udon, boiled', foodId: 'udon-boiled', ...noAmount })], labelAllergens: ['wheat'],
+    }), photo());
+    expect(d.questions[0].food?.foodId).toBe('udon-boiled');
+    expect(d).not.toHaveProperty('labelAllergens');
+    expect(d.hints).not.toContain('label-allergens');
   });
 
   describe('label allergens', () => {
@@ -1419,19 +1416,23 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
       });
     });
 
-    it('should give a 1-piece row carrying the product once Add is picked', () => {
+    it('should ask in pieces once Add is picked, and carry the product to the row', () => {
       const d = toVoiceDraft(res({ items: [productItem(product())] }), photo());
-      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
-        foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'piece', product: product(),
+      const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
+      expect(amountUnit(asked)).toBe('piece');
+      expect(answerQuestion(asked, { type: 'amount', quantity: 2 }).done).toEqual({
+        foodId: slugify(NAME), name: NAME, quantity: 2, unit: 'piece', product: product(),
       });
     });
 
-    it('should give a 1 tsp row to a product whose label gives no piece weight', () => {
+    it('should ask in teaspoons a product whose label gives no piece weight', () => {
       const unweighed = product({ unit: undefined, gramsPerPiece: null });
       const d = toVoiceDraft(res({ items: [productItem(unweighed)] }), photo());
       expect(addChoice(d)).not.toHaveProperty('unit');
       expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
-      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
+      const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
+      expect(amountUnit(asked)).toBe('tsp');
+      expect(answerQuestion(asked, { type: 'amount', quantity: 1 }).done).toEqual({
         foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'tsp', product: unweighed,
       });
     });
@@ -1452,8 +1453,10 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
       const d = toVoiceDraft(res({ items: [productItem(drink)] }), photo());
       expect(addChoice(d)).toMatchObject({ unit: 'ml' });
       expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
-      expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done)
-        .toMatchObject({ quantity: 50, unit: 'ml', product: drink });
+      const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
+      expect(amountUnit(asked)).toBe('ml');
+      expect(answerQuestion(asked, { type: 'amount', quantity: 100 }).done)
+        .toMatchObject({ quantity: 100, unit: 'ml', product: drink });
     });
 
     it('should not mark a product that will not count as counted from its label', () => {
@@ -1544,7 +1547,8 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
       const d = toVoiceDraft(res({
         items: [item({ heard: 'せんべい', foodId: 'senbei', ...noAmount, product: product() })],
       }), photo());
-      expect(d.ready).toEqual([{ foodId: 'senbei', name: 'Baby senbei', quantity: 1, unit: 'piece' }]);
+      expect(d.questions[0].food).toEqual({ foodId: 'senbei', name: 'Baby senbei', label: 'Baby senbei', unit: 'piece', gramsPerPiece: 2 });
+      expect(d.questions[0].food).not.toHaveProperty('product');
     });
   });
 });

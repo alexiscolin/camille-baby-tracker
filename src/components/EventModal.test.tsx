@@ -1110,7 +1110,7 @@ describe('EventModal — dictating a meal', () => {
     };
     const NAME = 'Rice cracker, apple, iron-fortified';
     const asked = (product: ProductLabel): VoiceQuestion => ({
-      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: true,
       pick: { kind: 'unknown', choices: [{
         foodId: 'rice-cracker-apple-iron-fortified', name: NAME, label: `Add “${NAME}”`, isNew: true,
         ...(product.unit === 'piece' && product.gramsPerPiece !== null ? { unit: 'piece' as const, gramsPerPiece: product.gramsPerPiece } : {}),
@@ -1132,6 +1132,9 @@ describe('EventModal — dictating a meal', () => {
       dictate({ questions: [asked(product)] });
       const question = screen.getByRole('group', { name: '« りんごハイハイン » — not in your list' });
       await user.click(within(question).getByRole('button', { name: `Add “${NAME}”` }));
+      // Then how much she ate, in the unit its label counts it in.
+      const counted = product.unit === 'ml' ? '50 ml' : product.unit === 'piece' && product.gramsPerPiece !== null ? '1 piece' : '1 tsp';
+      await user.click(screen.getByRole('button', { name: counted }));
       await user.click(screen.getByRole('button', { name: /^save$/i }));
     }
 

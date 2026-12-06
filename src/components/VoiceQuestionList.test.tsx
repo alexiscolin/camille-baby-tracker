@@ -132,7 +132,7 @@ describe('VoiceQuestionList', () => {
     const ADD = 'Add “Rice cracker, apple”';
     const senbei: FoodChoice = { foodId: 'senbei', name: 'Baby senbei', label: 'Baby senbei' };
     const asked = (p: ProductLabel, others: FoodChoice[] = []): VoiceQuestion => ({
-      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: false, defaultAmount: true,
+      id: 'q-senbei', heard: 'りんごハイハイン', amountOpen: true,
       pick: { kind: 'unknown', choices: [...others, {
         foodId: 'rice-cracker-apple', name: 'Rice cracker, apple', label: ADD, isNew: true, product: p,
       }] },
