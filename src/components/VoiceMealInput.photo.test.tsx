@@ -160,7 +160,8 @@ describe('VoiceMealInput with photos', () => {
     expect(visibleText("Couldn't read photo 2. Remove it or pick another.")).toBeInTheDocument();
   });
 
-  it('should say Read and show the label hint', async () => {
+  // The lines and questions under the form already say what the photos gave.
+  it('should not repeat what the photos read, and show the label hint', async () => {
     const user = userEvent.setup();
     const { rerenderWith } = renderInput(voiceState());
     pick(images(1));
@@ -172,8 +173,10 @@ describe('VoiceMealInput with photos', () => {
     // As the hook does: the draft reaches the form (which empties the tray), then the phase is done.
     act(() => mockUseVoiceMeal.mock.calls.at(-1)![0].onDraft(draft));
     rerenderWith(voiceState({ phase: 'done', lastDraft: draft }));
-    expect(visibleText(/Read:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Read:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pouch: うどん/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Heard:/)).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Photos read.');
     expect(visibleText('Label also lists: soy, salmon roe — not added as foods.')).toBeInTheDocument();
   });
 

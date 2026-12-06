@@ -32,6 +32,15 @@ const UNIT_LABELS: Record<FoodUnit, string> = {
   piece: 'piece',
 };
 
+/** What she ate, short enough for one row of a phone: the full labels show on the row itself. */
+const ACCEPTANCES = ['all', 'most', 'half', 'taste', 'refused'] as const satisfies readonly Acceptance[];
+const ACCEPTANCE_SHORT: Record<Acceptance, string> = {
+  all: 'All',
+  most: 'Most',
+  half: 'Half',
+  taste: 'A taste',
+  refused: 'Refused',
+};
 
 const SEVERITIES = ['mild', 'moderate', 'severe'] as const satisfies readonly ReactionSeverity[];
 const SEVERITY_LABELS: Record<ReactionSeverity, string> = {
@@ -257,41 +266,25 @@ export function MealFields({
                       onChange={(e) => patchItem(index, { quantity: Math.max(0, Number(e.target.value) || 0) })}
                     />
                   </div>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor={`${baseId}-unit-${index}`}>
-                      Unit
-                    </label>
-                    <select
-                      id={`${baseId}-unit-${index}`}
+                  <div className={styles.field} role="group" aria-labelledby={`${baseId}-unit-${index}`}>
+                    <span id={`${baseId}-unit-${index}`} className={styles.label}>Unit</span>
+                    <SegmentedControl
+                      options={UNITS.filter((unit) => unit !== 'piece' || item.unit === 'piece'
+                        || canCountPieces(item, foodById.get(item.foodId)))}
                       value={item.unit}
-                      onChange={(e) => patchItem(index, { unit: e.target.value as FoodUnit })}
-                    >
-                      {UNITS.filter((unit) => unit !== 'piece' || item.unit === 'piece'
-                        || canCountPieces(item, foodById.get(item.foodId))).map((unit) => (
-                        <option key={unit} value={unit}>{UNIT_LABELS[unit]}</option>
-                      ))}
-                    </select>
+                      onChange={(unit) => patchItem(index, { unit })}
+                      labels={UNIT_LABELS}
+                    />
                   </div>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor={`${baseId}-acc-${index}`}>
-                      Acceptance
-                    </label>
-                    <select
-                      id={`${baseId}-acc-${index}`}
-                      value={item.acceptance ?? ''}
-                      onChange={(e) =>
-                        patchItem(index, {
-                          acceptance: e.target.value
-                            ? (e.target.value as Acceptance)
-                            : undefined,
-                        })
-                      }
-                    >
-                      <option value="">Not recorded</option>
-                      {(Object.keys(ACCEPTANCE_LABELS) as Acceptance[]).map((value) => (
-                        <option key={value} value={value}>{ACCEPTANCE_LABELS[value]}</option>
-                      ))}
-                    </select>
+                  <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
+                    <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
+                    {/* Nothing chosen is "not recorded": tapping the chosen answer again clears it. */}
+                    <SegmentedControl<Acceptance | 'none'>
+                      options={ACCEPTANCES}
+                      value={item.acceptance ?? 'none'}
+                      onChange={(next) => patchItem(index, { acceptance: next === item.acceptance ? undefined : (next as Acceptance) })}
+                      labels={ACCEPTANCE_SHORT}
+                    />
                   </div>
                 </div>
               )}

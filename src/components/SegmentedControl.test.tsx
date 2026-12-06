@@ -46,4 +46,15 @@ describe('SegmentedControl', () => {
     const inactiveBtn = screen.getByText('a');
     expect(inactiveBtn.className).not.toContain('segmentActive');
   });
+
+  it('should say which option is chosen, and never submit the form it sits in', async () => {
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    const onChange = vi.fn();
+    render(<form onSubmit={onSubmit}><SegmentedControl options={['a', 'b'] as const} value="a" onChange={onChange} /></form>);
+    expect(screen.getByRole('button', { name: 'a' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'b' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'b' }));
+    expect(onChange).toHaveBeenCalledWith('b');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
