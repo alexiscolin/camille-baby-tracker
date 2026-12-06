@@ -19,6 +19,8 @@ function SegmentedControlInner<T extends string>({
       {options.map((option) => (
         <button
           key={option}
+          type="button"
+          aria-pressed={value === option}
           className={`${styles.segmentBtn} ${value === option ? styles.segmentActive : ''}`}
           onClick={() => onChange(option)}
         >

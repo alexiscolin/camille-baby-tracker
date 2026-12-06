@@ -191,6 +191,34 @@ describe('MealFields', () => {
     expect(onItemsChange.mock.calls.at(-1)?.[0][0].quantity).toBe(0);
   });
 
+  // No menus: the same one-tap controls as the meal slot and the reaction's severity.
+  it('should set a typed row\'s unit and what she ate in one tap each, with no menu', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const items = [{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' }] as MealItem[];
+    const { container } = render(<MealFields {...base} items={items} onItemsChange={onItemsChange} />);
+    await user.click(screen.getByRole('button', { name: /edit kabocha/i }));
+    expect(container.querySelector('select')).toBeNull();
+    await user.click(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'g' }));
+    expect(onItemsChange).toHaveBeenLastCalledWith([{ ...items[0], unit: 'g' }]);
+    const ate = screen.getByRole('group', { name: 'Acceptance' });
+    expect(within(ate).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Most', 'Half', 'A taste', 'Refused']);
+    await user.click(within(ate).getByRole('button', { name: 'Half' }));
+    expect(onItemsChange).toHaveBeenLastCalledWith([{ ...items[0], acceptance: 'half' }]);
+  });
+
+  it('should leave what she ate not recorded when its answer is tapped again', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const items = [{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp', acceptance: 'half' }] as MealItem[];
+    render(<MealFields {...base} items={items} onItemsChange={onItemsChange} />);
+    await user.click(screen.getByRole('button', { name: /edit kabocha/i }));
+    const half = within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'Half' });
+    expect(half).toHaveAttribute('aria-pressed', 'true');
+    await user.click(half);
+    expect(onItemsChange.mock.lastCall![0][0].acceptance).toBeUndefined();
+  });
+
   it('should keep per-item detail collapsed until the chip is tapped', async () => {
     const user = userEvent.setup();
     const items = [
@@ -276,18 +304,18 @@ describe('MealFields', () => {
     const saved = { id: 'senbei-apple', name: 'Rice cracker', group: 'grain', usageCount: 1, nutrientSource: 'manual', nutrients: IRON } as Food;
     const unitOptions = (name: string) => {
       fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
-      return within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+      return within(screen.getByRole('group', { name: 'Unit' })).getAllByRole('button').map((b) => b.textContent);
     };
 
     it('should not offer pieces of a saved product without a piece weight', () => {
       render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp' }]} />);
-      expect(unitOptions('Rice cracker')).toEqual(['tsp', 'g', 'ml']);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml']);
     });
 
     it('should not offer pieces of a product read from a photo, not yet saved, without a piece weight', () => {
       const product: ProductLabel = { group: 'grain', allergens: [], nutrients: IRON, gramsPerPiece: null };
       render(<MealFields {...base} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp', product }]} />);
-      expect(unitOptions('Rice cracker')).toEqual(['tsp', 'g', 'ml']);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml']);
     });
 
     it('should offer pieces of a product with a piece weight, and of a custom food', () => {

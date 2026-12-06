@@ -1637,11 +1637,11 @@ describe('EventModal — acceptance and exposure', () => {
       expect(writes[0]).not.toHaveProperty('usageCount');
     });
 
-    it('should count the exposure once when the acceptance select of a refused row is changed to all', async () => {
+    it('should count the exposure once when a refused row is changed to all', async () => {
       const user = userEvent.setup();
       render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
       await user.click(screen.getByRole('button', { name: 'Edit Liver' }));
-      await user.selectOptions(screen.getByLabelText('Acceptance'), 'all');
+      await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
       await user.click(screen.getByRole('button', { name: /^update$/i }));
 
       const writes = updatesFor('liver');

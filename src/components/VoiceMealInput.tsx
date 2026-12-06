@@ -255,9 +255,12 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   const hints = (lastDraft?.hints ?? [])
     .map((hint) => ({ hint, text: hintText(hint, lastDraft) }))
     .filter((h): h is { hint: VoiceHint; text: string } => h.text !== null);
-  // A dictation is heard; photos are read.
-  const resultLabel = lastKind === 'photo' ? 'Read:' : 'Heard:';
-  const heard = lastDraft?.transcript ? `${resultLabel} « ${lastDraft.transcript} »` : '';
+  // A dictation is said back, so a misheard word shows before Save. What photos read is already
+  // on screen as the rows, lines and questions it became: said again, it is only noise.
+  const heard = lastKind === 'photo'
+    ? 'Photos read.'
+    : lastDraft?.transcript ? `Heard: « ${lastDraft.transcript} »` : '';
+  const shownTranscript = lastKind === 'photo' ? '' : lastDraft?.transcript ?? '';
   const message = phase === 'error' && error ? errorMessage(error, voice.unreadablePhoto, lastKind) : '';
   // One input at a time: while photos wait, they own the panel, errors about them included, so
   // Cancel and Remove stay at hand; Dictate and Type wait for the tray to empty.
@@ -358,12 +361,12 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           onAnalyse={analysePhotos}
         />
       );
-    } else if (phase === 'done' && (heard || hints.length > 0)) {
+    } else if (phase === 'done' && (shownTranscript || hints.length > 0)) {
       panel = (
         <div className={styles.result}>
-          {lastDraft?.transcript && (
+          {shownTranscript && (
             <p className={styles.heard}>
-              <span className={styles.heardLabel}>{resultLabel}</span> « {lastDraft.transcript} »
+              <span className={styles.heardLabel}>Heard:</span> « {shownTranscript} »
             </p>
           )}
           {hints.length > 0 && (
