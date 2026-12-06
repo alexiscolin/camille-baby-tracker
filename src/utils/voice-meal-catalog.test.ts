@@ -10,6 +10,16 @@ function food(partial: Pick<Food, 'id' | 'name' | 'usageCount'> & Partial<Food>)
 const okayuSeed = FOOD_SEED.find((s) => s.id === 'okayu-7x')!;
 
 describe('buildCatalog', () => {
+  // What a photo meal sizes a plausible amount from: only a seed row has grams per teaspoon.
+  it("should carry a seed row's portion fields, for a seed food or a family food that has one", () => {
+    const kabocha = FOOD_SEED.find((s) => s.id === 'kabocha')!;
+    const catalog = buildCatalog([food({ id: 'kabocha', name: 'Kabocha', usageCount: 4 }), food({ id: 'mine', name: 'Mine', usageCount: 1, group: 'vegetable' })], FOOD_SEED);
+    const portion = { id: 'kabocha', group: kabocha.group, allergens: kabocha.allergens, gramsPerTsp: kabocha.gramsPerTsp, energyKcal: kabocha.nutrients.energyKcal };
+    expect(catalog.find((e) => e.id === 'kabocha')!.portion).toEqual(portion);
+    expect(catalog.find((e) => e.id === 'okayu-7x')!.portion).toMatchObject({ group: 'grain', gramsPerTsp: okayuSeed.gramsPerTsp });
+    expect(catalog.find((e) => e.id === 'mine')).not.toHaveProperty('portion');
+  });
+
   it('should list every seed food once with usage 0', () => {
     const catalog = buildCatalog([], FOOD_SEED);
     expect(catalog).toHaveLength(FOOD_SEED.length);

@@ -77,8 +77,10 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
       const res = await analyseInput(input, () => formatCatalogLines(catalog), controller.signal);
       if (mine !== token.current) return;
       // The form may have changed during the analysis: read its context now, keep the catalog as sent.
+      // Only photos are given plausible amounts: a spoken amount beats an invented one.
+      const { stage, ...context } = latest.current.context;
       const draft = toVoiceDraft(res, {
-        ...latest.current.context, catalog, now: new Date(), saidAt,
+        ...context, ...(input.kind === 'images' && stage ? { stage } : {}), catalog, now: new Date(), saidAt,
       });
       busy.current = false;
       lastInput.current = null;

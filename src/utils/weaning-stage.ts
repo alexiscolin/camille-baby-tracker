@@ -8,12 +8,16 @@ export const STAGE_LABELS: Record<WeaningStage, string> = {
   4: 'Stage 4 · 完了期 · 12-18 months',
 };
 
-/** Returns null before weaning normally starts at 5 months. */
-export function getWeaningStage(birthDate: Date, on: Date = new Date()): WeaningStage | null {
-  const months = differenceInMonths(on, birthDate);
+/** The stage at an age in whole months; null before weaning normally starts at 5 months. */
+export function stageAtMonths(months: number): WeaningStage | null {
   if (months < 5) return null;
   if (months < 7) return 1;
   if (months < 9) return 2;
   if (months < 12) return 3;
   return 4;
+}
+
+/** Returns null before weaning normally starts at 5 months. */
+export function getWeaningStage(birthDate: Date, on: Date = new Date()): WeaningStage | null {
+  return stageAtMonths(differenceInMonths(on, birthDate));
 }

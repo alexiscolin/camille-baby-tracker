@@ -7,6 +7,7 @@ import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
 import { canCountPieces } from '../../utils/meal-nutrition';
+import { stageAtMonths } from '../../utils/weaning-stage';
 import { MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
@@ -137,6 +138,7 @@ export function MealFields({
   // Rows and open questions share the meal's 12 slots: a dictation never fills more than is
   // left, and the Foods input stops early enough for every question to still become a row.
   const freeSlots = MAX_MEAL_ITEMS - questions.length;
+  const stage = ageMonths === undefined ? null : stageAtMonths(ageMonths);
   const voiceContext = {
     existingFoodIds: [
       ...items.map((item) => item.foodId),
@@ -146,6 +148,7 @@ export function MealFields({
     allowSlotTime: voice.allowSlotTime,
     formDay: voice.formDay,
     formTime: voice.formTime,
+    ...(stage ? { stage } : {}),
   };
 
   function patchItem(index: number, patch: Partial<MealItem>) {
