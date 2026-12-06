@@ -57,9 +57,13 @@ const PACK_COUNTERS = '袋|包|パック|箱';
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const round = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
-/** Full-width digits and units to ASCII, µ to μ, lower case, no spaces, a decimal comma to a point. */
+/**
+ * Full-width digits and units to ASCII, µ to μ, lower case, no spaces; a comma before three digits
+ * separates thousands (« 1,100mg »), any other between digits is a decimal comma.
+ */
 const normalize = (text: string) =>
-  text.normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/(\d),(\d)/g, '$1.$2');
+  text.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+    .replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d)/g, '$1.$2');
 
 /** A printed value in its canonical unit: null when not printed, 'bad' when it cannot be one number. */
 function readValue(raw: unknown, key: ValueKey): number | null | 'bad' {
@@ -69,7 +73,7 @@ function readValue(raw: unknown, key: ValueKey): number | null | 'bad' {
   const t = normalize(raw);
   if (t === '' || /^[-ー―‐−]+$/.test(t)) return null;
   if (/^(tr\.?|trace|微量|痕跡)$/.test(t) || t.includes('未満') || t.startsWith('<')) return 0;
-  if (/\d[〜~-]\d/.test(t)) return 'bad';
+  if (/\d[〜~\-–—−]\d/.test(t)) return 'bad';
   const canonical: Canonical = VALUE_UNITS[key];
   if (canonical === 'kcal') {
     const kcal = /(\d+(?:\.\d+)?)kcal/.exec(t);
@@ -79,7 +83,8 @@ function readValue(raw: unknown, key: ValueKey): number | null | 'bad' {
     const bare = /^(\d+(?:\.\d+)?)$/.exec(t);
     return bare ? Number(bare[1]) : 'bad';
   }
-  const m = /^(\d+(?:\.\d+)?)(mg|μg|mcg|ug|g|iu)?/.exec(t);
+  // The whole text is the value: « 31% » or « 0.68mg相当 » is not one.
+  const m = /^(\d+(?:\.\d+)?)(mg|μg|mcg|ug|g|iu)?$/.exec(t);
   if (!m) return 'bad';
   const value = Number(m[1]);
   const unit = m[2];
@@ -108,32 +113,52 @@ const wholeCount = (text: string | undefined) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-/** The basis as printed: its grams or ml, and its piece count when it gives one (« 1袋(3.4g・2枚) » → 3.4 g, 2). */
-function readBasis(raw: unknown): { amount: number | null; ml: boolean; pieces: number | null } {
-  if (typeof raw !== 'string') return { amount: null, ml: false, pieces: null };
+/**
+ * The basis as printed: its grams or ml, its piece count when it gives one (« 1袋(3.4g・2枚) » →
+ * 3.4 g, 2), and whether it is one bag or pack. A prepared column's basis is its ml when it gives
+ * both (« 粉末13g(調乳液100ml)当たり »): the values are for the prepared food.
+ */
+function readBasis(raw: unknown, prepared: boolean): { amount: number | null; ml: boolean; pieces: number | null; pack: boolean } {
+  if (typeof raw !== 'string') return { amount: null, ml: false, pieces: null, pack: false };
   const t = normalize(raw);
-  const amount = /(\d+(?:\.\d+)?)(ml|g)(?![a-z])/.exec(t);
+  const ml = /(\d+(?:\.\d+)?)ml/.exec(t);
+  const amount = (prepared ? ml : null) ?? /(\d+(?:\.\d+)?)(ml|g)(?![a-z])/.exec(t);
   const pieces = new RegExp(`(\\d+(?:\\.\\d+)?)(?:${PIECE_COUNTERS})`).exec(t);
   return {
     amount: amount ? Number(amount[1]) : null,
-    ml: amount?.[2] === 'ml',
+    ml: amount !== null && (amount === ml || amount[2] === 'ml'),
     pieces: pieces ? wholeCount(pieces[1]) : null,
+    pack: new RegExp(PACK_COUNTERS).test(t),
   };
 }
 
-/** The weight of one piece from 内容量: « 40g(2枚×12袋) » → 40 g / 24. Null without grams and a piece count. */
+const PIECES = `(?:${PIECE_COUNTERS})(?:入り?)?`;
+const PACKS = `(?:${PACK_COUNTERS})(?:入り?)?`;
+
+/**
+ * The weight of one piece from 内容量: « 40g(2枚入×12袋) » → 40 g / 24; « 3.4g×12袋(24枚) » →
+ * 40.8 g / 24. Null without grams and a piece count, and when the count may be per bag or in all
+ * (« 40g(12袋、1袋あたり2枚) »): a piece weighed 12 times too much is worse than none. A piece
+ * never weighs more than the bag it comes in.
+ */
 function contentPieceGrams(raw: unknown): number | null {
   if (typeof raw !== 'string') return null;
   const t = normalize(raw);
-  const grams = /(\d+(?:\.\d+)?)g(?![a-z])/.exec(t);
-  if (!grams) return null;
-  const piecesPerPack = new RegExp(`(\\d+)(?:${PIECE_COUNTERS})[×x*](\\d+)(?:${PACK_COUNTERS})`).exec(t)
-    ?? new RegExp(`(\\d+)(?:${PACK_COUNTERS})[×x*](\\d+)(?:${PIECE_COUNTERS})`).exec(t);
+  const bag = new RegExp(`(\\d+(?:\\.\\d+)?)g[×x*](\\d+)${PACKS}`).exec(t);
+  const bagGrams = bag ? Number(bag[1]) : null;
+  const first = /(\d+(?:\.\d+)?)g(?![a-z])/.exec(t);
+  const total = bag ? Number(bag[1]) * Number(bag[2]) : first ? Number(first[1]) : null;
+  if (total === null) return null;
+  const perPack = new RegExp(`(\\d+)${PIECES}[×x*](\\d+)${PACKS}`).exec(t)
+    ?? new RegExp(`(\\d+)${PACKS}[×x*](\\d+)${PIECES}`).exec(t);
   const counts = [...t.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)(?:${PIECE_COUNTERS})`, 'g'))];
-  const pieces = piecesPerPack
-    ? Number(piecesPerPack[1]) * Number(piecesPerPack[2])
-    : counts.length === 1 ? wholeCount(counts[0][1]) : null;
-  return pieces ? Number(grams[1]) / pieces : null;
+  const single = counts.length === 1 ? wholeCount(counts[0][1]) : null;
+  // One count of pieces beside bags says pieces in all only when a bag's weight can check it.
+  const pieces = perPack ? Number(perPack[1]) * Number(perPack[2])
+    : new RegExp(PACK_COUNTERS).test(t) && bagGrams === null ? null : single;
+  if (!pieces) return null;
+  const grams = total / pieces;
+  return bagGrams !== null && grams > bagGrams ? null : grams;
 }
 
 const inPieceRange = (g: number | null): g is number => g !== null && g >= MIN_PIECE_GRAMS && g <= MAX_PIECE_GRAMS;
@@ -200,12 +225,14 @@ export function parseProductLabel(raw: unknown): ProductLabel | null {
   const group = raw.group;
   if (typeof group !== 'string' || !(FOOD_GROUPS as readonly string[]).includes(group)) return null;
 
-  const basis = readBasis(raw.basis);
+  const basis = readBasis(raw.basis, raw.prepared === true);
   const contentGrams = basis.ml ? null : contentPieceGrams(raw.content);
   // A basis of pieces printed without grams (« 1枚あたり ») weighs what 内容量 gives a piece.
   const basisGrams = basis.amount ?? (basis.pieces !== null && contentGrams !== null ? basis.pieces * contentGrams : null);
   const fromBasis = !basis.ml && basis.amount !== null && basis.pieces !== null ? basis.amount / basis.pieces : null;
-  const pieceGrams = basis.ml ? null : fromBasis ?? contentGrams;
+  // A piece never weighs more than the one bag the basis is for (« 1袋(3.4g)当たり »).
+  const fitsBag = (g: number | null) => (g !== null && basis.pack && basis.amount !== null && g > basis.amount ? null : g);
+  const pieceGrams = basis.ml ? null : fromBasis ?? fitsBag(contentGrams);
   const gramsPerPiece = inPieceRange(pieceGrams) ? round(pieceGrams, 3) : null;
   const unit: SeedUnit | undefined = basis.ml ? 'ml' : gramsPerPiece !== null ? 'piece' : undefined;
 
@@ -217,10 +244,13 @@ export function parseProductLabel(raw: unknown): ProductLabel | null {
         : toNutrients(values, basisGrams);
 
   const nameJa = typeof raw.nameJa === 'string' ? raw.nameJa.trim().slice(0, MAX_NAME_LENGTH) : '';
+  const allergens = readAllergens(raw.allergens);
   const label: ProductLabel = {
     ...(nameJa ? { nameJa } : {}),
     group: group as FoodGroup,
-    allergens: readAllergens(raw.allergens),
+    // Seen live: a photo of the front alone read as « no allergens ». The allergen box sits beside
+    // the nutrition table on the back: without the table, an empty list is not knowledge.
+    allergens: nothingPrinted && allergens?.length === 0 ? null : allergens,
     nutrients: 'nutrients' in reading ? reading.nutrients : null,
     ...(unit ? { unit } : {}),
     gramsPerPiece,

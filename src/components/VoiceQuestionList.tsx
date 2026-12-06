@@ -29,12 +29,15 @@ function questionLine(q: VoiceQuestion): string | null {
 /** Three significant digits: 382 kcal, 6.5 kcal, 0.34 mg. */
 const shown = (n: number) => String(Number(n.toPrecision(3)));
 
-/** Why a product won't count, and what to do about it when the parent can. */
+/**
+ * Why a product won't count, and what to do about it when the parent can: before adding it, since
+ * a saved product is not completed by a later photo.
+ */
 const ISSUE_LINES: Record<LabelIssue, string> = {
-  'no-table': "No nutrition table on the photos: it won't count in the nutrient charts. Add a photo of the back to count it.",
+  'no-table': "No nutrition table on the photos: it won't count in the nutrient charts. To count it, remove this and add photos of the front and back together.",
   'no-weight': "The table gives no serving weight: it won't count in the nutrient charts.",
   powder: "The table is for the powder, not the prepared food: it won't count in the nutrient charts.",
-  unreadable: "The table didn't read cleanly: it won't count in the nutrient charts. Retake the back, flat and sharp.",
+  unreadable: "The table didn't read cleanly: it won't count in the nutrient charts. To count it, remove this and retake the back, flat and sharp, with the front.",
 };
 
 /** The pack's own line, on its own basis, so it reads as the pack does: energy, then iron, calcium and vitamin D when printed. */

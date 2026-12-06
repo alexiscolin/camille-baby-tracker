@@ -123,10 +123,10 @@ numbers, downstream code, test strength, the live model on synthetic labels) fou
   calcium and vitamin D only when printed and above 0; `${basis}` as printed.
 - `Counted as ${g} g a piece.` | `Counted in ml.` | `No piece weight on the pack: counted in teaspoons.`
 - `Label allergens: ${list}.` | `Label allergens: none.` | `Allergen list not on the photos: check the pack before adding.`
-- Won't count: `No nutrition table on the photos: it won't count in the nutrient charts. Add a photo of the back to count it.`
+- Won't count: `No nutrition table on the photos: it won't count in the nutrient charts. To count it, remove this and add photos of the front and back together.`
   | `The table gives no serving weight: it won't count in the nutrient charts.`
   | `The table is for the powder, not the prepared food: it won't count in the nutrient charts.`
-  | `The table didn't read cleanly: it won't count in the nutrient charts. Retake the back, flat and sharp.`
+  | `The table didn't read cleanly: it won't count in the nutrient charts. To count it, remove this and retake the back, flat and sharp, with the front.`
 
 ### Still out of scope
 Editing a saved product's values; completing a saved product from a new photo (a product with an

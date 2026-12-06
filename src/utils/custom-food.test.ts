@@ -20,6 +20,27 @@ describe('inferCustomFood', () => {
     },
   );
 
+  // Final review: a label product named « egg-free » was saved with egg, a false first introduction.
+  it.each([
+    ['卵不使用ボーロ', 'egg'],
+    ['小麦不使用 米粉クッキー', 'wheat'],
+    ['卵・乳・小麦不使用 おせんべい', 'wheat'],
+    ['卵・乳・小麦不使用 おせんべい', 'egg'],
+    ['乳成分不使用 ボーロ', 'milk'],
+    ['Egg-free bolo', 'egg'],
+    ['egg free cookie', 'egg'],
+    ['Cookie, no egg', 'egg'],
+    ['Wheat-free crackers', 'wheat'],
+  ] as const)('should not read %s as %s: the name says it has none', (name, allergen) => {
+    expect(inferCustomFood(name).allergens).not.toContain(allergen);
+  });
+
+  it('should keep an allergen the name says it has beside one it says it has not', () => {
+    expect(inferCustomFood('えびせん 小麦不使用').allergens).toContain('shrimp');
+    expect(inferCustomFood('卵不使用 小麦のクッキー').allergens).toContain('wheat');
+    expect(inferCustomFood('Egg-free wheat cookie').allergens).toContain('wheat');
+  });
+
   it('should not call yakisoba buckwheat', () => {
     const inferred = inferCustomFood('焼きそば');
     expect(inferred.allergens).toContain('wheat');

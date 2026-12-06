@@ -180,10 +180,11 @@ describe('VoiceQuestionList', () => {
     });
 
     it.each([
-      ['no-table', "No nutrition table on the photos: it won't count in the nutrient charts. Add a photo of the back to count it."],
+      // Once added, a product is not completed by a later photo: the way to count it is before adding it.
+      ['no-table', "No nutrition table on the photos: it won't count in the nutrient charts. To count it, remove this and add photos of the front and back together."],
       ['no-weight', "The table gives no serving weight: it won't count in the nutrient charts."],
       ['powder', "The table is for the powder, not the prepared food: it won't count in the nutrient charts."],
-      ['unreadable', "The table didn't read cleanly: it won't count in the nutrient charts. Retake the back, flat and sharp."],
+      ['unreadable', "The table didn't read cleanly: it won't count in the nutrient charts. To count it, remove this and retake the back, flat and sharp, with the front."],
     ] as const)('should say why it will not count, and what to do, when the label is %s', (issue, line) => {
       show(product({ nutrients: null, unit: undefined, gramsPerPiece: null, printed: undefined, issue, allergens: [] }));
       expect(add()).toHaveAccessibleDescription(`${line} Label allergens: none.`);

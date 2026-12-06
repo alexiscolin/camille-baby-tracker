@@ -1483,6 +1483,26 @@ describe('toVoiceDraft with defaultAmounts (photos)', () => {
       expect(choices.map((c) => c.foodId)).toContain(slugify(NAME));
     });
 
+    // Final review: a front read over two lines (a space), or another English name, made a duplicate.
+    it('should offer the saved product found by its printed name, whatever its spacing or English name', () => {
+      const saved: CatalogEntry = {
+        id: 'apple-rice-cracker', name: 'Apple rice cracker', nameJa: '鉄分入りりんごせんべい',
+        usageCount: 1, introduced: true, allergens: ['apple'],
+      };
+      const d = toVoiceDraft(res({ items: [productItem(product({ nameJa: '鉄分入り りんごせんべい' }))] }),
+        photo({ catalog: [...PHOTO_CATALOG, saved] }));
+      const choices = d.questions[0].pick!.choices;
+      expect(choices.some((c) => c.isNew)).toBe(false);
+      expect(choices.map((c) => c.foodId)).toContain('apple-rice-cracker');
+    });
+
+    it('should give one hashed id to a printed name however it is spaced', () => {
+      const other: CatalogEntry = { id: slugify(NAME), name: NAME, usageCount: 1, introduced: true, allergens: [] };
+      const ids = ['鉄分入り りんごせんべい', '鉄分入りりんごせんべい'].map((nameJa) =>
+        addChoice(toVoiceDraft(res({ items: [productItem(product({ nameJa }))] }), photo({ catalog: [...PHOTO_CATALOG, other] }))).foodId);
+      expect(ids[0]).toBe(ids[1]);
+    });
+
     it('should give the same id to a product read twice', () => {
       const other: CatalogEntry = { id: slugify(NAME), name: NAME, usageCount: 1, introduced: true, allergens: [] };
       const ids = [0, 1].map(() => addChoice(toVoiceDraft(res({ items: [productItem(product())] }), photo({ catalog: [...PHOTO_CATALOG, other] }))).foodId);

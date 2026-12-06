@@ -20,6 +20,44 @@ const per100 = (over: Record<string, unknown> = {}) => label({
 
 describe('parseProductLabel', () => {
   describe('basis and piece weight', () => {
+    // Final review, 2026-12-05: 「入」 and a bag weight misread pieces per pack, 4 to 12 times off.
+    it.each([
+      ['2枚入×12袋', '40.8g(2枚入×12袋)', 1.7],
+      ['6枚入り×4袋, the total after', '6枚入×4袋(計48g)', 2],
+      ['a bag weight times bags', '3.4g×12袋(24枚)', 1.7],
+      ['bags times pieces per bag', '40g(12袋×2枚入)', 1.667],
+    ])('should weigh a piece from 内容量 with %s', (_name, content, grams) => {
+      expect(parseProductLabel(per100({ content }))!.gramsPerPiece).toBe(grams);
+    });
+
+    it.each([
+      ['pieces counted per bag, not in all', '40g(12袋、1袋あたり2枚)'],
+      ['a piece heavier than its bag', '3.4g×12袋(2枚)'],
+    ])('should give no piece weight from 内容量 with %s', (_name, content) => {
+      expect(parseProductLabel(per100({ content }))!.gramsPerPiece).toBeNull();
+    });
+
+    it('should never weigh a piece more than the bag its basis names', () => {
+      const p = parseProductLabel(label({ basis: '1袋(3.4g)当たり', content: '40g(2枚)' }))!;
+      expect(p.gramsPerPiece).toBeNull();
+      expect(p.nutrients!.ironMg).toBe(20);
+    });
+
+    it('should scale a serving of pieces with no grams by what 内容量 gives a piece', () => {
+      const p = parseProductLabel(label({ basis: '1食分(2枚)当たり', content: '36g(2枚入×6袋)' }))!;
+      expect(p.gramsPerPiece).toBe(3);
+      expect(p.nutrients!.ironMg).toBeCloseTo(11.33, 2);
+    });
+
+    it('should count a powder from its prepared column in ml when the basis gives both', () => {
+      const p = parseProductLabel(per100({
+        group: 'dairy', basis: '粉末13g(調乳液100ml)当たり', content: '820g', needsPreparing: true, prepared: true,
+        energy: '66kcal', protein: '1.5g', fat: '3.5g', carbohydrate: '7.2g', salt: '0.05g', iron: '0.8mg',
+      }))!;
+      expect(p).toMatchObject({ unit: 'ml', gramsPerPiece: null });
+      expect(p.nutrients).toMatchObject({ energyKcal: 66, ironMg: 0.8 });
+    });
+
     it('should scale a serving to 100 g and weigh a piece from the serving', () => {
       const p = parseProductLabel(label())!;
       expect(p).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7 });
@@ -84,6 +122,11 @@ describe('parseProductLabel', () => {
   });
 
   describe('values as printed', () => {
+    it('should read a thousands separator as one, and a decimal comma as a point', () => {
+      expect(parseProductLabel(per100({ calcium: '1,100mg' }))!.nutrients!.calciumMg).toBe(1100);
+      expect(parseProductLabel(per100({ iron: '0,5mg' }))!.nutrients!.ironMg).toBe(0.5);
+    });
+
     it('should map every printed value to its own nutrient', () => {
       expect(parseProductLabel(per100({
         energy: '361kcal', protein: '4g', fat: '1g', carbohydrate: '85g', fiber: '2g', sugars: '3g', salt: '0.254g',
@@ -139,6 +182,14 @@ describe('parseProductLabel', () => {
   });
 
   describe('a table that does not read cleanly', () => {
+    it.each([
+      ['a percent of a daily value', { iron: '31%' }],
+      ['a value with words after its unit', { iron: '0.68mg相当' }],
+      ['a range with an en dash', { iron: '1.0–3.0mg' }],
+    ])('should not read %s as a value', (_name, over) => {
+      expect(parseProductLabel(per100(over))).toMatchObject({ nutrients: null, issue: 'unreadable' });
+    });
+
     it('should say there is no table when nothing is printed', () => {
       const none = Object.fromEntries(['energy', 'protein', 'fat', 'carbohydrate', 'salt', 'iron'].map((k) => [k, null]));
       const p = parseProductLabel(label({ ...none, basis: null }))!;
@@ -212,6 +263,13 @@ describe('parseProductLabel', () => {
   });
 
   describe('allergens and name', () => {
+    // Seen live: a photo of the front alone gave an empty list. Without its back, nothing is known.
+    it('should take an empty allergen list as unknown when no nutrition table was on the photos', () => {
+      const front = per100({ basis: null, energy: null, protein: null, fat: null, carbohydrate: null, salt: null, iron: null, allergens: [] });
+      expect(parseProductLabel(front)).toMatchObject({ issue: 'no-table', allergens: null });
+      expect(parseProductLabel(per100({ allergens: [] }))!.allergens).toEqual([]);
+    });
+
     it('should drop unknown and repeated allergens, and cap the Japanese name', () => {
       const p = parseProductLabel(label({ allergens: ['apple', 'apple', 'soya', 7], nameJa: 'あ'.repeat(150) }))!;
       expect(p.allergens).toEqual(['apple']);

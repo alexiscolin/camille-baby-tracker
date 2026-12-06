@@ -61,7 +61,7 @@ Product label
 - heard, for a product taken whole: its name as printed on its front.
 - nameJa: the product's name as printed on its front, in its own script; null when the front is not visible.
 - group: what the product mostly is: grain (rice, okayu, bread, noodles, crackers, senbei, cereal), vegetable, fruit, protein (meat, fish, egg, tofu, beans), dairy, fat or other.
-- allergens: this product's own allergen declaration (アレルギー物質, 一部に〇〇を含む, its allergen box), as the keys listed under Label allergens; an empty list when its ingredient list is visible and declares none; null when neither its ingredient list nor its allergen box is visible.
+- allergens: this product's own allergen declaration (アレルギー物質, 一部に〇〇を含む, its allergen box), as the keys listed under Label allergens; an empty list only when its ingredient list or allergen box is visible and declares none; null when neither is visible. A photo of its front alone gives null, never an empty list.
 - basis: the line of its nutrition table (栄養成分表示) saying what the values are for, exactly as printed: 「100gあたり」, 「1袋(3.4g・2枚)あたり」, 「1枚あたり」, 「調乳液100mlあたり」, "per 100 g". null when no table is visible.
 - content: its net contents (内容量) exactly as printed: 「40g(2枚×12袋)」, 「7g×3袋」; null when not visible.
 - needsPreparing: true for a powder, flakes or a freeze-dried food mixed with water or milk before it is eaten (粉ミルク, フォローアップミルク, フレーク, フリーズドライ); else false.

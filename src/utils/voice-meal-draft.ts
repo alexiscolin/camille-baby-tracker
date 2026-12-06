@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import { slugify, stableHash } from './slugify';
+import { nameKey } from './custom-food';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { MealItem, ProductLabel } from '../types/food';
 import type {
@@ -198,33 +199,43 @@ function withNewFood(
 ): FoodChoice[] {
   const name = (item.newFoodName?.trim() || item.heard.trim().replace(LEADING_ARTICLE, ''))
     .slice(0, MAX_FOOD_NAME_LENGTH).trim();
-  const sameId = name ? newFoodId(slugify(name), item.product?.nameJa, catalog, claimed) : '';
-  const existing = catalog.get(sameId);
+  const printed = item.product?.nameJa ? nameKey(item.product.nameJa) : undefined;
+  const sameId = name ? newFoodId(slugify(name), printed, catalog, claimed) : '';
+  // A product already saved is found by its printed name, whatever English name it was given.
+  const existing = (printed ? byPrintedName(printed, catalog) : undefined) ?? catalog.get(sameId);
   // The food the new name would collide with stands for the new food, never for a sibling.
   const choices = toChoices(
     existing && !entries.includes(existing) ? [...entries, existing] : entries,
     siblings.filter((food) => food !== existing),
   );
   if (name && !existing) {
-    claimed.set(sameId, item.product?.nameJa);
+    claimed.set(sameId, printed);
     choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...productFields(item.product) });
   }
   return choices;
 }
 
+/** The catalog food whose printed name is this one (`printed`: its nameKey). */
+function byPrintedName(printed: string, catalog: Map<string, CatalogEntry>): CatalogEntry | undefined {
+  for (const entry of catalog.values()) if (entry.nameJa && nameKey(entry.nameJa) === printed) return entry;
+  return undefined;
+}
+
 /**
- * A new food's id: its name's slug. A product is identified by its printed name, so when another
- * food (of the catalog, or added by an earlier question) has that slug under another printed name
- * (two brands of « Rice cracker »), its id gets a hash of its own: the same product always gets the
- * same one, and a saved product is found again by it.
+ * A new food's id: its name's slug. A product is identified by its printed name (`printed`, its
+ * nameKey), so when another food (of the catalog, or added by an earlier question) has that slug
+ * under another printed name (two brands of « Rice cracker »), its id gets a hash of its own: the
+ * same product always gets the same one.
  */
 function newFoodId(
-  slug: string, nameJa: string | undefined, catalog: Map<string, CatalogEntry>, claimed: Map<string, string | undefined>,
+  slug: string, printed: string | undefined, catalog: Map<string, CatalogEntry>, claimed: Map<string, string | undefined>,
 ): string {
-  if (!nameJa) return slug;
+  if (!printed) return slug;
   const holder = catalog.get(slug);
-  const taken = holder ? holder.nameJa !== nameJa : claimed.has(slug) && claimed.get(slug) !== nameJa;
-  return taken ? `${slug}-${stableHash(nameJa)}` : slug;
+  const taken = holder
+    ? !holder.nameJa || nameKey(holder.nameJa) !== printed
+    : claimed.has(slug) && claimed.get(slug) !== printed;
+  return taken ? `${slug}-${stableHash(printed)}` : slug;
 }
 
 /**

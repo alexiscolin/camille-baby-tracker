@@ -222,6 +222,8 @@ describe('analysePhotos', () => {
       '酸化防止剤(ビタミンC)', '栄養成分表示', '内容量', '食塩相当量', 'ナトリウム', '糖質',
       'exactly as printed, with its unit', 'one column', 'prepared', 'null when foodId is set',
       "never carry that pack's label", 'Never compute, convert, scale or round a value',
+      // Seen live: a photo of the front alone gave an empty list, read as « no allergens ».
+      'A photo of its front alone gives null, never an empty list',
     ]) {
       expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
     }

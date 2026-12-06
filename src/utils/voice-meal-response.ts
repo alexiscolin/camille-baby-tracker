@@ -1,4 +1,5 @@
 import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
+import { nameKey } from './custom-food';
 import type { Acceptance, FoodUnit, MealSlot } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
 import { isAllergen, type Allergen } from './allergens';
@@ -96,7 +97,7 @@ export function parseVoiceMealResponse(raw: unknown): VoiceMealResponse | null {
 
 /** Character pairs of a name, for comparing two readings of it. */
 function bigrams(text: string): string[] {
-  const t = text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+  const t = nameKey(text);
   return Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2));
 }
 
