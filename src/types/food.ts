@@ -51,6 +51,8 @@ export interface ProductLabel {
   nutrients: Nutrients | null;
   unit?: SeedUnit;
   gramsPerPiece: number | null;
+  /** Pieces in one bag (« 2枚×12袋 » → 2): one bag is what a photo meal starts it at. Absent: unknown. */
+  piecesPerPack?: number;
   printed?: PrintedLabel;
   issue?: LabelIssue;
 }
