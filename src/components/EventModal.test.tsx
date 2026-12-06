@@ -880,7 +880,7 @@ function dictate(draft: Partial<VoiceDraft>) {
   act(() => onDraft({ transcript: '', ready: [], questions: [], hints: [], ...draft }));
 }
 
-const carrotQuestion = () => screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much?' });
+const carrotQuestion = () => screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much did she eat?' });
 
 type SavedMeal = { mealSlot: string; items: MealItem[]; timestamp: Timestamp };
 const savedMeal = () => mockAddEvent.mock.calls[0][1] as SavedMeal;
@@ -1092,7 +1092,7 @@ describe('EventModal — dictating a meal', () => {
     dictate({ questions: [homemade] });
     const question = screen.getByRole('group', { name: '« kabocha maison » — not in your list' });
     await user.click(within(question).getByRole('button', { name: 'Add “Kabocha maison”' }));
-    const amount = screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much?' });
+    const amount = screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much did she eat?' });
     await user.click(within(amount).getByRole('button', { name: '1 tsp' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1126,7 +1126,7 @@ describe('EventModal — dictating a meal', () => {
     });
     afterEach(() => vi.useRealTimers());
 
-    async function addAndSave(product: ProductLabel) {
+    async function addAndSave(product: ProductLabel, answer?: 'Refused') {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
       dictate({ questions: [asked(product)] });
@@ -1134,7 +1134,7 @@ describe('EventModal — dictating a meal', () => {
       await user.click(within(question).getByRole('button', { name: `Add “${NAME}”` }));
       // Then how much she ate, in the unit its label counts it in.
       const counted = product.unit === 'ml' ? '50 ml' : product.unit === 'piece' && product.gramsPerPiece !== null ? '1 piece' : '1 tsp';
-      await user.click(screen.getByRole('button', { name: counted }));
+      await user.click(screen.getByRole('button', { name: answer ?? counted }));
       await user.click(screen.getByRole('button', { name: /^save$/i }));
     }
 
@@ -1158,6 +1158,15 @@ describe('EventModal — dictating a meal', () => {
 
       const food = mockUpsertFood.mock.calls[0][1] as Food;
       expect(food.allergens).toEqual(['apple', 'egg']);
+    });
+
+    it('should create a product she refused on Save, its row served and refused', async () => {
+      await addAndSave({ nameJa: 'りんごハイハイン', group: 'grain', allergens: ['wheat'], nutrients: IRON, unit: 'piece', gramsPerPiece: 1.7 }, 'Refused');
+
+      expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cracker-apple-iron-fortified', nutrients: IRON }));
+      expect(savedRows()).toEqual([
+        { foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'piece', acceptance: 'refused' },
+      ]);
     });
 
     it('should create a drink counted in millilitres, with no piece weight', async () => {
@@ -1332,7 +1341,7 @@ describe('EventModal — dictating a meal', () => {
     expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
 
     await user.click(within(eggQuestion).getByRole('button', { name: 'Egg yolk' }));
-    const eggAmount = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much?" });
+    const eggAmount = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much did she eat?" });
     await user.click(within(eggAmount).getByRole('button', { name: '½ tsp' }));
 
     await user.click(screen.getByRole('button', { name: /^save$/i }));
