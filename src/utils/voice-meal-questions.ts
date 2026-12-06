@@ -1,6 +1,7 @@
 import type { FoodUnit, MealItem } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
+import { newMealItem } from './natural-unit';
 
 /**
  * Amounts offered when one must be asked: in the unit said when only its number was off (over the
@@ -38,9 +39,17 @@ function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealI
 export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealItem; next?: VoiceQuestion } {
   if (a.type === 'remove') return {};
 
+  // The amount asked is what she ate, so it answers any acceptance heard with it.
   if (a.type === 'amount') {
     if (!q.food) return { next: q };
-    return { done: toRow(q.food, q, a.quantity, amountUnit(q)) };
+    return { done: toRow(q.food, { ...q, acceptance: undefined }, a.quantity, amountUnit(q)) };
+  }
+
+  // Served, not eaten: the food's default amount, as when added by hand, so it counts as tried.
+  if (a.type === 'refused') {
+    if (!q.food) return { next: q };
+    const { quantity, unit } = newMealItem({ id: q.food.foodId, name: q.food.name, unit: q.food.unit });
+    return { done: toRow(q.food, { ...q, acceptance: 'refused' }, quantity, unit) };
   }
 
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };

@@ -36,7 +36,8 @@ export type VoiceHint = 'reaction' | 'multiple-meals' | 'day-unclear' | 'day-cha
 export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: VoiceQuestion[]; day?: string /* yyyy-MM-dd, only when it differs from formDay */; mealSlot?: MealSlot; time?: string; hints: VoiceHint[]; labelAllergens?: Allergen[] }
 /** `saidAt`: when the words were complete (recording stopped, Analyse tapped), the anchor of a relative day; `now`: when the answer came, for the "later than now" check. */
 export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date }
-export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number } | { type: 'remove' };
+/** `amount`: what she ate. `refused`: served, not eaten. */
+export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number } | { type: 'refused' } | { type: 'remove' };
 export type VoiceInput = { kind: 'audio'; blob: Blob; mimeType: string } | { kind: 'text'; text: string };
 /** Photos already re-encoded (JPEG, no metadata), in the order picked. */
 export type PhotoInput = { kind: 'images'; images: Blob[] };

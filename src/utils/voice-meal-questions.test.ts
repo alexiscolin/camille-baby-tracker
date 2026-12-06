@@ -42,10 +42,11 @@ describe('answerQuestion', () => {
     expect(q.pick).toBeDefined();
   });
 
-  it('should turn an amount answer into a tsp row', () => {
+  // The amount asked is what she ate: an acceptance heard with it (« elle en a mangé la moitié ») is answered by it.
+  it('should turn an amount answer into a tsp row of what she ate, with no acceptance', () => {
     const q: VoiceQuestion = { id: 'q2', heard: 'pea', food: pea, amountOpen: true, acceptance: 'most' };
     expect(answerQuestion(q, { type: 'amount', quantity: 0.5 })).toEqual({
-      done: { foodId: 'pea', name: 'Pea', quantity: 0.5, unit: 'tsp', acceptance: 'most' },
+      done: { foodId: 'pea', name: 'Pea', quantity: 0.5, unit: 'tsp' },
     });
   });
 
@@ -129,5 +130,35 @@ describe('answerQuestion', () => {
     const q = foodQuestion();
     const other: FoodChoice = { foodId: 'x', name: 'X', label: 'X' };
     expect(answerQuestion(q, { type: 'food', choice: other })).toEqual({ next: q });
+  });
+});
+
+describe('answerQuestion — Refused', () => {
+  const formula: FoodChoice = { foodId: 'formula', name: 'Formula', label: 'Formula', unit: 'ml' };
+  const amountQuestion = (food: FoodChoice, over: Partial<VoiceQuestion> = {}): VoiceQuestion => ({
+    id: 'qa', heard: food.name, food, amountOpen: true, ...over,
+  });
+
+  it("should save a refused food at its default amount, as served and not eaten", () => {
+    expect(answerQuestion(amountQuestion(carrot), { type: 'refused' }))
+      .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp', acceptance: 'refused' } });
+    expect(answerQuestion(amountQuestion(formula), { type: 'refused' }).done)
+      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml', acceptance: 'refused' });
+  });
+
+  it('should replace an acceptance heard with Refused', () => {
+    expect(answerQuestion(amountQuestion(carrot, { acceptance: 'all' }), { type: 'refused' }).done?.acceptance).toBe('refused');
+  });
+
+  it("should keep a new product's label on a refused row, so the product is still created", () => {
+    const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, unit: 'piece', gramsPerPiece: 1.7 };
+    const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
+    expect(answerQuestion(amountQuestion(senbei), { type: 'refused' }).done)
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 1, unit: 'piece', acceptance: 'refused', product });
+  });
+
+  it('should leave a question whose food is still open as it is', () => {
+    const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined });
+    expect(answerQuestion(q, { type: 'refused' })).toEqual({ next: q });
   });
 });
