@@ -198,6 +198,33 @@ describe('parsePhotoMealResponse', () => {
     expect(parsed.items[0].product).toBeDefined();
   });
 
+  it("should keep a food's pack, the pack contents and its printed share", () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, pack: 'まるごと果実 りんごバナナにんじん', packContent: '70g', share: 40 }] })!;
+    expect(parsed.items[0]).toMatchObject({ pack: 'まるごと果実 りんごバナナにんじん', packContent: '70g', share: 40 });
+  });
+
+  it('should leave out pack fields that are null', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, pack: null, packContent: null, share: null }] })!;
+    expect(parsed.items[0]).toEqual(item);
+  });
+
+  it.each([0, 120, -5, '40', NaN])('should drop a share of %s, never the item', (share) => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, pack: 'P', share }] })!;
+    expect(parsed.items[0]).toMatchObject({ pack: 'P' });
+    expect(parsed.items[0]).not.toHaveProperty('share');
+  });
+
+  it('should trim pack names and contents, cap them at 100 characters, and drop empty or non-string ones', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [
+      { ...item, pack: `  ${'p'.repeat(150)} `, packContent: 70 },
+      { ...item, pack: '   ', packContent: ' 70g ' },
+    ] })!;
+    expect(parsed.items[0].pack).toHaveLength(100);
+    expect(parsed.items[0]).not.toHaveProperty('packContent');
+    expect(parsed.items[1]).not.toHaveProperty('pack');
+    expect(parsed.items[1].packContent).toBe('70g');
+  });
+
   it('should keep 20 photo items at most: the schema no longer caps them', () => {
     expect(parsePhotoMealResponse({ ...photo, items: Array.from({ length: 25 }, () => item) })!.items).toHaveLength(20);
   });
@@ -206,5 +233,9 @@ describe('parsePhotoMealResponse', () => {
 describe('parseVoiceMealResponse with a product block', () => {
   it('should ignore it: voice never reads a label', () => {
     expect(parseVoiceMealResponse({ ...base, items: [{ ...item, product: label }] })!.items[0]).toEqual(item);
+  });
+
+  it('should ignore pack fields: voice never reads a pack', () => {
+    expect(parseVoiceMealResponse({ ...base, items: [{ ...item, pack: 'P', packContent: '70g', share: 40 }] })!.items[0]).toEqual(item);
   });
 });

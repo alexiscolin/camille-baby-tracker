@@ -131,14 +131,34 @@ function ownProduct(item: VoiceMealResponseItem, raw: unknown) {
   return product && namesProduct(item.heard, product.nameJa) ? product : null;
 }
 
-/** Items of an answer, or null when any one fails its check. */
-function parseItems(items: unknown[], withProduct = false): VoiceMealResponseItem[] | null {
+const MAX_PACK_TEXT = 100;
+const packText = (raw: unknown) => (typeof raw === 'string' ? raw.trim().slice(0, MAX_PACK_TEXT) : '');
+
+/** A photo item's pack fields, each kept only when well-formed: a bad one is dropped, never the item. */
+function packFields(raw: Record<string, unknown>): Pick<VoiceMealResponseItem, 'pack' | 'packContent' | 'share'> {
+  const pack = packText(raw.pack);
+  const packContent = packText(raw.packContent);
+  const share = raw.share;
+  return {
+    ...(pack ? { pack } : {}),
+    ...(packContent ? { packContent } : {}),
+    ...(typeof share === 'number' && share > 0 && share <= 100 ? { share } : {}),
+  };
+}
+
+/** Items of an answer, or null when any one fails its check. Photos also carry a label and pack fields. */
+function parseItems(items: unknown[], photo = false): VoiceMealResponseItem[] | null {
   const parsed: VoiceMealResponseItem[] = [];
   for (const entry of items.slice(0, MAX_RESPONSE_ITEMS)) {
     const item = parseItem(entry);
     if (!item) return null;
-    const product = withProduct ? ownProduct(item, (entry as Record<string, unknown>).product) : null;
-    parsed.push(product ? { ...item, product } : item);
+    if (!photo) {
+      parsed.push(item);
+      continue;
+    }
+    const raw = entry as Record<string, unknown>;
+    const product = ownProduct(item, raw.product);
+    parsed.push({ ...item, ...(product ? { product } : {}), ...packFields(raw) });
   }
   return parsed;
 }

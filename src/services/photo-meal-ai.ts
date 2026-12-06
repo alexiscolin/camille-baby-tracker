@@ -55,6 +55,9 @@ Each food
 - When the words fit several foods of the list, prefer the one this family uses (highest "family uses") and list the others in alternatives.
 - quantity and unit: null, unless a photo is a written note saying how much the baby ate (« 3 cuillères », 小さじ2): then that amount, spoons → tsp (a tablespoon, 大さじ, = 3 tsp), grams → g, millilitres → ml, counted pieces → piece. Never the pack's net weight (内容量) or a serving size printed on it.
 - acceptance: null, unless a written note says how much of it the baby ate: all, most, half, taste or refused.
+- pack: for each food taken from a prepared product's ingredient list (a baby-food pouch, jar or cup, a ready meal, frozen cubes): that product's name as printed on its front, the same text on each of its foods. null for a food sold alone, a product taken whole, a recipe or a note.
+- packContent: that product's net contents (内容量) exactly as printed, the same text on each of its foods: 「70g」, 「15g×8個」. null when not visible, and for a product mixed with water or milk before eating.
+- share: the % printed beside this food in that product's ingredient list (りんご(40%) → 40); null when none is printed. Never 果汁100%, a % of daily value or a nutrition value.
 
 Product label
 - product: only for an item with foodId null that is a whole product (a product that is one food, or a product taken whole, rules above): what its pack prints. product is null when foodId is set (a food of the list, a product the list names such as 野菜ハイハイン included), for every food taken from a product's ingredient list, and when none of its pack is visible. The foods split out of a pouch or jar (りんご, バナナ, にんじん) never carry that pack's label, even when its nutrition table is visible: the table is for the whole pack, not for one of its foods.
@@ -99,7 +102,12 @@ const PRODUCT_LABEL_SCHEMA = Schema.object({
 export const PHOTO_MEAL_SCHEMA = Schema.object({
   properties: {
     transcript: Schema.string(),
-    items: mealItemsSchema({ product: PRODUCT_LABEL_SCHEMA }, false),
+    items: mealItemsSchema({
+      product: PRODUCT_LABEL_SCHEMA,
+      pack: Schema.string({ nullable: true }),
+      packContent: Schema.string({ nullable: true }),
+      share: Schema.number({ nullable: true }),
+    }, false),
     labelAllergens: allergenList(),
   },
 });

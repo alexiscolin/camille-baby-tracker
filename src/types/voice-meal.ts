@@ -11,8 +11,12 @@ export const MAX_VOICE_TEXT_LENGTH = 1000;
 /** `fromLabel`: a family food counted from its own pack label (its nutrients), never from a guessed weight. */
 export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
-/** `product`: photos only, a whole product's label as read and checked (parseProductLabel). */
-export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null; product?: ProductLabel }
+/**
+ * `product`: photos only, a whole product's label as read and checked (parseProductLabel).
+ * `pack`, `packContent`, `share`: photos only, for a food taken from a prepared product's ingredient
+ * list: that product's printed name, its 内容量 as printed, and the % printed beside this food.
+ */
+export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null; product?: ProductLabel; pack?: string; packContent?: string; share?: number }
 /** `labelAllergens`: photos only, the allergens a label declares (its allergen box, 「一部に〇〇を含む」). */
 export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[]; labelAllergens?: Allergen[] }
 /**

@@ -239,7 +239,7 @@ describe('analysePhotos', () => {
     const item = json.properties.items.items.properties;
     const product = item.product;
 
-    expect(Object.keys(item)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product']);
+    expect(Object.keys(item)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product', 'pack', 'packContent', 'share']);
     expect(product.nullable).toBe(true);
     expect(Object.keys(product.properties)).toEqual([
       'nameJa', 'group', 'allergens', 'basis', 'content', 'needsPreparing', 'prepared',
@@ -250,6 +250,29 @@ describe('analysePhotos', () => {
     expect(product.properties.allergens.items!.enum).toEqual([...ALLERGENS]);
     expect(product.properties.allergens.nullable).toBe(true);
     expect(product.properties.iron).toMatchObject({ type: 'string', nullable: true });
+  });
+
+  it('should give each photo item its pack, the pack contents and its printed share, all nullable', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { items: { items: { properties: Record<string, { type?: string; nullable?: boolean }> } } };
+    };
+    const item = json.properties.items.items.properties;
+    expect(item.pack).toMatchObject({ type: 'string', nullable: true });
+    expect(item.packContent).toMatchObject({ type: 'string', nullable: true });
+    expect(item.share).toMatchObject({ type: 'number', nullable: true });
+  });
+
+  it('should have the foods of a pack named by it, its contents copied and only a printed % taken', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+    for (const rule of [
+      "pack: for each food taken from a prepared product's ingredient list",
+      'the same text on each of its foods',
+      'packContent: that product\'s net contents (内容量) exactly as printed',
+      'null when not visible, and for a product mixed with water or milk before eating',
+      'share: the % printed beside this food',
+      'Never 果汁100%',
+    ]) expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
   });
 
   // The live API answers 400 « too many states for serving » to these caps once `product` is in
