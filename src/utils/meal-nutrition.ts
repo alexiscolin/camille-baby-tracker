@@ -1,6 +1,7 @@
 import { NUTRIENT_KEYS } from '../types/food';
 import { novelFoodIds } from './food-status';
 import { FOOD_SEED } from '../data/food-seed';
+import type { BabyEvent } from '../types/events';
 import type { Acceptance, Food, MealItem, NaturalUnit, Nutrients, Reaction, SeedFood } from '../types/food';
 
 /** 小さじ = 5 ml. firestore.rules rejects gramsPerTsp <= 0, so never default it to 0. */
@@ -26,12 +27,17 @@ export function piecesFit(foodId: string, food: { unit?: NaturalUnit; gramsPerPi
   return food?.unit !== 'ml';
 }
 
+/** True when the row cannot be weighed: no amount given, or pieces of a food with no piece weight. */
+export function isWeightless(item: MealItem, food?: WeighedFood): boolean {
+  return Boolean(item.amountUnknown) || (item.unit === 'piece' && food?.gramsPerPiece == null);
+}
+
 /**
  * Converts an eaten amount to grams. Millilitres are treated as grams. An amount the parent did
  * not give weighs nothing, and so does a piece of a food with no known piece weight.
  */
 export function toGrams(item: MealItem, food?: WeighedFood): number {
-  if (item.amountUnknown) return 0;
+  if (isWeightless(item, food)) return 0;
   switch (item.unit) {
     case 'tsp':
       return item.quantity * (food?.gramsPerTsp ?? DEFAULT_GRAMS_PER_TSP);
@@ -61,6 +67,18 @@ export function eatenGrams(item: MealItem, food?: WeighedFood): number {
 /** An item the baby ate at least a taste of: anything but refused. */
 export function isEaten(item: MealItem): boolean {
   return item.acceptance !== 'refused';
+}
+
+/** Eaten meal rows the intake charts cannot weigh, so they say how many were left out. */
+export function uncountedRows(events: BabyEvent[], byId: Map<string, Food>): number {
+  let count = 0;
+  for (const event of events) {
+    if (event.type !== 'meal') continue;
+    for (const item of event.items) {
+      if (isEaten(item) && isWeightless(item, byId.get(item.foodId))) count++;
+    }
+  }
+  return count;
 }
 
 /** True when the meal serves the food and every item of it was refused: served, but never eaten. */

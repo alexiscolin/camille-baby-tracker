@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import {
-  toGrams, piecesFit, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
+  toGrams, uncountedRows, piecesFit, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
 } from './meal-nutrition';
+import type { BabyEvent } from '../types/events';
 import type { Food, MealItem, Nutrients, Reaction } from '../types/food';
 
 const zero = (): Nutrients => ({
@@ -215,5 +216,27 @@ describe('piecesFit', () => {
     expect(piecesFit('oat-biscuits', undefined)).toBe(true);
     expect(piecesFit('oat-biscuits', { unit: 'ml' })).toBe(false);
     expect(piecesFit('label-product', {})).toBe(true);
+  });
+});
+
+describe('uncountedRows', () => {
+  const mealOf = (items: MealItem[]) =>
+    ({ id: 'm', type: 'meal', items }) as unknown as BabyEvent;
+  const bare = { id: 'bare', gramsPerTsp: 5, nutrients: zero() } as Food;
+  const byId = new Map<string, Food>([['kabocha', kabocha], ['bare', bare]]);
+
+  it('should count eaten rows with no amount or no piece weight, not refused ones', () => {
+    const events = [mealOf([
+      item({ amountUnknown: true, quantity: 0 }),
+      item({ foodId: 'bare', quantity: 2, unit: 'piece' }),
+      item({ amountUnknown: true, quantity: 0, acceptance: 'refused' }),
+      item({ quantity: 3, unit: 'tsp' }),
+    ])];
+    expect(uncountedRows(events, byId)).toBe(2);
+  });
+
+  it('should count a piece row whose food is missing from the catalog', () => {
+    const events = [mealOf([item({ foodId: 'ghost', quantity: 1, unit: 'piece' })])];
+    expect(uncountedRows(events, byId)).toBe(1);
   });
 });

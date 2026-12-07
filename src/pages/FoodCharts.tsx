@@ -27,6 +27,7 @@ import { NUTRIENT_LABEL } from '../data/nutrient-reference';
 import { NutrientWeatherGrid } from '../components/NutrientWeatherGrid';
 import type { WeatherRow } from '../utils/nutrient-weather';
 import { formatAmount } from '../utils/chart-helpers';
+import { uncountedRows } from '../utils/meal-nutrition';
 import type { BabyEvent } from '../types/events';
 import type { LabelProps } from 'recharts';
 import type { Food, FoodGroup } from '../types/food';
@@ -186,6 +187,8 @@ export const FoodCharts = memo(function FoodCharts({
    */
   const emptyRange = !events.some((event) => event.type === 'meal') && view !== 'started';
 
+  const uncounted = useMemo(() => uncountedRows(events, byId), [events, byId]);
+
   const scrolls = view === 'started' || view === 'weather';
 
 
@@ -318,6 +321,11 @@ export const FoodCharts = memo(function FoodCharts({
       </div>
 
       {!emptyRange && <p className={styles.chartNote}>{VIEW_NOTES[view]}</p>}
+      {!emptyRange && uncounted > 0 && (view === 'groups' || view === 'weather') && (
+        <p className={styles.chartNote}>
+          {`${uncounted} ${uncounted === 1 ? 'food' : 'foods'} without an amount or piece weight ${uncounted === 1 ? 'is' : 'are'} not counted.`}
+        </p>
+      )}
     </>
   );
 });
