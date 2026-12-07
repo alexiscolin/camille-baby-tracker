@@ -8,8 +8,8 @@ const FRACTIONS = [
   { value: 3 / 4, glyph: '¾' },
 ] as const;
 
-/** A piece heavier than this is given in parts (¼ … 2); the default piece weight is 30 g. */
-const BIG_PIECE_GRAMS = 30;
+/** A piece of at least this weight is given in parts (¼ … 2), a lighter one in counts. */
+const HEAVY_PIECE_GRAMS = 18;
 
 const FRACTION_CHIPS: readonly number[] = [1 / 4, 1 / 3, 1 / 2, 3 / 4, 1, 2];
 const COUNT_CHIPS: readonly number[] = [1 / 2, 1, 2, 3, 4, 5];
@@ -18,7 +18,7 @@ const COUNT_CHIPS: readonly number[] = [1 / 2, 1, 2, 3, 4, 5];
 export function chipsFor(unit: FoodUnit, gramsPerPiece?: number): readonly number[] {
   switch (unit) {
     case 'piece':
-      return gramsPerPiece !== undefined && gramsPerPiece > BIG_PIECE_GRAMS ? FRACTION_CHIPS : COUNT_CHIPS;
+      return gramsPerPiece !== undefined && gramsPerPiece >= HEAVY_PIECE_GRAMS ? FRACTION_CHIPS : COUNT_CHIPS;
     case 'tsp':
       return COUNT_CHIPS;
     case 'ml':

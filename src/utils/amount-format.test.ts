@@ -6,6 +6,11 @@ describe('amount-format', () => {
     it('should offer fractions for a big piece', () => {
       expect(chipsFor('piece', 59.3)).toEqual([1 / 4, 1 / 3, 1 / 2, 3 / 4, 1, 2]);
     });
+    it('should switch to fractions at 18 g', () => {
+      expect(chipsFor('piece', 18.6)).toEqual([1 / 4, 1 / 3, 1 / 2, 3 / 4, 1, 2]);
+      expect(chipsFor('piece', 18)).toEqual([1 / 4, 1 / 3, 1 / 2, 3 / 4, 1, 2]);
+      expect(chipsFor('piece', 17.9)).toEqual([1 / 2, 1, 2, 3, 4, 5]);
+    });
     it('should offer counts for a small or unknown piece', () => {
       expect(chipsFor('piece', 17)).toEqual([1 / 2, 1, 2, 3, 4, 5]);
       expect(chipsFor('piece')).toEqual([1 / 2, 1, 2, 3, 4, 5]);
