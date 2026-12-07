@@ -1,0 +1,63 @@
+import type { FoodUnit, MealItem, PieceName } from '../types/food';
+
+const FRACTIONS = [
+  { value: 1 / 4, glyph: '¼' },
+  { value: 1 / 3, glyph: '⅓' },
+  { value: 1 / 2, glyph: '½' },
+  { value: 2 / 3, glyph: '⅔' },
+  { value: 3 / 4, glyph: '¾' },
+] as const;
+
+/** A piece heavier than this is given in parts (¼ … 2); the default piece weight is 30 g. */
+const BIG_PIECE_GRAMS = 30;
+
+const FRACTION_CHIPS: readonly number[] = [1 / 4, 1 / 3, 1 / 2, 3 / 4, 1, 2];
+const COUNT_CHIPS: readonly number[] = [1 / 2, 1, 2, 3, 4, 5];
+
+/** The quick amounts offered for a unit: parts of a big piece, else counts. */
+export function chipsFor(unit: FoodUnit, gramsPerPiece?: number): readonly number[] {
+  switch (unit) {
+    case 'piece':
+      return gramsPerPiece !== undefined && gramsPerPiece > BIG_PIECE_GRAMS ? FRACTION_CHIPS : COUNT_CHIPS;
+    case 'tsp':
+      return COUNT_CHIPS;
+    case 'ml':
+      return [50, 100, 150, 200];
+    case 'g':
+      return [10, 20, 30, 50, 80];
+  }
+}
+
+/** Whether two quantities are the same amount, ignoring float noise. */
+export function sameQuantity(a: number, b: number): boolean {
+  return Math.abs(a - b) < 1e-9;
+}
+
+/** A quantity as a parent writes it: « 1½ », « ⅓ », « 0.4 », « 12.35 ». */
+export function formatQuantity(quantity: number): string {
+  const whole = Math.floor(quantity);
+  const remainder = quantity - whole;
+  const fraction = FRACTIONS.find((f) => Math.abs(remainder - f.value) <= 0.01);
+  if (fraction) return whole === 0 ? fraction.glyph : `${whole}${fraction.glyph}`;
+  return String(Number(quantity.toFixed(2)));
+}
+
+/** An amount in the food's own unit: « ⅓ egg », « 2 tsp », « 50 ml ». */
+export function formatAmount(
+  item: Pick<MealItem, 'quantity' | 'unit' | 'amountUnknown'>,
+  pieceName?: PieceName,
+): string {
+  if (item.amountUnknown) return 'amount not recorded';
+  const text = formatQuantity(item.quantity);
+  if (item.unit !== 'piece') return `${text} ${item.unit}`;
+  const name = pieceName ?? { one: 'piece', other: 'pieces' };
+  return `${text} ${item.quantity > 1 ? name.other : name.one}`;
+}
+
+/** A typed amount (« 0,5 », « 2 »): a positive decimal, comma or point, else null. */
+export function parseQuantity(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d*[.,]?\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed.replace(',', '.'));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}

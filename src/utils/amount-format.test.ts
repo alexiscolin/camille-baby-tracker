@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { chipsFor, formatAmount, formatQuantity, parseQuantity, sameQuantity } from './amount-format';
+
+describe('amount-format', () => {
+  describe('chipsFor', () => {
+    it('should offer fractions for a big piece', () => {
+      expect(chipsFor('piece', 59.3)).toEqual([1 / 4, 1 / 3, 1 / 2, 3 / 4, 1, 2]);
+    });
+    it('should offer counts for a small or unknown piece', () => {
+      expect(chipsFor('piece', 17)).toEqual([1 / 2, 1, 2, 3, 4, 5]);
+      expect(chipsFor('piece')).toEqual([1 / 2, 1, 2, 3, 4, 5]);
+    });
+    it('should offer spoons, millilitres and grams', () => {
+      expect(chipsFor('tsp')).toEqual([1 / 2, 1, 2, 3, 4, 5]);
+      expect(chipsFor('ml')).toEqual([50, 100, 150, 200]);
+      expect(chipsFor('g')).toEqual([10, 20, 30, 50, 80]);
+    });
+  });
+
+  describe('sameQuantity', () => {
+    it('should compare with a tolerance', () => {
+      expect(sameQuantity(1 / 3, 0.3333333333)).toBe(true);
+      expect(sameQuantity(1, 2)).toBe(false);
+    });
+  });
+
+  describe('formatQuantity', () => {
+    it.each([
+      [1 / 3, '⅓'], [0.3333, '⅓'], [1.5, '1½'], [2.25, '2¼'], [2, '2'],
+      [0.4, '0.4'], [1.25, '1¼'], [12.346, '12.35'],
+    ])('should write %s as %s', (quantity, expected) => {
+      expect(formatQuantity(quantity)).toBe(expected);
+    });
+  });
+
+  describe('formatAmount', () => {
+    const egg = { one: 'egg', other: 'eggs' };
+    it('should use the food piece name', () => {
+      expect(formatAmount({ quantity: 1 / 3, unit: 'piece' }, egg)).toBe('⅓ egg');
+      expect(formatAmount({ quantity: 2, unit: 'piece' }, egg)).toBe('2 eggs');
+    });
+    it('should fall back to piece', () => {
+      expect(formatAmount({ quantity: 1, unit: 'piece' })).toBe('1 piece');
+      expect(formatAmount({ quantity: 2, unit: 'piece' })).toBe('2 pieces');
+    });
+    it('should write other units as they are', () => {
+      expect(formatAmount({ quantity: 2, unit: 'tsp' })).toBe('2 tsp');
+      expect(formatAmount({ quantity: 50, unit: 'ml' })).toBe('50 ml');
+      expect(formatAmount({ quantity: 30, unit: 'g' })).toBe('30 g');
+    });
+    it('should say when the amount was not recorded', () => {
+      expect(formatAmount({ quantity: 0, unit: 'tsp', amountUnknown: true })).toBe('amount not recorded');
+    });
+  });
+
+  describe('parseQuantity', () => {
+    it('should accept a point or comma decimal', () => {
+      expect(parseQuantity('0,5')).toBe(0.5);
+      expect(parseQuantity('0.5')).toBe(0.5);
+      expect(parseQuantity(' 2 ')).toBe(2);
+      expect(parseQuantity(',5')).toBe(0.5);
+    });
+    it.each(['', '0', '-1', 'abc', '0,', '1.', '1e3', '1/3'])('should reject %j', (text) => {
+      expect(parseQuantity(text)).toBeNull();
+    });
+  });
+});

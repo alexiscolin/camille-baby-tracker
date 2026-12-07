@@ -120,6 +120,9 @@ export interface Reaction {
   note?: string;
 }
 
+/** How a counted food's piece is named, singular and plural: « egg » / « eggs ». */
+export interface PieceName { one: string; other: string }
+
 export interface MealItem {
   foodId: string;
   /** Denormalised label at logging time, so history survives a rename. */
@@ -132,6 +135,16 @@ export interface MealItem {
   product?: ProductLabel;
   /** In memory only: the photo line this row is drawn on. Never saved on the meal. */
   scale?: MealScale;
+  /** Saved on the meal: the parent did not say how much, so `quantity` is not an amount. */
+  amountUnknown?: true;
+  /** In memory only: the amount is still being asked. Never saved on the meal. */
+  amountOpen?: true;
+  /** In memory only: the unit is still being asked. Never saved on the meal. */
+  unitOpen?: true;
+  /** In memory only: the amount was carried over from an earlier meal. Never saved on the meal. */
+  remembered?: true;
+  /** In memory only: the weight of one piece this row was sized with. Never saved on the meal. */
+  pieceGrams?: number;
 }
 
 /**
