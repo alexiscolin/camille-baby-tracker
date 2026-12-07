@@ -21,10 +21,21 @@ export function hasRealAmount(row: MealItem): boolean {
 }
 
 /**
+ * The rows of a meal that say something the stored meal it was opened from (the meal edited, or
+ * the one copied) did not: a row with the same food, quantity and unit as a stored row is left out.
+ * Only these teach a family food its unit or are remembered: an old meal re-saved as it was may
+ * hold an amount the old default invented (« 1 tsp » of biscuits) that nobody confirmed.
+ */
+export function changedRows(rows: MealItem[], stored: readonly MealItem[]): MealItem[] {
+  return rows.filter((row) => !stored.some((old) =>
+    old.foodId === row.foodId && old.unit === row.unit && sameQuantity(old.quantity, row.quantity)));
+}
+
+/**
  * The amount to remember for each food of a saved meal: the food's first row with a real amount,
- * stamped. That row alone decides: the food is left out when its stored amount is newer than the
- * stamp (an older meal edited later) or already says the same thing, and no later row of the food
- * takes its place.
+ * stamped. That row alone decides: the food is left out when this meal is not its latest (the
+ * food was tried, or its amount stored, after the stamp: a back-dated or older edited meal) or its
+ * stored amount already says the same thing, and no later row of the food takes its place.
  */
 export function rememberedAmounts(rows: MealItem[], catalog: Map<string, Food>, stamp: Timestamp): Map<string, LastAmount> {
   const out = new Map<string, LastAmount>();
@@ -32,7 +43,9 @@ export function rememberedAmounts(rows: MealItem[], catalog: Map<string, Food>, 
   for (const row of rows) {
     if (decided.has(row.foodId) || !hasRealAmount(row)) continue;
     decided.add(row.foodId);
-    const stored = catalog.get(row.foodId)?.lastAmount;
+    const food = catalog.get(row.foodId);
+    if (food?.lastTriedAt && food.lastTriedAt.toMillis() > stamp.toMillis()) continue;
+    const stored = food?.lastAmount;
     if (isLastAmount(stored)) {
       if (stored.at.toMillis() > stamp.toMillis()) continue;
       if (stored.unit === row.unit && sameQuantity(stored.quantity, row.quantity)) continue;

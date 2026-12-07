@@ -1493,13 +1493,76 @@ describe('EventModal — dictating a meal', () => {
         { lastAmount: { quantity: 1 / 3, unit: 'piece', at: expect.anything() } });
     });
 
-    it('should remember the amount of an edited meal too', async () => {
+    it('should remember the amount changed on an edited meal', async () => {
+      const user = userEvent.setup();
       const meal = { ...makeMealEvent(), items: [eggThird] };
       render(<EventModal {...baseProps} mode="edit" event={meal} />);
-      await userEvent.setup().click(screen.getByRole('button', { name: /^update$/i }));
+      await user.click(screen.getByRole('button', { name: 'Edit Whole egg' }));
+      await user.click(within(screen.getByRole('group', { name: 'Whole egg amount' })).getByRole('button', { name: '½' }));
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
 
       expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'egg-whole-boiled',
-        { lastAmount: { quantity: 1 / 3, unit: 'piece', at: expect.anything() } });
+        { lastAmount: { quantity: 0.5, unit: 'piece', at: expect.anything() } });
+    });
+
+    describe('an old meal whose amount the old default invented', () => {
+      // Saved before this change: « 1 tsp » of a family food nobody counted in spoons.
+      const oldBiscuits = (): MealEvent => ({
+        ...makeMealEvent(), reaction: undefined, items: [{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 1, unit: 'tsp' }],
+      });
+      const lastAmountWrites = () => mockUpdateFood.mock.calls.filter(([, , data]) => 'lastAmount' in (data as object));
+
+      beforeEach(() => {
+        mockFoods.list = [familyFood('oat-biscuits')];
+      });
+      afterEach(() => {
+        mockFoods.list = [];
+      });
+
+      it('should teach and remember nothing when the meal is updated as it was', async () => {
+        render(<EventModal {...baseProps} mode="edit" event={oldBiscuits()} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: /^update$/i }));
+
+        expect(savedRows(mockUpdateEvent.mock.calls[0][2] as SavedMeal)).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 1, unit: 'tsp' }]);
+        expect(mockUpdateOwnFields).not.toHaveBeenCalled();
+        expect(lastAmountWrites()).toEqual([]);
+      });
+
+      it('should teach and remember nothing when the meal is copied as it was', async () => {
+        render(<EventModal {...baseProps} mode="add" date={new Date(2026, 2, 14, 12, 0)} seed={oldBiscuits()} />);
+        await save();
+
+        expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 1, unit: 'tsp' }]);
+        expect(mockUpdateOwnFields).not.toHaveBeenCalled();
+        expect(lastAmountWrites()).toEqual([]);
+      });
+
+      it('should learn and remember the amount once the parent changes it to 2 pieces', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...baseProps} mode="edit" event={oldBiscuits()} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'piece');
+        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
+        await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+        expect(savedRows(mockUpdateEvent.mock.calls[0][2] as SavedMeal)).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]);
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
+        expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'oat-biscuits',
+          { lastAmount: { quantity: 2, unit: 'piece', at: expect.anything() } });
+      });
+    });
+
+    it('should not remember the amount of a meal dated before the food was last tried', async () => {
+      mockFoods.list = [{ ...familyFood('egg-whole-boiled'), lastTriedAt: Timestamp.fromDate(new Date(2026, 2, 15, 8, 0)) }];
+      try {
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[eggThird]} />);
+        await save();
+
+        expect(mockAddEvent).toHaveBeenCalledOnce();
+        expect(mockUpdateFood).not.toHaveBeenCalledWith('fam-1', 'egg-whole-boiled', { lastAmount: expect.anything() });
+      } finally {
+        mockFoods.list = [];
+      }
     });
 
     it('should store the oat biscuits in pieces with their weight', async () => {

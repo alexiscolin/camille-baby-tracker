@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
-import { hasRealAmount, isLastAmount, rememberedAmounts } from './last-amount';
+import { changedRows, hasRealAmount, isLastAmount, rememberedAmounts } from './last-amount';
 import type { Food, MealItem } from '../types/food';
 
 const stamp = Timestamp.fromMillis(10_000);
@@ -57,9 +57,42 @@ describe('rememberedAmounts', () => {
     expect(rememberedAmounts([row({})], catalog({ id: 'egg', lastAmount: tie(1) }), stamp).size).toBe(0);
   });
 
+  it('should skip a food tried after the meal: a back-dated meal is not its latest', () => {
+    const tried = (millis: number) => catalog({ id: 'egg', lastTriedAt: Timestamp.fromMillis(millis) });
+    expect(rememberedAmounts([row({})], tried(20_000), stamp).size).toBe(0);
+    expect(rememberedAmounts([row({})], tried(10_000), stamp).get('egg')?.quantity).toBe(1);
+    expect(rememberedAmounts([row({})], tried(5_000), stamp).get('egg')?.quantity).toBe(1);
+  });
+
   it('should remember when the stored amount is malformed', () => {
     const food = { id: 'egg', lastAmount: { quantity: 'x' } } as unknown as Food;
     expect(rememberedAmounts([row({})], new Map([['egg', food]]), stamp).get('egg')?.quantity).toBe(1);
+  });
+});
+
+describe('changedRows', () => {
+  const oldBiscuit = row({ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 1, unit: 'tsp' });
+
+  it('should leave out a row the stored meal already had', () => {
+    expect(changedRows([{ ...oldBiscuit }], [oldBiscuit])).toEqual([]);
+  });
+
+  it('should keep a row whose amount or unit changed, and a row the stored meal did not have', () => {
+    const rows = [
+      { ...oldBiscuit, quantity: 2 },
+      { ...oldBiscuit, unit: 'piece' as const },
+      row({ quantity: 1 / 3 }),
+    ];
+    expect(changedRows(rows, [oldBiscuit])).toEqual(rows);
+  });
+
+  it('should compare a stored fraction as the same amount', () => {
+    expect(changedRows([row({ quantity: 1 / 3 })], [row({ quantity: 1 / 3 + 1e-12 })])).toEqual([]);
+  });
+
+  it('should keep every row of a meal with nothing stored', () => {
+    const rows = [oldBiscuit, row({})];
+    expect(changedRows(rows, [])).toEqual(rows);
   });
 });
 

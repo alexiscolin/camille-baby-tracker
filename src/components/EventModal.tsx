@@ -7,7 +7,7 @@ import { upsertFood, updateFood, updateOwnFields, foodFromSeed } from '../servic
 import { inferCustomFood, productAllergens } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
 import { isUnanswered } from '../utils/natural-unit';
-import { rememberedAmounts } from '../utils/last-amount';
+import { changedRows, rememberedAmounts } from '../utils/last-amount';
 import { ownFieldUpdates } from '../utils/family-food-units';
 import { triedDates } from '../utils/tried-dates';
 import { useFoods } from '../hooks/useFoods';
@@ -378,8 +378,11 @@ export function EventModal(props: EventModalProps) {
 
     const catalog = new Map(foodById);
     const uniqueIds = [...new Set(items.map((i) => i.foodId))];
-    // From the in-memory rows: the payload below leaves the piece weight and the photo lines out.
-    const ownUpdates = ownFieldUpdates(items, catalog);
+    // Only what the parent changed teaches a food its unit or is remembered: a row kept as the
+    // edited or copied meal stored it may hold an amount the old default invented. The meal itself
+    // still saves every row. From the in-memory rows: the payload leaves the piece weight out.
+    const told = changedRows(items, source?.type === 'meal' ? (source as MealEvent).items : []);
+    const ownUpdates = ownFieldUpdates(told, catalog);
 
     for (const id of uniqueIds) {
       if (catalog.has(id)) continue;
@@ -417,7 +420,7 @@ export function EventModal(props: EventModalProps) {
       stamp,
       // Only foods that already existed: a created food was written with its fields.
       ownUpdates: [...ownUpdates].filter(([id]) => foodById.has(id)),
-      remembered: rememberedAmounts(items, catalog, stamp),
+      remembered: rememberedAmounts(told, catalog, stamp),
     };
   }
 
