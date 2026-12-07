@@ -858,7 +858,7 @@ const kabochaRow: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 2, 
 const someCarrot: VoiceQuestion = {
   id: 'q-carrot',
   heard: 'un peu de carotte',
-  food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot' },
+  food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot', seed: true },
   amountOpen: true,
 };
 const egg: VoiceQuestion = {
@@ -868,7 +868,7 @@ const egg: VoiceQuestion = {
   pick: {
     kind: 'variant',
     choices: [
-      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk' },
+      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk', seed: true },
       { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' },
     ],
   },
@@ -1035,7 +1035,7 @@ describe('EventModal — dictating a meal', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
 
     dictate({ questions: [someCarrot] });
-    await user.click(within(carrotQuestion()).getByRole('button', { name: '2 tsp' }));
+    await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
 
     expect(screen.queryByRole('group', { name: /carotte/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
@@ -1063,7 +1063,7 @@ describe('EventModal — dictating a meal', () => {
   it('should keep the questions of a draft that lands as another is answered', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
     dictate({ questions: [someCarrot] });
-    const twoTsp = within(carrotQuestion()).getByRole('button', { name: '2 tsp' });
+    const twoTsp = within(carrotQuestion()).getByRole('button', { name: '2' });
 
     // Same tick, no render in between: the answer must not overwrite the questions just added.
     act(() => {
@@ -1093,7 +1093,8 @@ describe('EventModal — dictating a meal', () => {
     const question = screen.getByRole('group', { name: '« kabocha maison » — not in your list' });
     await user.click(within(question).getByRole('button', { name: 'Add “Kabocha maison”' }));
     const amount = screen.getByRole('group', { name: '« kabocha maison » · Kabocha maison — how much did she eat?' });
-    await user.click(within(amount).getByRole('button', { name: '1 tsp' }));
+    await user.click(within(amount).getByRole('button', { name: 'Spoons' }));
+    await user.click(within(amount).getByRole('button', { name: '1' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(mockUpsertFood).toHaveBeenCalledWith(
@@ -1175,7 +1176,9 @@ describe('EventModal — dictating a meal', () => {
       const question = screen.getByRole('group', { name: '« りんごハイハイン » — not in your list' });
       await user.click(within(question).getByRole('button', { name: `Add “${NAME}”` }));
       // Then how much she ate, in the unit its label counts it in.
-      const counted = product.unit === 'ml' ? '50 ml' : product.unit === 'piece' && product.gramsPerPiece !== null ? '1 piece' : '1 tsp';
+      // A label with no unit asks how it is given first.
+      const counted = product.unit === 'ml' ? '50' : product.unit === 'piece' && product.gramsPerPiece !== null ? '1' : '1';
+      if (!product.unit) await user.click(screen.getByRole('button', { name: 'Spoons' }));
       await user.click(screen.getByRole('button', { name: answer ?? counted }));
       await user.click(screen.getByRole('button', { name: /^save$/i }));
     }
@@ -1264,7 +1267,7 @@ describe('EventModal — dictating a meal', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
 
     dictate({ questions: [someCarrot, egg] });
-    await user.click(within(carrotQuestion()).getByRole('button', { name: '2 tsp' }));
+    await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
 
     expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toHaveFocus();
   });
@@ -1287,7 +1290,7 @@ describe('EventModal — dictating a meal', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[carrot]} />);
 
     dictate({ questions: [someCarrot] });
-    await user.click(within(carrotQuestion()).getByRole('button', { name: '3 tsp' }));
+    await user.click(within(carrotQuestion()).getByRole('button', { name: '3' }));
 
     expect(screen.queryByRole('group', { name: /carotte/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'remove Carrot' })).toHaveLength(1);
@@ -1378,13 +1381,13 @@ describe('EventModal — dictating a meal', () => {
     dictate({ questions: [someCarrot, egg] });
     await user.click(screen.getByRole('button', { name: 'remove Rice' }));
 
-    await user.click(within(carrotQuestion()).getByRole('button', { name: '2 tsp' }));
+    await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
     const eggQuestion = screen.getByRole('group', { name: "« de l'œuf » — which one?" });
     expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
 
     await user.click(within(eggQuestion).getByRole('button', { name: 'Egg yolk' }));
     const eggAmount = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much did she eat?" });
-    await user.click(within(eggAmount).getByRole('button', { name: '½ tsp' }));
+    await user.click(within(eggAmount).getByRole('button', { name: '½' }));
 
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(savedRows()).toEqual([

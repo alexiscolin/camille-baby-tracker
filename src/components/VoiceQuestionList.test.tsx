@@ -5,12 +5,12 @@ import { VoiceQuestionList } from './VoiceQuestionList';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
 import type { Nutrients, ProductLabel } from '../types/food';
 
-const yolk: FoodChoice = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk' };
-const whole: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' };
+const yolk: FoodChoice = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk', seed: true };
+const whole: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg', seed: true };
 const white: FoodChoice = { foodId: 'egg-white', name: 'Egg white (boiled)', label: 'Egg white' };
 const kabocha: FoodChoice = { foodId: 'kabocha', name: 'Kabocha', label: 'Kabocha' };
 const newKabocha: FoodChoice = { foodId: 'kabocha-maison', name: 'Kabocha maison', label: 'Add “Kabocha maison”', isNew: true };
-const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot' };
+const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot', seed: true };
 
 const egg: VoiceQuestion = {
   id: 'q-egg', heard: "de l'œuf", amountOpen: true,
@@ -33,7 +33,7 @@ describe('VoiceQuestionList', () => {
     const expected: [string, string[]][] = [
       [EGG_LINE, ['Egg yolk', 'Whole egg', 'Egg white', 'Remove']],
       [KABOCHA_LINE, ['Kabocha', 'Add “Kabocha maison”', 'Remove']],
-      [CARROT_LINE, ['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Refused', 'Remove']],
+      [CARROT_LINE, ['½', '1', '2', '3', '4', '5', 'Not sure', 'Refused', 'Remove']],
     ];
     for (const [line, options] of expected) {
       expect(screen.getByText(line)).toBeInTheDocument();
@@ -61,16 +61,18 @@ describe('VoiceQuestionList', () => {
     expect(onAnswer).toHaveBeenLastCalledWith('q-kabocha', { type: 'food', choice: newKabocha });
 
     const carrotGroup = within(screen.getByRole('group', { name: CARROT_LINE }));
-    for (const [label, quantity] of [['½ tsp', 0.5], ['1 tsp', 1], ['2 tsp', 2], ['3 tsp', 3]] as const) {
+    for (const [label, quantity] of [['½', 0.5], ['1', 1], ['2', 2], ['3', 3]] as const) {
       await user.click(carrotGroup.getByRole('button', { name: label }));
-      expect(onAnswer).toHaveBeenLastCalledWith('q-carrot', { type: 'amount', quantity });
+      expect(onAnswer).toHaveBeenLastCalledWith('q-carrot', { type: 'amount', quantity, unit: 'tsp' });
     }
+    await user.click(carrotGroup.getByRole('button', { name: 'Not sure' }));
+    expect(onAnswer).toHaveBeenLastCalledWith('q-carrot', { type: 'unknown' });
     await user.click(carrotGroup.getByRole('button', { name: 'Refused' }));
     expect(onAnswer).toHaveBeenLastCalledWith('q-carrot', { type: 'refused' });
 
     await user.click(within(screen.getByRole('group', { name: KABOCHA_LINE })).getByRole('button', { name: 'Remove' }));
     expect(onAnswer).toHaveBeenLastCalledWith('q-kabocha', { type: 'remove' });
-    expect(onAnswer).toHaveBeenCalledTimes(8);
+    expect(onAnswer).toHaveBeenCalledTimes(9);
   });
 
   it('should show the amount options after the food is answered', () => {
@@ -81,22 +83,55 @@ describe('VoiceQuestionList', () => {
     // The settled food is named, so a mis-tapped variant shows before the amount is chosen.
     const group = screen.getByRole('group', { name: "« de l'œuf » · Egg yolk — how much did she eat?" });
     expect(within(group).getAllByRole('button').map((b) => b.textContent))
-      .toEqual(['½ tsp', '1 tsp', '2 tsp', '3 tsp', 'Refused', 'Remove']);
+      .toEqual(['½', '1', '2', '3', '4', '5', 'Not sure', 'Refused', 'Remove']);
     expect(screen.queryByRole('button', { name: 'Whole egg' })).not.toBeInTheDocument();
   });
 
   it.each([
-    ['ml', ['50 ml', '100 ml', '150 ml', '200 ml'], '100 ml', 100],
-    ['piece', ['1 piece', '2 pieces', '3 pieces', '4 pieces'], '2 pieces', 2],
+    ['ml', ['50', '100', '150', '200'], '100', 100],
+    ['piece', ['½', '1', '2', '3', '4', '5'], '2', 2],
   ] as const)('should offer amounts in %s when the question asks in it', async (unit, labels, tapped, quantity) => {
     const user = userEvent.setup();
     const onAnswer = vi.fn();
     render(<VoiceQuestionList questions={[{ ...someCarrot, unit }]} onAnswer={onAnswer} />);
 
     const group = screen.getByRole('group', { name: CARROT_LINE });
-    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([...labels, 'Refused', 'Remove']);
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([...labels, 'Not sure', 'Refused', 'Remove']);
     await user.click(within(group).getByRole('button', { name: tapped }));
-    expect(onAnswer).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity });
+    expect(onAnswer).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity, unit });
+  });
+
+  it('should ask an egg in egg fractions', async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const eggFood: FoodChoice = { ...whole, unit: 'piece', gramsPerPiece: 59.3, seed: true, pieceName: { one: 'egg', other: 'eggs' } };
+    render(<VoiceQuestionList questions={[{ id: 'q-whole', heard: 'un œuf', food: eggFood, amountOpen: true, unit: 'piece' }]} onAnswer={onAnswer} />);
+    const group = screen.getByRole('group', { name: '« un œuf » · Whole egg — how much did she eat?' });
+    expect(within(group).getByText('eggs')).toBeInTheDocument();
+    await user.click(within(group).getByRole('button', { name: '⅓' }));
+    expect(onAnswer).toHaveBeenCalledWith('q-whole', { type: 'amount', quantity: 1 / 3, unit: 'piece' });
+  });
+
+  it('should offer pieces for the oat biscuits', async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
+    render(<VoiceQuestionList questions={[{ id: 'q-bis', heard: 'des biscuits', food: biscuits, amountOpen: true }]} onAnswer={onAnswer} />);
+    const group = screen.getByRole('group', { name: '« des biscuits » · Oat biscuits — how much did she eat?' });
+    await user.click(within(group).getByRole('button', { name: 'Pieces' }));
+    expect(onAnswer).not.toHaveBeenCalled();
+    await user.click(within(group).getByRole('button', { name: '2' }));
+    expect(onAnswer).toHaveBeenCalledWith('q-bis', { type: 'amount', quantity: 2, unit: 'piece' });
+  });
+
+  it('should not carry a chosen unit over to another question', async () => {
+    const user = userEvent.setup();
+    const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
+    const first: VoiceQuestion = { id: 'q-a', heard: 'des biscuits', food: biscuits, amountOpen: true };
+    const second: VoiceQuestion = { id: 'q-b', heard: 'du pain', food: { ...biscuits, name: 'Bread', label: 'Bread' }, amountOpen: true };
+    render(<VoiceQuestionList questions={[first, second]} onAnswer={vi.fn()} />);
+    await user.click(within(screen.getByRole('group', { name: '« des biscuits » · Oat biscuits — how much did she eat?' })).getByRole('button', { name: 'Pieces' }));
+    expect(within(screen.getByRole('group', { name: '« du pain » · Bread — how much did she eat?' })).getByRole('button', { name: 'Pieces' })).toBeInTheDocument();
   });
 
   it('should name the food of an amount question by its full name when it has no short label', () => {
@@ -227,7 +262,7 @@ describe('VoiceQuestionList', () => {
     // Same question, now asking the amount: focus stays on it.
     expect(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much did she eat?" })).toHaveFocus();
 
-    await user.click(within(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much did she eat?" })).getByRole('button', { name: '1 tsp' }));
+    await user.click(within(screen.getByRole('group', { name: "« de l'œuf » · Whole egg — how much did she eat?" })).getByRole('button', { name: '1' }));
     rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={onAnswer} />);
     expect(screen.getByRole('group', { name: CARROT_LINE })).toHaveFocus();
   });

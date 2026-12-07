@@ -1,4 +1,4 @@
-import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, PortionFood, ProductLabel, SeedUnit, WeaningStage } from './food';
+import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, PieceName, PortionFood, ProductLabel, SeedUnit, WeaningStage } from './food';
 import type { Allergen } from '../utils/allergens';
 
 /** Typed meal descriptions are cut to this many characters before they reach the model. */
@@ -12,7 +12,7 @@ export const MAX_VOICE_TEXT_LENGTH = 1000;
  * `fromLabel`: a family food counted from its own pack label (its nutrients), never from a guessed weight.
  * `portion`: its seed row's portion fields, what a photo meal sizes a plausible amount from.
  */
-export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true; portion?: PortionFood }
+export interface CatalogEntry { id: string; name: string; nameJa?: string; usageCount: number; /** Eaten at least once: refused foods count as used, not as introduced. */ introduced: boolean; allergens: Allergen[]; unit?: SeedUnit; gramsPerPiece?: number; pieceName?: PieceName; seed?: true; fromLabel?: true; portion?: PortionFood }
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 /**
  * `product`: photos only, a whole product's label as read and checked (parseProductLabel).
@@ -30,7 +30,7 @@ export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | nu
  * counted from a pack label, so never in pieces without a piece weight.
  * `scale`: photos only, the line its row joins once picked, at `factor` (default 1) times its `one`.
  */
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number }
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: SeedUnit; gramsPerPiece?: number; pieceName?: PieceName; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number }
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;
@@ -45,8 +45,8 @@ export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: 
 /** `saidAt`: when the words were complete (recording stopped, Analyse tapped), the anchor of a relative day; `now`: when the answer came, for the "later than now" check. */
 /** `stage`: photos only, her weaning stage at the meal, which plausible amounts are sized for. */
 export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date; stage?: WeaningStage }
-/** `amount`: what she ate. `refused`: served, not eaten. */
-export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number } | { type: 'refused' } | { type: 'remove' };
+/** `amount`: what she ate, in `unit` when the question did not know it. `refused`: served, not eaten. `unknown`: eaten, no amount known. */
+export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number; unit?: FoodUnit } | { type: 'refused' } | { type: 'unknown' } | { type: 'remove' };
 export type VoiceInput = { kind: 'audio'; blob: Blob; mimeType: string } | { kind: 'text'; text: string };
 /** Photos already re-encoded (JPEG, no metadata), in the order picked. */
 export type PhotoInput = { kind: 'images'; images: Blob[] };

@@ -49,7 +49,7 @@ const base = {
 const someCarrot: VoiceQuestion = {
   id: 'q-carrot',
   heard: 'un peu de carotte',
-  food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot' },
+  food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot', seed: true },
   amountOpen: true,
 };
 const egg: VoiceQuestion = {
@@ -59,7 +59,7 @@ const egg: VoiceQuestion = {
   pick: {
     kind: 'variant',
     choices: [
-      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk' },
+      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk', seed: true },
       { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' },
     ],
   },
@@ -350,8 +350,8 @@ describe('MealFields', () => {
     expect(row.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(question.compareDocumentPosition(reactionToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    await user.click(within(question).getByRole('button', { name: '2 tsp' }));
-    expect(onAnswerQuestion).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity: 2 });
+    await user.click(within(question).getByRole('button', { name: '2' }));
+    expect(onAnswerQuestion).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity: 2, unit: 'tsp' });
   });
 
   it('should pass the remaining capacity, counting open questions', () => {

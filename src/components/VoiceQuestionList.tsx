@@ -1,16 +1,11 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
-import type { LabelIssue, ProductLabel } from '../types/food';
-import { AMOUNT_OPTIONS, amountUnit, type AmountUnit } from '../utils/voice-meal-questions';
+import type { FoodUnit, LabelIssue, ProductLabel } from '../types/food';
+import { amountUnit } from '../utils/voice-meal-questions';
+import { AmountPicker } from './AmountPicker';
 import { allergenLabel } from '../utils/allergens';
 import styles from './VoiceQuestionList.module.css';
-
-function amountLabel(quantity: number, unit: AmountUnit): string {
-  const number = quantity === 0.5 ? '½' : String(quantity);
-  if (unit === 'piece') return `${number} ${quantity === 1 ? 'piece' : 'pieces'}`;
-  return `${number} ${unit}`;
-}
 
 /** The settled food as the parent knows it: its short label, else its full name (« Add “…” » is a button, not a name). */
 const foodName = (food: FoodChoice) => (food.isNew ? food.name : food.label || food.name);
@@ -81,6 +76,33 @@ interface VoiceQuestionListProps {
   onAnswer: (id: string, answer: VoiceAnswer) => void;
 }
 
+interface AmountQuestionProps {
+  question: VoiceQuestion & { food: FoodChoice };
+  onAnswer: (answer: VoiceAnswer) => void;
+}
+
+/**
+ * The amount asked in the food's unit. A food with no known unit asks how it is given first; that
+ * pick lives here, so it belongs to this question alone (the list keys this by question id).
+ */
+function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
+  const [chosen, setChosen] = useState<FoodUnit | null>(null);
+  const unit = amountUnit(q) ?? chosen;
+  return (
+    <AmountPicker
+      name={foodName(q.food)}
+      unit={unit}
+      quantity={null}
+      units={unit ? [unit] : []}
+      gramsPerPiece={q.food.gramsPerPiece}
+      pieceName={q.food.pieceName}
+      onAmount={(quantity) => unit && onAnswer({ type: 'amount', quantity, unit })}
+      onUnit={setChosen}
+      onNotSure={() => onAnswer({ type: 'unknown' })}
+    />
+  );
+}
+
 /** Open questions from a dictation. Plain buttons: nothing is pre-selected, one tap answers. */
 export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProps) {
   const idPrefix = useId();
@@ -117,7 +139,6 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
     <ul className={styles.list} role="list">
       {questions.map((q, index) => {
         const line = questionLine(q);
-        const unit = amountUnit(q);
         if (!line) return null;
         const lineId = `${idPrefix}-${q.id}`;
         const product = q.pick?.choices.find((c) => c.product);
@@ -143,6 +164,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                 <CircleHelp size={16} className={styles.lineIcon} aria-hidden="true" />
                 {line}
               </p>
+              {!q.pick && q.food && <AmountQuestion key={q.id} question={{ ...q, food: q.food }} onAnswer={answer} />}
               <div className={styles.options}>
                 {q.pick
                   ? q.pick.choices.map((choice) => (
@@ -156,22 +178,12 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                         {choice.label}
                       </button>
                     ))
-                  : [
-                      ...AMOUNT_OPTIONS[unit].map((quantity) => (
-                        <button
-                          key={quantity}
-                          type="button"
-                          className={styles.option}
-                          onClick={() => answer({ type: 'amount', quantity })}
-                        >
-                          {amountLabel(quantity, unit)}
-                        </button>
-                      )),
+                  : q.food && (
                       // Served, not eaten: still a first taste offered, so it is saved, not removed.
-                      <button key="refused" type="button" className={styles.option} onClick={() => answer({ type: 'refused' })}>
+                      <button type="button" className={styles.option} onClick={() => answer({ type: 'refused' })}>
                         Refused
-                      </button>,
-                    ]}
+                      </button>
+                    )}
               </div>
               {/* The new product's Add is the last answer: its pack card sits right under it. */}
               {facts.length > 0 && (

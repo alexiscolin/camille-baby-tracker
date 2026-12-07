@@ -1,32 +1,29 @@
 import type { FoodUnit, MealItem, MealScale } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
-import { newMealItem } from './natural-unit';
 
-/**
- * Amounts offered when one must be asked: in the unit said when only its number was off (over the
- * ceiling), else in the food's natural unit, else in teaspoons. Grams have no set of their own and
- * are asked in teaspoons.
- */
-export const AMOUNT_OPTIONS = {
-  tsp: [0.5, 1, 2, 3],
-  ml: [50, 100, 150, 200],
-  piece: [1, 2, 3, 4],
-} as const satisfies Partial<Record<FoodUnit, readonly number[]>>;
-export type AmountUnit = keyof typeof AMOUNT_OPTIONS;
+/** The units a question can be asked in. Grams have none of their own and are asked in teaspoons. */
+export const ASKED_UNITS = ['tsp', 'ml', 'piece'] as const;
+export type AmountUnit = (typeof ASKED_UNITS)[number];
 
-export const isAmountUnit = (unit: FoodUnit): unit is AmountUnit => unit in AMOUNT_OPTIONS;
+export const isAmountUnit = (unit: FoodUnit): unit is AmountUnit => (ASKED_UNITS as readonly FoodUnit[]).includes(unit);
 
 /**
  * The unit to ask an open amount in: the unit said when it fits the food (only its number was off:
- * « 400 ml »), else the food's natural unit. None: teaspoons, see amountUnit.
+ * « 400 ml »), else the food's natural unit. None: see amountUnit.
  */
 export function askedUnit(said: FoodUnit | undefined, food: AmountFood | undefined): FoodUnit | undefined {
   return said && isAmountUnit(said) && fitsFood(said, food) ? said : food?.unit;
 }
 
-/** The unit an open amount is asked in, and saved in. */
-export const amountUnit = (q: VoiceQuestion): AmountUnit => (q.unit && isAmountUnit(q.unit) ? q.unit : 'tsp');
+/**
+ * The unit an open amount is asked in, and saved in: the question's own, else teaspoons for a seed
+ * food (spooned). None for a family food of unknown unit: the parent says how it is given.
+ */
+export const amountUnit = (q: VoiceQuestion): AmountUnit | null => {
+  if (q.unit && isAmountUnit(q.unit)) return q.unit;
+  return q.food?.seed ? 'tsp' : null;
+};
 
 function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealItem['unit']): MealItem {
   const row: MealItem = { foodId: food.foodId, name: food.name, quantity, unit };
@@ -52,14 +49,16 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   // so, or the eaten share would only ever count refusals.
   if (a.type === 'amount') {
     if (!q.food) return { next: q };
-    return { done: toRow(q.food, { ...q, acceptance: 'all' }, a.quantity, amountUnit(q)) };
+    const unit = a.unit ?? amountUnit(q);
+    if (!unit) return { next: q };
+    return { done: toRow(q.food, { ...q, acceptance: 'all' }, a.quantity, unit) };
   }
 
-  // Served, not eaten: the food's default amount, as when added by hand, so it counts as tried.
-  if (a.type === 'refused') {
+  // Eaten or refused, no amount known: nothing is invented, the row says so.
+  if (a.type === 'refused' || a.type === 'unknown') {
     if (!q.food) return { next: q };
-    const { quantity, unit } = newMealItem({ id: q.food.foodId, name: q.food.name, unit: q.food.unit });
-    return { done: toRow(q.food, { ...q, acceptance: 'refused' }, quantity, unit) };
+    const row = toRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : undefined }, 0, amountUnit(q) ?? 'tsp');
+    return { done: { ...row, amountUnknown: true } };
   }
 
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };
