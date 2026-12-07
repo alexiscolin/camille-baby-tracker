@@ -496,6 +496,33 @@ describe('MealFields', () => {
     expect(screen.queryByRole('combobox', { name: /add food/i })).not.toBeInTheDocument();
   });
 
+  describe('the unit switch', () => {
+    const unitOptions = (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
+      return within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+    };
+
+    it('should offer only the units that fit an egg: never ml', () => {
+      render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'piece' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+    });
+
+    it('should still offer tsp on an old teaspoon egg row', () => {
+      render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'tsp' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+    });
+
+    it('should keep offering the unit a stored row is in, even one that no longer fits', () => {
+      render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 50, unit: 'ml' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'ml', 'piece']);
+    });
+
+    it('should read an egg\'s unit from the seed when it is not in the catalog yet', () => {
+      render(<MealFields {...base} foods={[]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'piece' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+    });
+  });
+
   // A piece of a product with no piece weight on its pack would weigh a guess: never offered.
   describe('the unit of a product counted from its label', () => {
     const IRON = {

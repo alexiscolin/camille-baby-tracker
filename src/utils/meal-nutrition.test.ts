@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import {
-  toGrams, uncountedRows, piecesFit, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
+  toGrams, uncountedRows, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
 } from './meal-nutrition';
 import type { BabyEvent } from '../types/events';
 import type { Food, MealItem, Nutrients, Reaction } from '../types/food';
@@ -200,22 +200,6 @@ describe('buildReactionPayload', () => {
     const result = buildReactionPayload(reaction([]), meal);
     expect(Object.keys(result).sort())
       .toEqual(['severity', 'suspectedFoodIds', 'symptoms']);
-  });
-});
-
-describe('piecesFit', () => {
-  it('should refuse pieces of a seed food without a seed piece weight', () => {
-    expect(piecesFit('raisin', { ...kabocha } as Food)).toBe(false);
-  });
-
-  it('should accept pieces of a seed food with a piece weight', () => {
-    expect(piecesFit('egg-whole-boiled', undefined)).toBe(true);
-  });
-
-  it('should accept pieces of any other food unless it is poured', () => {
-    expect(piecesFit('oat-biscuits', undefined)).toBe(true);
-    expect(piecesFit('oat-biscuits', { unit: 'ml' })).toBe(false);
-    expect(piecesFit('label-product', {})).toBe(true);
   });
 });
 

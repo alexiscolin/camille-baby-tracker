@@ -4,7 +4,6 @@ import { isLastAmount } from './last-amount';
 
 const SEED_IDS: ReadonlySet<string> = new Set(FOOD_SEED.map((f) => f.id));
 
-
 /** A seed food is spooned unless its row gives it a unit; any other food has no unit until asked. */
 export function naturalUnit(food: { id: string; unit?: NaturalUnit }): NaturalUnit | null {
   if (food.unit) return food.unit;

@@ -8,7 +8,7 @@ import { PhotoLines } from './PhotoLines';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
-import { piecesFit } from '../../utils/meal-nutrition';
+import { fitsFood, type AmountFood } from '../../utils/voice-meal-amount';
 import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
@@ -259,12 +259,14 @@ export function MealFields({
             const seed = seedById.get(item.foodId);
             const pieceName = food?.pieceName ?? seed?.pieceName;
             const unanswered = isUnanswered(item);
-            // A photo or pack product not yet in the catalog is sized by its own label.
-            const fitFood = food ?? (item.product
-              ? { unit: item.product.unit, gramsPerPiece: item.product.gramsPerPiece ?? undefined }
-              : undefined);
-            const units = UNITS.filter((unit) => unit !== 'piece' || item.unit === 'piece'
-              || piecesFit(item.foodId, fitFood));
+            // Every unit that fits the food (an egg is never poured), from the catalog, else the seed,
+            // else a photo or pack product's own label; and always the row's own unit, so an old row shows it.
+            const fitFood: AmountFood = {
+              unit: food?.unit ?? seed?.unit ?? item.product?.unit,
+              gramsPerPiece: food?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.product?.gramsPerPiece ?? undefined,
+              ...(seed ? { seed: true as const } : {}),
+            };
+            const units = UNITS.filter((unit) => unit === item.unit || fitsFood(unit, fitFood));
             const gramsPerPiece = food?.gramsPerPiece ?? item.product?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.pieceGrams;
             const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
             const askWeight = item.unit === 'piece' && !seed && !weightKnown;

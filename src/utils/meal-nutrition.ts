@@ -1,8 +1,7 @@
 import { NUTRIENT_KEYS } from '../types/food';
 import { novelFoodIds } from './food-status';
-import { FOOD_SEED } from '../data/food-seed';
 import type { BabyEvent } from '../types/events';
-import type { Acceptance, Food, MealItem, NaturalUnit, Nutrients, Reaction, SeedFood } from '../types/food';
+import type { Acceptance, Food, MealItem, Nutrients, Reaction } from '../types/food';
 
 /** 小さじ = 5 ml. firestore.rules rejects gramsPerTsp <= 0, so never default it to 0. */
 export const DEFAULT_GRAMS_PER_TSP = 5;
@@ -12,19 +11,6 @@ type WeighedFood = Pick<Food, 'gramsPerTsp' | 'gramsPerPiece' | 'nutrientSource'
 /** A family food counted from its own nutrients: a product read from its pack label. */
 export function countedFromLabel(food: Pick<Food, 'nutrientSource' | 'nutrients'>): boolean {
   return food.nutrientSource === 'manual' && food.nutrients !== undefined;
-}
-
-const SEED_BY_ID: ReadonlyMap<string, SeedFood> = new Map(FOOD_SEED.map((f) => [f.id, f]));
-
-/**
- * Whether a food can be counted in pieces. A seed food needs its seed piece weight; any other
- * food fits unless it is poured: its piece weight is the family's to say, and until it is a
- * piece weighs nothing rather than a guessed 30 g.
- */
-export function piecesFit(foodId: string, food: { unit?: NaturalUnit; gramsPerPiece?: number } | undefined): boolean {
-  const seed = SEED_BY_ID.get(foodId);
-  if (seed) return seed.gramsPerPiece !== undefined;
-  return food?.unit !== 'ml';
 }
 
 /** True when the row cannot be weighed: no amount given, or pieces of a food with no piece weight. */

@@ -42,6 +42,7 @@
   gap: var(--space-xs);
 }
 
+/* 16 px, never less: anything smaller makes iOS zoom the page on focus. */
 .field,
 .select {
   min-height: 44px;
@@ -50,7 +51,7 @@
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-md);
 }
 
 .field {
