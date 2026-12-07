@@ -15,15 +15,23 @@ export function isLastAmount(value: unknown): value is LastAmount {
     && typeof at === 'object' && at !== null && typeof (at as { toMillis?: unknown }).toMillis === 'function';
 }
 
+/** A row that says a real amount: not open, not unknown, not refused, not a photo line. */
+function hasRealAmount(row: MealItem): boolean {
+  return !row.amountOpen && !row.unitOpen && !row.amountUnknown && row.acceptance !== 'refused' && !row.scale && row.quantity > 0;
+}
+
 /**
- * The amount to remember for each food of a saved meal: its first row with a real amount (not
- * unknown, not refused, not a photo line), stamped. A food is left out when its stored amount is
- * newer than the stamp (an older meal edited later) or already says the same thing.
+ * The amount to remember for each food of a saved meal: the food's first row with a real amount,
+ * stamped. That row alone decides: the food is left out when its stored amount is newer than the
+ * stamp (an older meal edited later) or already says the same thing, and no later row of the food
+ * takes its place.
  */
 export function rememberedAmounts(rows: MealItem[], catalog: Map<string, Food>, stamp: Timestamp): Map<string, LastAmount> {
   const out = new Map<string, LastAmount>();
+  const decided = new Set<string>();
   for (const row of rows) {
-    if (out.has(row.foodId) || row.amountUnknown || row.acceptance === 'refused' || row.scale) continue;
+    if (decided.has(row.foodId) || !hasRealAmount(row)) continue;
+    decided.add(row.foodId);
     const stored = catalog.get(row.foodId)?.lastAmount;
     if (isLastAmount(stored)) {
       if (stored.at.toMillis() > stamp.toMillis()) continue;

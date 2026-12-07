@@ -38,6 +38,25 @@ describe('rememberedAmounts', () => {
     expect(rememberedAmounts([row({})], catalog({ id: 'egg', lastAmount: older }), stamp).get('egg')?.quantity).toBe(1);
   });
 
+  it('should skip open and empty rows, so a later valid row of the food is remembered', () => {
+    for (const open of [{ amountOpen: true as const }, { unitOpen: true as const }, {}]) {
+      const rows = [row({ quantity: 0, ...open }), row({ quantity: 2 })];
+      expect(rememberedAmounts(rows, new Map(), stamp).get('egg')?.quantity).toBe(2);
+    }
+  });
+
+  it('should decide once per food: a first row matching the stored amount leaves the food alone', () => {
+    const same = { quantity: 1, unit: 'piece', at: Timestamp.fromMillis(5_000) } as const;
+    const rows = [row({ quantity: 1 }), row({ quantity: 2 })];
+    expect(rememberedAmounts(rows, catalog({ id: 'egg', lastAmount: same }), stamp).size).toBe(0);
+  });
+
+  it('should remember at an equal stamp unless the amount is the same', () => {
+    const tie = (quantity: number) => ({ quantity, unit: 'piece', at: stamp }) as const;
+    expect(rememberedAmounts([row({})], catalog({ id: 'egg', lastAmount: tie(2) }), stamp).get('egg')?.quantity).toBe(1);
+    expect(rememberedAmounts([row({})], catalog({ id: 'egg', lastAmount: tie(1) }), stamp).size).toBe(0);
+  });
+
   it('should remember when the stored amount is malformed', () => {
     const food = { id: 'egg', lastAmount: { quantity: 'x' } } as unknown as Food;
     expect(rememberedAmounts([row({})], new Map([['egg', food]]), stamp).get('egg')?.quantity).toBe(1);
