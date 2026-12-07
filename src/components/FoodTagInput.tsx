@@ -56,7 +56,7 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
   };
 
   const selectSuggestion = (suggestion: FoodSuggestion) => {
-    commitItem(newMealItem(suggestion));
+    commitItem(newMealItem(suggestion, foods.find((f) => f.id === suggestion.id)?.lastAmount));
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

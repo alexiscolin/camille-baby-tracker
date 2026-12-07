@@ -307,15 +307,20 @@ describe('MealFields', () => {
       return within(screen.getByRole('group', { name: 'Unit' })).getAllByRole('button').map((b) => b.textContent);
     };
 
-    it('should not offer pieces of a saved product without a piece weight', () => {
+    it('should offer pieces of a saved product without a piece weight: its weight is the family to say', () => {
       render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp' }]} />);
-      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml']);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml', 'piece']);
     });
 
-    it('should not offer pieces of a product read from a photo, not yet saved, without a piece weight', () => {
+    it('should offer pieces of a product read from a photo, not yet saved, without a piece weight', () => {
       const product: ProductLabel = { group: 'grain', allergens: [], nutrients: IRON, gramsPerPiece: null };
       render(<MealFields {...base} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp', product }]} />);
-      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml']);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml', 'piece']);
+    });
+
+    it('should not offer pieces of a seed food without a piece weight', () => {
+      render(<MealFields {...base} foods={foods} items={[{ foodId: 'raisin', name: 'Raisin', quantity: 1, unit: 'tsp' }]} />);
+      expect(unitOptions('Raisin')).toEqual(['tsp (小さじ)', 'g', 'ml']);
     });
 
     it('should offer pieces of a product with a piece weight, and of a custom food', () => {

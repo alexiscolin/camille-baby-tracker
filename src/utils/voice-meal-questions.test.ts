@@ -140,11 +140,11 @@ describe('answerQuestion — Refused', () => {
     id: 'qa', heard: food.name, food, amountOpen: true, ...over,
   });
 
-  it("should save a refused food at its default amount, as served and not eaten", () => {
+  it("should save a refused food as served and not eaten, with its open row's amount", () => {
     expect(answerQuestion(amountQuestion(carrot), { type: 'refused' }))
-      .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp', acceptance: 'refused' } });
+      .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', acceptance: 'refused' } });
     expect(answerQuestion(amountQuestion(formula), { type: 'refused' }).done)
-      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml', acceptance: 'refused' });
+      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 0, unit: 'ml', acceptance: 'refused' });
   });
 
   it('should replace an acceptance heard with Refused', () => {
@@ -155,7 +155,7 @@ describe('answerQuestion — Refused', () => {
     const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, unit: 'piece', gramsPerPiece: 1.7 };
     const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
     expect(answerQuestion(amountQuestion(senbei), { type: 'refused' }).done)
-      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 1, unit: 'piece', acceptance: 'refused', product });
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 0, unit: 'piece', acceptance: 'refused', product });
   });
 
   it('should leave a question whose food is still open as it is', () => {

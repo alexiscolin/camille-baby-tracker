@@ -1,0 +1,57 @@
+import { describe, it, expect } from 'vitest';
+import { Timestamp } from 'firebase/firestore';
+import { isLastAmount, rememberedAmounts } from './last-amount';
+import type { Food, MealItem } from '../types/food';
+
+const stamp = Timestamp.fromMillis(10_000);
+const row = (over: Partial<MealItem>): MealItem => ({ foodId: 'egg', name: 'Egg', quantity: 1, unit: 'piece', ...over });
+const catalog = (food: Partial<Food> & { id: string }) => new Map([[food.id, food as Food]]);
+
+describe('rememberedAmounts', () => {
+  it('should remember the first eligible row per food, stamped', () => {
+    const got = rememberedAmounts([row({ quantity: 0.5 }), row({ quantity: 2 })], new Map(), stamp);
+    expect(got.get('egg')).toEqual({ quantity: 0.5, unit: 'piece', at: stamp });
+  });
+
+  it('should skip unknown, refused and photo rows', () => {
+    const rows = [
+      row({ quantity: 0, amountUnknown: true }),
+      row({ quantity: 3, acceptance: 'refused' }),
+      row({ quantity: 4, scale: { grams: 1 } as MealItem['scale'] }),
+      row({ quantity: 5 }),
+    ];
+    expect(rememberedAmounts(rows, new Map(), stamp).get('egg')?.quantity).toBe(5);
+  });
+
+  it('should skip a food whose stored amount is later than the stamp', () => {
+    const later = { quantity: 2, unit: 'piece', at: Timestamp.fromMillis(20_000) } as const;
+    expect(rememberedAmounts([row({})], catalog({ id: 'egg', lastAmount: later }), stamp).size).toBe(0);
+  });
+
+  it('should skip a food whose stored amount is the same', () => {
+    const same = { quantity: 1, unit: 'piece', at: Timestamp.fromMillis(5_000) } as const;
+    expect(rememberedAmounts([row({})], catalog({ id: 'egg', lastAmount: same }), stamp).size).toBe(0);
+  });
+
+  it('should remember a different amount over an older one', () => {
+    const older = { quantity: 2, unit: 'piece', at: Timestamp.fromMillis(5_000) } as const;
+    expect(rememberedAmounts([row({})], catalog({ id: 'egg', lastAmount: older }), stamp).get('egg')?.quantity).toBe(1);
+  });
+
+  it('should remember when the stored amount is malformed', () => {
+    const food = { id: 'egg', lastAmount: { quantity: 'x' } } as unknown as Food;
+    expect(rememberedAmounts([row({})], new Map([['egg', food]]), stamp).get('egg')?.quantity).toBe(1);
+  });
+});
+
+describe('isLastAmount', () => {
+  const at = Timestamp.fromMillis(1);
+  it('should accept a sane amount and refuse the rest', () => {
+    expect(isLastAmount({ quantity: 1, unit: 'g', at })).toBe(true);
+    expect(isLastAmount({ quantity: 0, unit: 'g', at })).toBe(false);
+    expect(isLastAmount({ quantity: 301, unit: 'g', at })).toBe(false);
+    expect(isLastAmount({ quantity: 1, unit: 'cup', at })).toBe(false);
+    expect(isLastAmount({ quantity: 1, unit: 'g' })).toBe(false);
+    expect(isLastAmount(null)).toBe(false);
+  });
+});

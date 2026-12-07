@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import {
-  toGrams, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
+  toGrams, piecesFit, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
 } from './meal-nutrition';
 import type { Food, MealItem, Nutrients, Reaction } from '../types/food';
 
@@ -41,10 +41,13 @@ describe('toGrams', () => {
     expect(toGrams(item({ quantity: 2, unit: 'piece' }), senbei)).toBeCloseTo(3.4, 5);
   });
 
-  it('should fall back to 30 g a piece for a food without gramsPerPiece, such as a custom food', () => {
-    expect(toGrams(item({ quantity: 2, unit: 'piece' }), kabocha)).toBe(60);
-    expect(toGrams(item({ quantity: 1, unit: 'piece' }), undefined)).toBe(30);
-    expect(toGrams(item({ quantity: 1, unit: 'piece' }), { ...kabocha, nutrients: undefined, nutrientSource: 'manual' })).toBe(30);
+  it('should weigh nothing for a piece of a food without a piece weight, never 30 g', () => {
+    expect(toGrams(item({ quantity: 2, unit: 'piece' }), kabocha)).toBe(0);
+    expect(toGrams(item({ quantity: 2, unit: 'piece' }), undefined)).toBe(0);
+  });
+
+  it('should weigh nothing for an amount the parent did not give', () => {
+    expect(toGrams({ foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountUnknown: true }, kabocha)).toBe(0);
   });
 
   // Never invent a weight: 30 g of an iron-fortified senbei would be 17 times its iron.
@@ -196,5 +199,21 @@ describe('buildReactionPayload', () => {
     const result = buildReactionPayload(reaction([]), meal);
     expect(Object.keys(result).sort())
       .toEqual(['severity', 'suspectedFoodIds', 'symptoms']);
+  });
+});
+
+describe('piecesFit', () => {
+  it('should refuse pieces of a seed food without a seed piece weight', () => {
+    expect(piecesFit('raisin', { ...kabocha } as Food)).toBe(false);
+  });
+
+  it('should accept pieces of a seed food with a piece weight', () => {
+    expect(piecesFit('egg-whole-boiled', undefined)).toBe(true);
+  });
+
+  it('should accept pieces of any other food unless it is poured', () => {
+    expect(piecesFit('oat-biscuits', undefined)).toBe(true);
+    expect(piecesFit('oat-biscuits', { unit: 'ml' })).toBe(false);
+    expect(piecesFit('label-product', {})).toBe(true);
   });
 });

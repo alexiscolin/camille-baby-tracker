@@ -25,14 +25,13 @@ function maxQuantity(unit: FoodUnit, food: AmountFood | undefined): number {
 
 /**
  * Whether an amount in this unit can be recorded for the food. Not pieces of a drink (« un
- * biberon de lait »), not millilitres of a counted food, and not pieces of a seed food or a label
- * product with no piece weight, which would silently count 30 g each (« 10 raisins secs »). A
- * custom food keeps that fallback. No food known yet: any unit.
+ * biberon de lait »), not millilitres of a counted food, and not pieces of a seed food with no piece
+ * weight (« 10 raisins secs »). Any other food, a label product included, can be counted. No food known yet: any unit.
  */
 export function fitsFood(unit: FoodUnit, food: AmountFood | undefined): boolean {
   if (!food) return true;
   if (unit === 'ml') return food.unit !== 'piece';
-  if (unit === 'piece') return food.unit !== 'ml' && (food.gramsPerPiece !== undefined || !(food.seed || food.fromLabel));
+  if (unit === 'piece') return food.unit !== 'ml' && (food.gramsPerPiece !== undefined || !food.seed);
   return true;
 }
 

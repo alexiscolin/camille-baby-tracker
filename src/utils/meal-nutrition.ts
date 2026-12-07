@@ -1,11 +1,10 @@
 import { NUTRIENT_KEYS } from '../types/food';
 import { novelFoodIds } from './food-status';
-import type { Acceptance, Food, MealItem, Nutrients, Reaction } from '../types/food';
+import { FOOD_SEED } from '../data/food-seed';
+import type { Acceptance, Food, MealItem, NaturalUnit, Nutrients, Reaction, SeedFood } from '../types/food';
 
 /** 小さじ = 5 ml. firestore.rules rejects gramsPerTsp <= 0, so never default it to 0. */
 export const DEFAULT_GRAMS_PER_TSP = 5;
-/** A piece of a food without a seed piece weight: a custom food. */
-const DEFAULT_GRAMS_PER_PIECE = 30;
 
 type WeighedFood = Pick<Food, 'gramsPerTsp' | 'gramsPerPiece' | 'nutrientSource' | 'nutrients'>;
 
@@ -14,26 +13,30 @@ export function countedFromLabel(food: Pick<Food, 'nutrientSource' | 'nutrients'
   return food.nutrientSource === 'manual' && food.nutrients !== undefined;
 }
 
+const SEED_BY_ID: ReadonlyMap<string, SeedFood> = new Map(FOOD_SEED.map((f) => [f.id, f]));
+
 /**
- * Whether a row can be counted in pieces: not a product counted from its label with no piece
- * weight, whether read from a photo just now (`item.product`, before Save) or saved.
+ * Whether a food can be counted in pieces. A seed food needs its seed piece weight; any other
+ * food fits unless it is poured: its piece weight is the family's to say, and until it is a
+ * piece weighs nothing rather than a guessed 30 g.
  */
-export function canCountPieces(item: MealItem, food: Pick<Food, 'gramsPerPiece' | 'nutrientSource' | 'nutrients'> | undefined): boolean {
-  if (item.product) return item.product.nutrients === null || item.product.gramsPerPiece !== null;
-  return !food || food.gramsPerPiece !== undefined || !countedFromLabel(food);
+export function piecesFit(foodId: string, food: { unit?: NaturalUnit; gramsPerPiece?: number } | undefined): boolean {
+  const seed = SEED_BY_ID.get(foodId);
+  if (seed) return seed.gramsPerPiece !== undefined;
+  return food?.unit !== 'ml';
 }
 
 /**
- * Converts an eaten amount to grams. Millilitres are treated as grams. A piece of a product
- * counted from its label with no piece weight weighs nothing: never the 30 g of a custom food.
+ * Converts an eaten amount to grams. Millilitres are treated as grams. An amount the parent did
+ * not give weighs nothing, and so does a piece of a food with no known piece weight.
  */
 export function toGrams(item: MealItem, food?: WeighedFood): number {
+  if (item.amountUnknown) return 0;
   switch (item.unit) {
     case 'tsp':
       return item.quantity * (food?.gramsPerTsp ?? DEFAULT_GRAMS_PER_TSP);
     case 'piece':
-      if (food && food.gramsPerPiece === undefined && countedFromLabel(food)) return 0;
-      return item.quantity * (food?.gramsPerPiece ?? DEFAULT_GRAMS_PER_PIECE);
+      return item.quantity * (food?.gramsPerPiece ?? 0);
     case 'g':
     case 'ml':
     default:

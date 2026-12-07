@@ -78,7 +78,6 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   const [showShopping, setShowShopping] = useState(false);
   /** The meal form being opened: when (the tap), and the foods it starts with (none for a blank meal). */
   const [logDraft, setLogDraft] = useState<{ date: Date; items: MealItem[] } | null>(null);
-  const logFood = (seed: SeedFood) => setLogDraft({ date: new Date(), items: [newMealItem(seed)] });
   const logMeal = () => setLogDraft({ date: new Date(), items: [] });
   const [openAllergen, setOpenAllergen] = useState<AllergenStatus | null>(null);
 
@@ -97,6 +96,8 @@ export function FoodPage({ familyId, babyId, userId, baby }: FoodPageProps) {
   );
 
   const foodById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
+
+  const logFood = (seed: SeedFood) => setLogDraft({ date: new Date(), items: [newMealItem(seed, foodById.get(seed.id)?.lastAmount)] });
 
   /** Where the baby is: age, and what has been introduced since the first spoon. */
   const progress = useMemo(

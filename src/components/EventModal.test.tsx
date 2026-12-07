@@ -1207,7 +1207,7 @@ describe('EventModal — dictating a meal', () => {
 
       expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cracker-apple-iron-fortified', nutrients: IRON }));
       expect(savedRows()).toEqual([
-        { foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 1, unit: 'piece', acceptance: 'refused' },
+        { foodId: 'rice-cracker-apple-iron-fortified', name: NAME, quantity: 0, unit: 'piece', acceptance: 'refused' },
       ]);
     });
 
@@ -1411,7 +1411,7 @@ describe('EventModal — dictating a meal', () => {
     const saved = savedMeal();
     expect(saved.mealSlot).toBe('lunch');
     expect(saved.items).toEqual([
-      expect.objectContaining({ foodId: 'kabocha', quantity: 1, unit: 'tsp' }),
+      expect.objectContaining({ foodId: 'kabocha', quantity: 0, unit: 'tsp' }),
     ]);
     expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'kabocha' }));
     expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'kabocha', expect.anything());

@@ -7,7 +7,7 @@ import { PhotoLines } from './PhotoLines';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
-import { canCountPieces } from '../../utils/meal-nutrition';
+import { piecesFit } from '../../utils/meal-nutrition';
 import { stageAtMonths } from '../../utils/weaning-stage';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
@@ -270,7 +270,7 @@ export function MealFields({
                     <span id={`${baseId}-unit-${index}`} className={styles.label}>Unit</span>
                     <SegmentedControl
                       options={UNITS.filter((unit) => unit !== 'piece' || item.unit === 'piece'
-                        || canCountPieces(item, foodById.get(item.foodId)))}
+                        || piecesFit(item.foodId, foodById.get(item.foodId)))}
                       value={item.unit}
                       onChange={(unit) => patchItem(index, { unit })}
                       labels={UNIT_LABELS}

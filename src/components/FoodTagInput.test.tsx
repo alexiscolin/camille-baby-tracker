@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Timestamp } from 'firebase/firestore';
 import { FoodTagInput } from './FoodTagInput';
 import type { Food, MealItem } from '../types/food';
 import { FOOD_SEED } from '../data/food-seed';
@@ -34,23 +35,33 @@ describe('FoodTagInput', () => {
     await user.type(screen.getByRole('combobox'), 'kab');
     await user.click(await screen.findByRole('option', { name: /Kabocha/ }));
     expect(onChange).toHaveBeenCalledWith([
-      expect.objectContaining({ foodId: 'kabocha', quantity: 1, unit: 'tsp' }),
+      expect.objectContaining({ foodId: 'kabocha', quantity: 0, unit: 'tsp', amountOpen: true }),
     ]);
   });
 
+  it('should start a food at the amount last logged for it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const remembered = [{ ...foods[0], lastAmount: { quantity: 3, unit: 'tsp', at: Timestamp.fromMillis(1_000) } }] as Food[];
+    render(<FoodTagInput items={[]} onChange={onChange} foods={remembered} />);
+    await user.type(screen.getByRole('combobox'), 'kab');
+    await user.click(await screen.findByRole('option', { name: /Kabocha/ }));
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 3, unit: 'tsp', remembered: true })]);
+  });
+
   it.each([
-    ['ハイハイン', 'yasai-haihain', 1, 'piece'],
-    ['牛乳', 'milk-whole', 50, 'ml'],
-  ] as const)('should start « %s » in its natural unit when picked', async (query, foodId, quantity, unit) => {
+    ['ハイハイン', 'yasai-haihain', 'piece'],
+    ['牛乳', 'milk-whole', 'ml'],
+  ] as const)('should open « %s » in its natural unit when picked, with no amount', async (query, foodId, unit) => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<FoodTagInput items={[]} onChange={onChange} foods={foods} />);
     await user.type(screen.getByRole('combobox'), query);
     await user.keyboard('{Enter}');
-    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId, quantity, unit })]);
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId, quantity: 0, unit, amountOpen: true })]);
   });
 
-  it('should start a catalog food in the unit its seed row gives it', async () => {
+  it('should open a catalog food in the unit its seed row gives it', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     // As the catalog reads it: the family's own document, with the seed row's unit joined.
@@ -59,16 +70,16 @@ describe('FoodTagInput', () => {
     render(<FoodTagInput items={[]} onChange={onChange} foods={[strawberry]} />);
     await user.type(screen.getByRole('combobox'), 'straw');
     await user.click(await screen.findByRole('option', { name: /Strawberry/ }));
-    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'strawberry', quantity: 1, unit: 'piece' })]);
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'strawberry', quantity: 0, unit: 'piece', amountOpen: true })]);
   });
 
-  it('should start a hand-typed food at 1 tsp', async () => {
+  it('should ask the unit and the amount of a hand-typed food', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<FoodTagInput items={[]} onChange={onChange} foods={foods} />);
     await user.type(screen.getByRole('combobox'), 'zzz biscuit maison');
     await user.keyboard('{Enter}');
-    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'zzz-biscuit-maison', quantity: 1, unit: 'tsp' })]);
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'zzz-biscuit-maison', quantity: 0, unitOpen: true, amountOpen: true })]);
   });
 
   it('should add the highlighted suggestion on Enter', async () => {

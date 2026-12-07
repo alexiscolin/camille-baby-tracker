@@ -1437,15 +1437,14 @@ describe('toVoiceDraft for photos', () => {
       });
     });
 
-    // A piece of it has no weight to count: 30 g a piece would make 17 times the iron.
-    it('should never count pieces of a product whose label gives no piece weight, even from a photo note', () => {
+    // Pieces are kept as said: a piece of it weighs nothing (never 30 g, 17 times the iron) until the family gives one.
+    it('should keep the pieces of a product whose label gives no piece weight, counted at no weight', () => {
       const d = toVoiceDraft(res({
         items: [{ ...productItem(product({ unit: undefined, gramsPerPiece: null })), quantity: 2, unit: 'piece' }],
       }), photo());
       expect(addChoice(d)).toMatchObject({ fromLabel: true });
       const answered = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) });
-      expect(answered.done).toBeUndefined();
-      expect(amountUnit(answered.next!)).toBe('tsp');
+      expect(answered.done).toMatchObject({ quantity: 2, unit: 'piece' });
     });
 
     it('should count a drink product in millilitres', () => {
