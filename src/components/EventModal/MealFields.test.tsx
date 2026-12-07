@@ -188,7 +188,10 @@ describe('MealFields', () => {
     const user = userEvent.setup();
     const onItemsChange = vi.fn();
     render(<MealFields {...base} foods={[eggFood]} items={[openEgg]} onItemsChange={onItemsChange} />);
-    expect(screen.getByRole('button', { name: 'Edit Whole egg' })).toHaveTextContent('how much?');
+    const summary = screen.getByRole('button', { name: 'Edit Whole egg' });
+    expect(summary).toHaveTextContent('how much?');
+    expect(summary).not.toHaveTextContent('0 egg');
+    expect(summary).not.toHaveTextContent(/\b0\b/);
     await user.click(screen.getByRole('button', { name: '⅓' }));
     expect(onItemsChange).toHaveBeenCalledWith([{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1 / 3, unit: 'piece' }]);
     expect(Object.keys(onItemsChange.mock.calls[0][0][0])).not.toContain('amountOpen');
@@ -199,6 +202,7 @@ describe('MealFields', () => {
     const onItemsChange = vi.fn();
     const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true };
     const { rerender } = render(<MealFields {...base} items={[biscuit]} onItemsChange={onItemsChange} />);
+    expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).not.toHaveTextContent('0 tsp');
     await user.click(screen.getByRole('button', { name: 'Pieces' }));
     const patched = onItemsChange.mock.calls[0][0][0];
     expect(patched).toEqual({ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountOpen: true });
@@ -209,6 +213,29 @@ describe('MealFields', () => {
     expect(chips).toEqual(expect.arrayContaining(['½', '1', '2', '3', '4', '5']));
     await user.type(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), '6');
     expect(onItemsChange).toHaveBeenLastCalledWith([{ ...patched, pieceGrams: 6 }]);
+  });
+
+  it('should keep the weight field once the row is answered and collapsed', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountOpen: true };
+    const { rerender } = render(<MealFields {...base} items={[biscuit]} onItemsChange={onItemsChange} />);
+    await user.click(screen.getByRole('button', { name: '2' }));
+    rerender(<MealFields {...base} items={onItemsChange.mock.calls[0][0]} onItemsChange={onItemsChange} />);
+    expect(screen.queryByRole('group', { name: 'Oat biscuits amount' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'One piece weighs (g)' })).toBeInTheDocument();
+  });
+
+  it('should start the weight field from the row\'s piece weight', () => {
+    render(<MealFields {...base} items={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', pieceGrams: 6 }]} />);
+    expect(screen.getByRole('textbox', { name: 'One piece weighs (g)' })).toHaveValue('6');
+  });
+
+  it('should not patch a piece weight outside the allowed range', () => {
+    const onItemsChange = vi.fn();
+    render(<MealFields {...base} items={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]} onItemsChange={onItemsChange} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), { target: { value: '500' } });
+    expect(onItemsChange).not.toHaveBeenCalled();
   });
 
   it('should not show the weight field for a seed food or a known weight, and never for a spoon row', () => {

@@ -70,8 +70,8 @@ const EMERGENCY_REMINDER =
   + 'contact emergency services (119 in Japan, 15 or 112 in France) or your pediatrician now.';
 
 /** The weight of one piece, asked once for a family food counted in pieces. Optional: never blocks Save. */
-function PieceWeightField({ id, onWeight }: { id: string; onWeight: (grams: number) => void }) {
-  const [text, setText] = useState('');
+function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: number; onWeight: (grams: number) => void }) {
+  const [text, setText] = useState(initial === undefined ? '' : String(initial));
   return (
     <div className={styles.field}>
       <label className={styles.label} htmlFor={id}>One piece weighs (g)</label>
@@ -267,7 +267,7 @@ export function MealFields({
               || piecesFit(item.foodId, fitFood));
             const gramsPerPiece = food?.gramsPerPiece ?? item.product?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.pieceGrams;
             const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
-            const askWeight = item.unit === 'piece' && !item.unitOpen && !seed && !weightKnown;
+            const askWeight = item.unit === 'piece' && !seed && !weightKnown;
             const asking = item.unitOpen === true || item.amountOpen === true;
             const picker = (
               <>
@@ -282,12 +282,6 @@ export function MealFields({
                   onUnit={(unit) => patchItem(index, { unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined })}
                   onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
                 />
-                {askWeight && (
-                  <PieceWeightField
-                    id={`${baseId}-weight-${index}`}
-                    onWeight={(pieceGrams) => patchItem(index, { pieceGrams })}
-                  />
-                )}
               </>
             );
             return (
@@ -302,14 +296,21 @@ export function MealFields({
               >
                 <span>{item.name}</span>
                 <span className={styles.itemAmount}>
-                  {formatAmount(item, pieceName)}
-                  {item.remembered ? ' · same as last time' : ''}
-                  {unanswered ? ' · how much?' : ''}
+                  {unanswered ? 'how much?' : formatAmount(item, pieceName)}
+                  {item.remembered && !unanswered ? ' · same as last time' : ''}
                   {item.acceptance ? ` · ${ACCEPTANCE_LABELS[item.acceptance]}` : ''}
                 </span>
               </button>
 
               {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
+
+              {askWeight && (
+                <PieceWeightField
+                  id={`${baseId}-weight-${index}`}
+                  {...(item.pieceGrams !== undefined ? { initial: item.pieceGrams } : {})}
+                  onWeight={(pieceGrams) => patchItem(index, { pieceGrams })}
+                />
+              )}
 
               {unanswered && <div className={styles.itemPanel}>{picker}</div>}
 
