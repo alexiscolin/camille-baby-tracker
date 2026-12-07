@@ -1,13 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FoodTagInput } from '../FoodTagInput';
 import { SegmentedControl } from '../SegmentedControl';
+import { AmountPicker } from '../AmountPicker';
 import { VoiceMealInput } from '../VoiceMealInput';
 import { VoiceQuestionList } from '../VoiceQuestionList';
 import { PhotoLines } from './PhotoLines';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
-import { canCountPieces } from '../../utils/meal-nutrition';
+import { fitsFood, type AmountFood } from '../../utils/voice-meal-amount';
+import { formatAmount, parseQuantity } from '../../utils/amount-format';
+import { isUnanswered } from '../../utils/natural-unit';
+import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
 import { stageAtMonths } from '../../utils/weaning-stage';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
@@ -25,12 +29,6 @@ import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../../types/voice-m
 import styles from '../EventModal.module.css';
 
 const UNITS = ['tsp', 'g', 'ml', 'piece'] as const satisfies readonly FoodUnit[];
-const UNIT_LABELS: Record<FoodUnit, string> = {
-  tsp: 'tsp (小さじ)',
-  g: 'g',
-  ml: 'ml',
-  piece: 'piece',
-};
 
 /** What she ate, short enough for one row of a phone: the full labels show on the row itself. */
 const ACCEPTANCES = ['all', 'most', 'half', 'taste', 'refused'] as const satisfies readonly Acceptance[];
@@ -70,6 +68,27 @@ const SYMPTOMS = Object.keys(SYMPTOM_LABELS) as ReactionSymptom[];
 const EMERGENCY_REMINDER =
   'Some of these symptoms can be systemic. If you are worried about your baby, '
   + 'contact emergency services (119 in Japan, 15 or 112 in France) or your pediatrician now.';
+
+/** The weight of one piece, asked once for a family food counted in pieces. Optional: never blocks Save. */
+function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: number; onWeight: (grams: number) => void }) {
+  const [text, setText] = useState(initial === undefined ? '' : String(initial));
+  return (
+    <div className={styles.field}>
+      <label className={styles.label} htmlFor={id}>One piece weighs (g)</label>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const grams = parseQuantity(e.target.value);
+          if (grams !== null && grams >= MIN_PIECE_GRAMS && grams <= MAX_PIECE_GRAMS) onWeight(grams);
+        }}
+      />
+    </div>
+  );
+}
 
 const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
 
@@ -159,7 +178,11 @@ export function MealFields({
   };
 
   function patchItem(index: number, patch: Partial<MealItem>) {
-    onItemsChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+    // A key set to undefined means "remove it": an item never holds `key: undefined`.
+    const merged = Object.fromEntries(
+      Object.entries({ ...items[index], ...patch }).filter(([, value]) => value !== undefined),
+    ) as unknown as MealItem;
+    onItemsChange(items.map((item, i) => (i === index ? merged : item)));
   }
 
   function setReaction(next: Reaction | undefined) {
@@ -232,6 +255,44 @@ export function MealFields({
             if (item.scale) return null;
             const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
             const hintId = `${baseId}-hint-${index}`;
+            const food = foodById.get(item.foodId);
+            const seed = seedById.get(item.foodId);
+            const pieceName = food?.pieceName ?? seed?.pieceName;
+            const unanswered = isUnanswered(item);
+            // Every unit that fits the food (an egg is never poured), from the catalog, else the seed,
+            // else a photo or pack product's own label; and always the row's own unit, so an old row shows it.
+            const fitFood: AmountFood = {
+              unit: food?.unit ?? seed?.unit ?? item.product?.unit,
+              gramsPerPiece: food?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.product?.gramsPerPiece ?? undefined,
+              ...(seed ? { seed: true as const } : {}),
+            };
+            const units = UNITS.filter((unit) => unit === item.unit || fitsFood(unit, fitFood));
+            const gramsPerPiece = food?.gramsPerPiece ?? item.product?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.pieceGrams;
+            const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
+            const askWeight = item.unit === 'piece' && !seed && !weightKnown;
+            const asking = item.unitOpen === true || item.amountOpen === true;
+            // A row never given an amount shows no placeholder: refused, only the acceptance; not sure, says so.
+            const summary = [
+              unanswered ? 'how much?' : asking && !item.amountUnknown ? undefined : formatAmount(item, pieceName),
+              item.remembered && !unanswered ? 'same as last time' : undefined,
+              item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
+            ].filter((part) => part !== undefined).join(' · ');
+            const picker = (
+              <>
+                <AmountPicker
+                  name={item.name}
+                  unit={item.unitOpen ? null : item.unit}
+                  quantity={asking || item.amountUnknown ? null : item.quantity}
+                  units={units}
+                  {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
+                  {...(pieceName ? { pieceName } : {})}
+                  onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
+                  onUnit={(unit) => patchItem(index, { unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined })}
+                  // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
+                  onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
+                />
+              </>
+            );
             return (
             <div key={`${item.foodId}-${index}`}>
               <button
@@ -244,38 +305,25 @@ export function MealFields({
               >
                 <span>{item.name}</span>
                 <span className={styles.itemAmount}>
-                  {item.quantity} {item.unit}
-                  {item.acceptance ? ` · ${ACCEPTANCE_LABELS[item.acceptance]}` : ''}
+                  {summary}
                 </span>
               </button>
 
               {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
 
+              {askWeight && (
+                <PieceWeightField
+                  id={`${baseId}-weight-${index}`}
+                  {...(item.pieceGrams !== undefined ? { initial: item.pieceGrams } : {})}
+                  onWeight={(pieceGrams) => patchItem(index, { pieceGrams })}
+                />
+              )}
+
+              {unanswered && <div className={styles.itemPanel}>{picker}</div>}
+
               {expandedItem === index && (
                 <div className={styles.itemPanel}>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor={`${baseId}-qty-${index}`}>
-                      Quantity
-                    </label>
-                    <input
-                      id={`${baseId}-qty-${index}`}
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      value={item.quantity}
-                      onChange={(e) => patchItem(index, { quantity: Math.max(0, Number(e.target.value) || 0) })}
-                    />
-                  </div>
-                  <div className={styles.field} role="group" aria-labelledby={`${baseId}-unit-${index}`}>
-                    <span id={`${baseId}-unit-${index}`} className={styles.label}>Unit</span>
-                    <SegmentedControl
-                      options={UNITS.filter((unit) => unit !== 'piece' || item.unit === 'piece'
-                        || canCountPieces(item, foodById.get(item.foodId)))}
-                      value={item.unit}
-                      onChange={(unit) => patchItem(index, { unit })}
-                      labels={UNIT_LABELS}
-                    />
-                  </div>
+                  {!unanswered && picker}
                   <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
                     <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
                     {/* Nothing chosen is "not recorded": tapping the chosen answer again clears it. */}

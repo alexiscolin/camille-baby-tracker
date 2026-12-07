@@ -1,11 +1,10 @@
 import { NUTRIENT_KEYS } from '../types/food';
 import { novelFoodIds } from './food-status';
+import type { BabyEvent } from '../types/events';
 import type { Acceptance, Food, MealItem, Nutrients, Reaction } from '../types/food';
 
 /** 小さじ = 5 ml. firestore.rules rejects gramsPerTsp <= 0, so never default it to 0. */
 export const DEFAULT_GRAMS_PER_TSP = 5;
-/** A piece of a food without a seed piece weight: a custom food. */
-const DEFAULT_GRAMS_PER_PIECE = 30;
 
 type WeighedFood = Pick<Food, 'gramsPerTsp' | 'gramsPerPiece' | 'nutrientSource' | 'nutrients'>;
 
@@ -14,26 +13,22 @@ export function countedFromLabel(food: Pick<Food, 'nutrientSource' | 'nutrients'
   return food.nutrientSource === 'manual' && food.nutrients !== undefined;
 }
 
-/**
- * Whether a row can be counted in pieces: not a product counted from its label with no piece
- * weight, whether read from a photo just now (`item.product`, before Save) or saved.
- */
-export function canCountPieces(item: MealItem, food: Pick<Food, 'gramsPerPiece' | 'nutrientSource' | 'nutrients'> | undefined): boolean {
-  if (item.product) return item.product.nutrients === null || item.product.gramsPerPiece !== null;
-  return !food || food.gramsPerPiece !== undefined || !countedFromLabel(food);
+/** True when the row cannot be weighed: no amount given, or pieces of a food with no piece weight. */
+export function isWeightless(item: MealItem, food?: WeighedFood): boolean {
+  return Boolean(item.amountUnknown) || (item.unit === 'piece' && food?.gramsPerPiece == null);
 }
 
 /**
- * Converts an eaten amount to grams. Millilitres are treated as grams. A piece of a product
- * counted from its label with no piece weight weighs nothing: never the 30 g of a custom food.
+ * Converts an eaten amount to grams. Millilitres are treated as grams. An amount the parent did
+ * not give weighs nothing, and so does a piece of a food with no known piece weight.
  */
 export function toGrams(item: MealItem, food?: WeighedFood): number {
+  if (isWeightless(item, food)) return 0;
   switch (item.unit) {
     case 'tsp':
       return item.quantity * (food?.gramsPerTsp ?? DEFAULT_GRAMS_PER_TSP);
     case 'piece':
-      if (food && food.gramsPerPiece === undefined && countedFromLabel(food)) return 0;
-      return item.quantity * (food?.gramsPerPiece ?? DEFAULT_GRAMS_PER_PIECE);
+      return item.quantity * (food?.gramsPerPiece ?? 0);
     case 'g':
     case 'ml':
     default:
@@ -58,6 +53,18 @@ export function eatenGrams(item: MealItem, food?: WeighedFood): number {
 /** An item the baby ate at least a taste of: anything but refused. */
 export function isEaten(item: MealItem): boolean {
   return item.acceptance !== 'refused';
+}
+
+/** Eaten meal rows the intake charts cannot weigh, so they say how many were left out. */
+export function uncountedRows(events: BabyEvent[], byId: Map<string, Food>): number {
+  let count = 0;
+  for (const event of events) {
+    if (event.type !== 'meal') continue;
+    for (const item of event.items) {
+      if (isEaten(item) && isWeightless(item, byId.get(item.foodId))) count++;
+    }
+  }
+  return count;
 }
 
 /** True when the meal serves the food and every item of it was refused: served, but never eaten. */

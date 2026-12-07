@@ -4,7 +4,7 @@ import { slugify } from './slugify';
 import { inferCustomFood, nameKey } from './custom-food';
 import { parseVoiceMealResponse } from './voice-meal-response';
 import { buildCatalog } from './voice-meal-catalog';
-import { AMOUNT_OPTIONS, amountUnit, answerQuestion } from './voice-meal-questions';
+import { amountUnit, answerQuestion } from './voice-meal-questions';
 import { FOOD_SEED } from '../data/food-seed';
 
 // A pure function: building a draft must never start Firebase (no project config needed).
@@ -848,19 +848,31 @@ describe('toVoiceDraft', () => {
         const d = toVoiceDraft(res({ items: [item({ heard: 'du senbei', foodId: 'yasai-haihain', quantity: null, unit: null })] }), units);
         const q = d.questions[0];
         expect(q).toMatchObject({ amountOpen: true, unit: 'piece', food: { foodId: 'yasai-haihain', unit: 'piece' } });
-        expect(AMOUNT_OPTIONS[amountUnit(q)]).toEqual([1, 2, 3, 4]);
+        expect(amountUnit(q)).toBe('piece');
       });
 
       it('should ask a vague amount of a drink in ml', () => {
         const d = toVoiceDraft(res({ items: [item({ heard: 'du lait', foodId: 'milk-whole', quantity: null, unit: null })] }), units);
         expect(amountUnit(d.questions[0])).toBe('ml');
-        expect(AMOUNT_OPTIONS[amountUnit(d.questions[0])]).toEqual([50, 100, 150, 200]);
       });
 
-      it('should still ask a vague amount of a spooned food in teaspoons', () => {
-        const d = toVoiceDraft(res({ items: [item({ quantity: null, unit: null })] }), units);
+      it('should still ask a vague amount of a spooned seed food in teaspoons', () => {
+        const d = toVoiceDraft(res({ items: [item({ heard: 'du raisin', foodId: 'raisin', quantity: null, unit: null })] }), units);
         expect(d.questions[0].unit).toBeUndefined();
         expect(amountUnit(d.questions[0])).toBe('tsp');
+      });
+
+      it("should ask a family food with a learned teaspoon in teaspoons, with no chooser", () => {
+        const learned: CatalogEntry = { id: 'mine', name: 'Mine', usageCount: 2, introduced: true, allergens: [], unit: 'tsp' };
+        const d = toVoiceDraft(res({ items: [item({ heard: 'du mine', foodId: 'mine', quantity: null, unit: null })] }), { ...units, catalog: [...units.catalog, learned] });
+        expect(d.questions[0]).toMatchObject({ amountOpen: true, unit: 'tsp' });
+        expect(amountUnit(d.questions[0])).toBe('tsp');
+      });
+
+      it('should ask how a family food with no unit is given', () => {
+        const d = toVoiceDraft(res({ items: [item({ quantity: null, unit: null })] }), units);
+        expect(d.questions[0].unit).toBeUndefined();
+        expect(amountUnit(d.questions[0])).toBeNull();
       });
 
       it('should keep the unit said when only its number was off', () => {
@@ -1425,27 +1437,26 @@ describe('toVoiceDraft for photos', () => {
       });
     });
 
-    it('should ask in teaspoons a product whose label gives no piece weight', () => {
+    it('should ask how it is given for a product whose label gives no piece weight', () => {
       const unweighed = product({ unit: undefined, gramsPerPiece: null });
       const d = toVoiceDraft(res({ items: [productItem(unweighed)] }), photo());
       expect(addChoice(d)).not.toHaveProperty('unit');
       expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
       const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
-      expect(amountUnit(asked)).toBe('tsp');
-      expect(answerQuestion(asked, { type: 'amount', quantity: 1 }).done).toEqual({
+      expect(amountUnit(asked)).toBeNull();
+      expect(answerQuestion(asked, { type: 'amount', quantity: 1, unit: 'tsp' }).done).toEqual({
         foodId: slugify(NAME), name: NAME, quantity: 1, unit: 'tsp', acceptance: 'all', product: unweighed,
       });
     });
 
-    // A piece of it has no weight to count: 30 g a piece would make 17 times the iron.
-    it('should never count pieces of a product whose label gives no piece weight, even from a photo note', () => {
+    // Pieces are kept as said: a piece of it weighs nothing (never 30 g, 17 times the iron) until the family gives one.
+    it('should keep the pieces of a product whose label gives no piece weight, counted at no weight', () => {
       const d = toVoiceDraft(res({
         items: [{ ...productItem(product({ unit: undefined, gramsPerPiece: null })), quantity: 2, unit: 'piece' }],
       }), photo());
       expect(addChoice(d)).toMatchObject({ fromLabel: true });
       const answered = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) });
-      expect(answered.done).toBeUndefined();
-      expect(amountUnit(answered.next!)).toBe('tsp');
+      expect(answered.done).toMatchObject({ quantity: 2, unit: 'piece' });
     });
 
     it('should count a drink product in millilitres', () => {

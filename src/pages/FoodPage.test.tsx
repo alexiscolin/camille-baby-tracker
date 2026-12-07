@@ -98,12 +98,12 @@ describe('FoodPage', () => {
     expect(await screen.findByRole('dialog', { name: 'meal form' })).toHaveTextContent('okayu-10x');
   });
 
-  it('should start the food from Log it at its natural amount: porridge at 1 tsp', async () => {
+  it('should open the food from Log it with no amount: porridge in tsp', async () => {
     const user = userEvent.setup();
     withFoods([]);
     render(<FoodPage {...props} />);
     await user.click(await screen.findByRole('button', { name: /log it/i }));
-    expect(await screen.findByRole('dialog', { name: 'meal form' })).toHaveTextContent('okayu-10x 1 tsp');
+    expect(await screen.findByRole('dialog', { name: 'meal form' })).toHaveTextContent('okayu-10x 0 tsp');
   });
 
   it('should keep suggesting on a day a new food was already tried', async () => {

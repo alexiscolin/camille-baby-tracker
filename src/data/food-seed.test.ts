@@ -527,3 +527,25 @@ describe('iron-fortified baby rice cracker', () => {
     expect(haihain()?.suggest).toBe(false);
   });
 });
+
+describe('counted foods', () => {
+  it('should name the piece of every counted food', () => {
+    for (const food of FOOD_SEED.filter((f) => f.unit === 'piece')) {
+      expect(food.gramsPerPiece, food.id).toBeGreaterThan(0);
+      expect(food.pieceName?.one, food.id).toBeTruthy();
+      expect(food.pieceName?.other, food.id).toBeTruthy();
+    }
+  });
+
+  it('should name pieces only for counted foods', () => {
+    for (const food of FOOD_SEED.filter((f) => f.unit !== 'piece')) {
+      expect(food.pieceName, food.id).toBeUndefined();
+    }
+  });
+
+  it('should count every egg in eggs', () => {
+    for (const id of ['egg-whole-boiled', 'egg-yolk', 'egg-white-boiled', 'quail-egg-boiled']) {
+      expect(FOOD_SEED.find((f) => f.id === id)?.unit, id).toBe('piece');
+    }
+  });
+});

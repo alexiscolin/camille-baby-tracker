@@ -125,6 +125,11 @@ describe('buildCatalog', () => {
 });
 
 describe('formatCatalogLines', () => {
+  it('should print nothing for a learned teaspoon: it reads like a spooned seed food', () => {
+    const learned = { id: 'mine', name: 'Mine', usageCount: 2, introduced: true, allergens: [], unit: 'tsp' as const };
+    expect(formatCatalogLines([learned])).toBe('mine | Mine | — | family uses: 2');
+  });
+
   it('should format one line per food as id | name | nameJa | family uses: N', () => {
     const lines = formatCatalogLines([
       { id: 'okayu-7x', name: okayuSeed.name, nameJa: okayuSeed.nameJa, usageCount: 3, introduced: true, allergens: [] },

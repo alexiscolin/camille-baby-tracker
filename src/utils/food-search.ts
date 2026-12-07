@@ -1,4 +1,4 @@
-import type { Food, SeedFood, FoodGroup, SeedUnit } from '../types/food';
+import type { Food, SeedFood, FoodGroup, NaturalUnit } from '../types/food';
 import { foldText } from './custom-food';
 import { unitField } from './natural-unit';
 
@@ -10,8 +10,8 @@ export interface FoodSuggestion {
   group: FoodGroup;
   source: 'catalog' | 'seed';
   usageCount: number;
-  /** The natural unit the picked food starts in; absent: tsp. */
-  unit?: SeedUnit;
+  /** The natural unit the picked food starts in; absent: none known (a seed food is then spooned). */
+  unit?: NaturalUnit;
 }
 
 const DEFAULT_LIMIT = 8;

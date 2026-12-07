@@ -77,6 +77,13 @@ describe('lonePortions', () => {
   });
 });
 
+describe('a counted food', () => {
+  it('should ask a lone banana in pieces, never estimate it in grams', () => {
+    expect(banana.unit).toBe('piece');
+    expect(lonePortions([banana], 2)).toEqual([null]);
+  });
+});
+
 describe('the final review', () => {
   const okayu = seed('okayu-7x');
   const yoghurt = seed('yoghurt-low-fat');

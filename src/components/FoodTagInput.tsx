@@ -56,7 +56,7 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
   };
 
   const selectSuggestion = (suggestion: FoodSuggestion) => {
-    commitItem(newMealItem(suggestion));
+    commitItem(newMealItem(suggestion, foods.find((f) => f.id === suggestion.id)?.lastAmount));
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -80,7 +80,7 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
       }
       const trimmed = query.trim();
       if (!trimmed) return;
-      // A hand-typed food has no natural unit: it is spooned.
+      // A hand-typed food has no natural unit yet: its row asks how it is given, then how much.
       commitItem(newMealItem({ id: slugify(trimmed), name: trimmed }));
     } else if (event.key === 'Escape') {
       setOpen(false);

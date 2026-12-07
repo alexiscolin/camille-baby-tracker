@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import {
-  toGrams, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
+  toGrams, uncountedRows, eatenGrams, isRefusedOnly, mealNutrients, markFirstTry, buildReactionPayload,
 } from './meal-nutrition';
+import type { BabyEvent } from '../types/events';
 import type { Food, MealItem, Nutrients, Reaction } from '../types/food';
 
 const zero = (): Nutrients => ({
@@ -41,10 +42,13 @@ describe('toGrams', () => {
     expect(toGrams(item({ quantity: 2, unit: 'piece' }), senbei)).toBeCloseTo(3.4, 5);
   });
 
-  it('should fall back to 30 g a piece for a food without gramsPerPiece, such as a custom food', () => {
-    expect(toGrams(item({ quantity: 2, unit: 'piece' }), kabocha)).toBe(60);
-    expect(toGrams(item({ quantity: 1, unit: 'piece' }), undefined)).toBe(30);
-    expect(toGrams(item({ quantity: 1, unit: 'piece' }), { ...kabocha, nutrients: undefined, nutrientSource: 'manual' })).toBe(30);
+  it('should weigh nothing for a piece of a food without a piece weight, never 30 g', () => {
+    expect(toGrams(item({ quantity: 2, unit: 'piece' }), kabocha)).toBe(0);
+    expect(toGrams(item({ quantity: 2, unit: 'piece' }), undefined)).toBe(0);
+  });
+
+  it('should weigh nothing for an amount the parent did not give', () => {
+    expect(toGrams({ foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountUnknown: true }, kabocha)).toBe(0);
   });
 
   // Never invent a weight: 30 g of an iron-fortified senbei would be 17 times its iron.
@@ -196,5 +200,27 @@ describe('buildReactionPayload', () => {
     const result = buildReactionPayload(reaction([]), meal);
     expect(Object.keys(result).sort())
       .toEqual(['severity', 'suspectedFoodIds', 'symptoms']);
+  });
+});
+
+describe('uncountedRows', () => {
+  const mealOf = (items: MealItem[]) =>
+    ({ id: 'm', type: 'meal', items }) as unknown as BabyEvent;
+  const bare = { id: 'bare', gramsPerTsp: 5, nutrients: zero() } as Food;
+  const byId = new Map<string, Food>([['kabocha', kabocha], ['bare', bare]]);
+
+  it('should count eaten rows with no amount or no piece weight, not refused ones', () => {
+    const events = [mealOf([
+      item({ amountUnknown: true, quantity: 0 }),
+      item({ foodId: 'bare', quantity: 2, unit: 'piece' }),
+      item({ amountUnknown: true, quantity: 0, acceptance: 'refused' }),
+      item({ quantity: 3, unit: 'tsp' }),
+    ])];
+    expect(uncountedRows(events, byId)).toBe(2);
+  });
+
+  it('should count a piece row whose food is missing from the catalog', () => {
+    const events = [mealOf([item({ foodId: 'ghost', quantity: 1, unit: 'piece' })])];
+    expect(uncountedRows(events, byId)).toBe(1);
   });
 });

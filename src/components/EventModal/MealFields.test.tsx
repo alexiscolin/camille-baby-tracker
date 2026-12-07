@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -29,6 +30,8 @@ vi.mock('../../hooks/useVoiceMeal', () => ({
 }));
 
 import { MealFields } from './MealFields';
+import { webkitTap } from '../../../tests/webkit-tap';
+import { isUnanswered } from '../../utils/natural-unit';
 
 const foods = [{ id: 'kabocha', name: 'Kabocha', group: 'vegetable', usageCount: 1 }] as Food[];
 const base = {
@@ -49,7 +52,7 @@ const base = {
 const someCarrot: VoiceQuestion = {
   id: 'q-carrot',
   heard: 'un peu de carotte',
-  food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot' },
+  food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot', seed: true },
   amountOpen: true,
 };
 const egg: VoiceQuestion = {
@@ -59,7 +62,7 @@ const egg: VoiceQuestion = {
   pick: {
     kind: 'variant',
     choices: [
-      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk' },
+      { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk', seed: true },
       { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', label: 'Whole egg' },
     ],
   },
@@ -178,29 +181,245 @@ describe('MealFields', () => {
     expect(screen.queryByLabelText(/quantity/i)).not.toBeInTheDocument();
   });
 
-  it('should clamp a typed negative quantity to zero', async () => {
+  const eggFood = {
+    id: 'egg-whole-boiled', name: 'Whole egg', group: 'protein', usageCount: 1, unit: 'piece', gramsPerPiece: 59.3,
+    pieceName: { one: 'egg', other: 'eggs' },
+  } as Food;
+  const openEgg: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 0, unit: 'piece', amountOpen: true };
+
+  it('should ask an egg in eggs and save a third', async () => {
     const user = userEvent.setup();
-    const items = [
-      { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' },
-    ] as MealItem[];
     const onItemsChange = vi.fn();
-    render(<MealFields {...base} items={items} onItemsChange={onItemsChange} />);
-    await user.click(screen.getByRole('button', { name: /edit kabocha/i }));
-    const input = await screen.findByLabelText(/quantity/i);
-    fireEvent.change(input, { target: { value: '-5' } });
-    expect(onItemsChange.mock.calls.at(-1)?.[0][0].quantity).toBe(0);
+    render(<MealFields {...base} foods={[eggFood]} items={[openEgg]} onItemsChange={onItemsChange} />);
+    const summary = screen.getByRole('button', { name: 'Edit Whole egg' });
+    expect(summary).toHaveTextContent('how much?');
+    expect(summary).not.toHaveTextContent('0 egg');
+    expect(summary).not.toHaveTextContent(/\b0\b/);
+    await user.click(screen.getByRole('button', { name: '⅓' }));
+    expect(onItemsChange).toHaveBeenCalledWith([{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1 / 3, unit: 'piece' }]);
+    expect(Object.keys(onItemsChange.mock.calls[0][0][0])).not.toContain('amountOpen');
   });
 
-  // No menus: the same one-tap controls as the meal slot and the reaction's severity.
-  it('should set a typed row\'s unit and what she ate in one tap each, with no menu', async () => {
+  it('should ask how a hand-typed food is given, then count it, then its weight', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true };
+    const { rerender } = render(<MealFields {...base} items={[biscuit]} onItemsChange={onItemsChange} />);
+    expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).not.toHaveTextContent('0 tsp');
+    await user.click(screen.getByRole('button', { name: 'Pieces' }));
+    const patched = onItemsChange.mock.calls[0][0][0];
+    expect(patched).toEqual({ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountOpen: true });
+    expect(Object.keys(patched)).not.toContain('unitOpen');
+
+    rerender(<MealFields {...base} items={[patched]} onItemsChange={onItemsChange} />);
+    const chips = within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getAllByRole('button').map((b) => b.textContent);
+    expect(chips).toEqual(expect.arrayContaining(['½', '1', '2', '3', '4', '5']));
+    await user.type(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), '6');
+    expect(onItemsChange).toHaveBeenLastCalledWith([{ ...patched, pieceGrams: 6 }]);
+  });
+
+  it('should complete a row whose unit is still asked when the parent is not sure', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true };
+    render(<MealFields {...base} items={[biscuit]} onItemsChange={onItemsChange} />);
+    await user.click(screen.getByRole('button', { name: 'Not sure' }));
+
+    const patched = onItemsChange.mock.calls[0][0][0] as MealItem;
+    expect(patched).toEqual({ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountUnknown: true });
+    expect(isUnanswered(patched)).toBe(false);
+  });
+
+  it('should ask the unit first when a not-sure row of unknown unit is reopened, then learn nothing from the placeholder', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true };
+    render(<KeptMeal initial={[biscuit]} onItems={onItems} />);
+    await user.click(screen.getByRole('button', { name: 'Not sure' }));
+    expect(screen.queryByRole('group', { name: 'Oat biscuits amount' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).toHaveTextContent('amount not recorded');
+
+    await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+    const picker = within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+    expect(picker.queryByRole('button', { name: '½' })).not.toBeInTheDocument();
+    expect(picker.queryByRole('textbox', { name: 'Amount' })).not.toBeInTheDocument();
+    await user.click(picker.getByRole('button', { name: 'Pieces' }));
+    await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
+
+    expect(onItems).toHaveBeenLastCalledWith([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]);
+  });
+
+  it('should keep the weight field once the row is answered and collapsed', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountOpen: true };
+    const { rerender } = render(<MealFields {...base} items={[biscuit]} onItemsChange={onItemsChange} />);
+    await user.click(screen.getByRole('button', { name: '2' }));
+    rerender(<MealFields {...base} items={onItemsChange.mock.calls[0][0]} onItemsChange={onItemsChange} />);
+    expect(screen.queryByRole('group', { name: 'Oat biscuits amount' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'One piece weighs (g)' })).toBeInTheDocument();
+  });
+
+  it('should start the weight field from the row\'s piece weight', () => {
+    render(<MealFields {...base} items={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', pieceGrams: 6 }]} />);
+    expect(screen.getByRole('textbox', { name: 'One piece weighs (g)' })).toHaveValue('6');
+  });
+
+  it('should not patch a piece weight outside the allowed range', () => {
+    const onItemsChange = vi.fn();
+    render(<MealFields {...base} items={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]} onItemsChange={onItemsChange} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), { target: { value: '500' } });
+    expect(onItemsChange).not.toHaveBeenCalled();
+  });
+
+  it('should not show the weight field for a seed food or a known weight, and never for a spoon row', () => {
+    const { rerender } = render(<MealFields {...base} foods={[eggFood]} items={[openEgg]} />);
+    expect(screen.queryByLabelText('One piece weighs (g)')).not.toBeInTheDocument();
+    const crepe = { id: 'crepe', name: 'Crepe', group: 'grain', usageCount: 1, gramsPerPiece: 30 } as Food;
+    rerender(<MealFields {...base} foods={[crepe]} items={[{ foodId: 'crepe', name: 'Crepe', quantity: 0, unit: 'piece', amountOpen: true }]} />);
+    expect(screen.queryByLabelText('One piece weighs (g)')).not.toBeInTheDocument();
+    rerender(<MealFields {...base} foods={[]} items={[{ foodId: 'crepe', name: 'Crepe', quantity: 0, unit: 'tsp', amountOpen: true }]} />);
+    expect(screen.queryByLabelText('One piece weighs (g)')).not.toBeInTheDocument();
+  });
+
+  it('should show a remembered amount as same as last time', () => {
+    render(<MealFields {...base} foods={[eggFood]} items={[{ ...openEgg, quantity: 1 / 3, amountOpen: undefined, remembered: true }]} />);
+    expect(screen.getByRole('button', { name: 'Edit Whole egg' })).toHaveTextContent('⅓ egg · same as last time');
+  });
+
+  it('should show a refused row that was never given an amount as refused only', () => {
+    render(<MealFields {...base} foods={[eggFood]} items={[{ ...openEgg, acceptance: 'refused' }]} />);
+    const row = screen.getByRole('button', { name: 'Edit Whole egg' });
+    expect(row).toHaveTextContent('Refused');
+    expect(row).not.toHaveTextContent('0 egg');
+    expect(row).not.toHaveTextContent('how much?');
+  });
+
+  it('should show an old teaspoon egg as it was saved', () => {
+    render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'tsp' }]} />);
+    const row = screen.getByRole('button', { name: 'Edit Whole egg' });
+    expect(row).toHaveTextContent('1 tsp');
+    expect(row).not.toHaveTextContent('how much?');
+  });
+
+  it('should record not sure', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    render(<MealFields {...base} foods={[eggFood]} items={[openEgg]} onItemsChange={onItemsChange} />);
+    await user.click(screen.getByRole('button', { name: 'Not sure' }));
+    const patched = onItemsChange.mock.calls[0][0][0];
+    expect(patched).toEqual({ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 0, unit: 'piece', amountUnknown: true });
+    expect(Object.keys(patched)).not.toContain('amountOpen');
+  });
+
+  it('should not carry half-typed text to the next row', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const rows: MealItem[] = [
+      { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true },
+      { foodId: 'rice', name: 'Rice', quantity: 0, unit: 'tsp', amountOpen: true },
+    ];
+    const { rerender } = render(<MealFields {...base} items={rows} onItemsChange={onItemsChange} />);
+    await user.type(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' }), '0,');
+    await user.click(screen.getByRole('button', { name: /remove Kabocha/i }));
+    rerender(<MealFields {...base} items={onItemsChange.mock.calls.at(-1)?.[0]} onItemsChange={onItemsChange} />);
+    expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveValue('');
+  });
+
+  /** A real parent: every change is kept and drawn again, as EventModal does. */
+  function KeptMeal({ initial, onItems, mealFoods = foods }: { initial: MealItem[]; onItems: (items: MealItem[]) => void; mealFoods?: Food[] }) {
+    const [items, setItems] = useState(initial);
+    return <MealFields {...base} foods={mealFoods} items={items} onItemsChange={(next) => { onItems(next); setItems(next); }} />;
+  }
+  const openKabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true };
+  const kabochaField = () => within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' });
+
+  it.each([['15', 15, '15 tsp'], ['1,5', 1.5, '1½ tsp']] as const)(
+    'should record a typed %s once, when the field is left, never a first digit',
+    async (typed, quantity, shown) => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+      const field = kabochaField();
+      await user.type(field, typed);
+      expect(onItems).not.toHaveBeenCalled();
+      expect(field).toBeInTheDocument();
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue(typed);
+
+      await user.click(document.body);
+      expect(onItems).toHaveBeenCalledTimes(1);
+      expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity, unit: 'tsp' }]);
+      expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveTextContent(shown);
+    },
+  );
+
+  it('should record the typed amount on Enter', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+    await user.type(kabochaField(), '15');
+    expect(onItems).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp' }]);
+  });
+
+  it('should record the chip tapped after a typed number, not the number', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+    await user.type(kabochaField(), '3');
+    await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '½' }));
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 0.5, unit: 'tsp' }]);
+  });
+
+  // On an iPhone the tapped button never takes focus: without a prevented mousedown the field would
+  // be left first, record the typed number, and take the inline picker (and the tapped button) away.
+  it.each([
+    ['chip 2', '2', { quantity: 2 }],
+    ['Not sure', 'Not sure', { quantity: 0, amountUnknown: true }],
+  ] as const)('should let %s tapped after typing decide alone on an iPhone', async (_name, button, answer) => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+    const field = kabochaField();
+    await user.type(field, '3');
+    webkitTap(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: button }));
+
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', unit: 'tsp', ...answer }]);
+  });
+
+  it('should keep a typed amount in the open panel of an answered row', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' }]} onItems={onItems} />);
+    await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+    const field = kabochaField();
+    await user.type(field, '15');
+    expect(onItems).not.toHaveBeenCalled();
+    await user.click(document.body);
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp' }]);
+    expect(kabochaField()).toHaveValue('15');
+  });
+
+  it('should never ask a photo line row', () => {
+    const photo: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'g', amountOpen: true, scale: { one: 30, steps: 'fraction', estimated: true } };
+    render(<MealFields {...base} items={[photo]} />);
+    expect(screen.queryByRole('group', { name: 'Kabocha amount' })).not.toBeInTheDocument();
+  });
+
+  it('should set a typed row\'s unit from the picker and what she ate in one tap', async () => {
     const user = userEvent.setup();
     const onItemsChange = vi.fn();
     const items = [{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' }] as MealItem[];
-    const { container } = render(<MealFields {...base} items={items} onItemsChange={onItemsChange} />);
+    render(<MealFields {...base} items={items} onItemsChange={onItemsChange} />);
     await user.click(screen.getByRole('button', { name: /edit kabocha/i }));
-    expect(container.querySelector('select')).toBeNull();
-    await user.click(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'g' }));
-    expect(onItemsChange).toHaveBeenLastCalledWith([{ ...items[0], unit: 'g' }]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'g');
+    expect(onItemsChange).toHaveBeenLastCalledWith([{ ...items[0], unit: 'g', quantity: 0, amountOpen: true }]);
     const ate = screen.getByRole('group', { name: 'Acceptance' });
     expect(within(ate).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Most', 'Half', 'A taste', 'Refused']);
     await user.click(within(ate).getByRole('button', { name: 'Half' }));
@@ -245,8 +464,8 @@ describe('MealFields', () => {
     expect(row.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(question.compareDocumentPosition(reactionToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    await user.click(within(question).getByRole('button', { name: '2 tsp' }));
-    expect(onAnswerQuestion).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity: 2 });
+    await user.click(within(question).getByRole('button', { name: '2' }));
+    expect(onAnswerQuestion).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity: 2, unit: 'tsp' });
   });
 
   it('should pass the remaining capacity, counting open questions', () => {
@@ -295,6 +514,33 @@ describe('MealFields', () => {
     expect(screen.queryByRole('combobox', { name: /add food/i })).not.toBeInTheDocument();
   });
 
+  describe('the unit switch', () => {
+    const unitOptions = (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
+      return within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+    };
+
+    it('should offer only the units that fit an egg: never ml', () => {
+      render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'piece' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+    });
+
+    it('should still offer tsp on an old teaspoon egg row', () => {
+      render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'tsp' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+    });
+
+    it('should keep offering the unit a stored row is in, even one that no longer fits', () => {
+      render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 50, unit: 'ml' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'ml', 'piece']);
+    });
+
+    it('should read an egg\'s unit from the seed when it is not in the catalog yet', () => {
+      render(<MealFields {...base} foods={[]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'piece' }]} />);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+    });
+  });
+
   // A piece of a product with no piece weight on its pack would weigh a guess: never offered.
   describe('the unit of a product counted from its label', () => {
     const IRON = {
@@ -304,18 +550,29 @@ describe('MealFields', () => {
     const saved = { id: 'senbei-apple', name: 'Rice cracker', group: 'grain', usageCount: 1, nutrientSource: 'manual', nutrients: IRON } as Food;
     const unitOptions = (name: string) => {
       fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
-      return within(screen.getByRole('group', { name: 'Unit' })).getAllByRole('button').map((b) => b.textContent);
+      return within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map((o) => o.textContent);
     };
 
-    it('should not offer pieces of a saved product without a piece weight', () => {
+    it('should offer pieces of a saved product without a piece weight: its weight is the family to say', () => {
       render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp' }]} />);
-      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml']);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp', 'g', 'ml', 'pieces']);
     });
 
-    it('should not offer pieces of a product read from a photo, not yet saved, without a piece weight', () => {
+    it('should offer pieces of a product read from a photo, not yet saved, without a piece weight', () => {
       const product: ProductLabel = { group: 'grain', allergens: [], nutrients: IRON, gramsPerPiece: null };
       render(<MealFields {...base} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'tsp', product }]} />);
-      expect(unitOptions('Rice cracker')).toEqual(['tsp (小さじ)', 'g', 'ml']);
+      expect(unitOptions('Rice cracker')).toEqual(['tsp', 'g', 'ml', 'pieces']);
+    });
+
+    it('should never offer pieces of a drink read from a photo, not yet saved', () => {
+      const drink: ProductLabel = { group: 'dairy', allergens: [], nutrients: IRON, gramsPerPiece: null, unit: 'ml' };
+      render(<MealFields {...base} items={[{ foodId: 'oat-drink', name: 'Oat drink', quantity: 50, unit: 'ml', product: drink }]} />);
+      expect(unitOptions('Oat drink')).toEqual(['tsp', 'g', 'ml']);
+    });
+
+    it('should not offer pieces of a seed food without a piece weight', () => {
+      render(<MealFields {...base} foods={foods} items={[{ foodId: 'raisin', name: 'Raisin', quantity: 1, unit: 'tsp' }]} />);
+      expect(unitOptions('Raisin')).toEqual(['tsp', 'g', 'ml']);
     });
 
     it('should offer pieces of a product with a piece weight, and of a custom food', () => {
@@ -325,14 +582,14 @@ describe('MealFields', () => {
         { foodId: 'senbei-apple', name: 'Rice cracker', quantity: 1, unit: 'piece' },
         { foodId: 'crepe', name: 'Crepe', quantity: 1, unit: 'piece' },
       ]} />);
-      expect(unitOptions('Rice cracker')).toContain('piece');
+      expect(unitOptions('Rice cracker')).toContain('pieces');
       fireEvent.click(screen.getByRole('button', { name: 'Edit Rice cracker' }));
-      expect(unitOptions('Crepe')).toContain('piece');
+      expect(unitOptions('Crepe')).toContain('pieces');
     });
 
     it('should keep pieces on a row already in pieces, so its unit still shows', () => {
       render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 2, unit: 'piece' }]} />);
-      expect(unitOptions('Rice cracker')).toContain('piece');
+      expect(unitOptions('Rice cracker')).toContain('pieces');
     });
   });
 });

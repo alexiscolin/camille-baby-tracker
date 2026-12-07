@@ -1,59 +1,102 @@
 import { describe, it, expect } from 'vitest';
 import { FOOD_SEED } from '../data/food-seed';
-import { newMealItem, unitField, unitFields } from './natural-unit';
+import { Timestamp } from 'firebase/firestore';
+import { isUnanswered, naturalUnit, newMealItem, unitField, unitFields } from './natural-unit';
 
 const seed = (id: string) => FOOD_SEED.find((s) => s.id === id)!;
 
+const at = Timestamp.fromMillis(1_000);
+const egg = { id: 'egg-whole-boiled', name: 'Boiled egg', unit: 'piece' as const };
+
 describe('newMealItem', () => {
-  it('should start a counted food at 1 piece', () => {
-    expect(newMealItem(seed('yasai-haihain'))).toEqual({
-      foodId: 'yasai-haihain', name: seed('yasai-haihain').name, quantity: 1, unit: 'piece',
+  it('should open a counted food with no remembered amount in pieces, never at 1 piece', () => {
+    const row = newMealItem(egg);
+    expect(row).toEqual({ foodId: 'egg-whole-boiled', name: 'Boiled egg', quantity: 0, unit: 'piece', amountOpen: true });
+    expect(row).not.toHaveProperty('remembered');
+  });
+
+  it('should start at the remembered amount and say so', () => {
+    expect(newMealItem(egg, { quantity: 1 / 3, unit: 'piece', at })).toMatchObject({ quantity: 1 / 3, unit: 'piece', remembered: true });
+  });
+
+  it('should ignore a remembered unit that is not the natural unit', () => {
+    const row = newMealItem(egg, { quantity: 1, unit: 'tsp', at });
+    expect(row).toMatchObject({ quantity: 0, unit: 'piece', amountOpen: true });
+    expect(row).not.toHaveProperty('remembered');
+  });
+
+  it('should open the row for a malformed remembered amount', () => {
+    expect(newMealItem(egg, { quantity: 'x' })).toMatchObject({ quantity: 0, unit: 'piece', amountOpen: true });
+  });
+
+  it('should open a spooned seed food in tsp', () => {
+    expect(newMealItem({ id: 'kabocha', name: 'Kabocha' })).toEqual({
+      foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true,
     });
   });
 
-  it('should start a milk at 50 ml', () => {
-    expect(newMealItem(seed('milk-whole'))).toMatchObject({ foodId: 'milk-whole', quantity: 50, unit: 'ml' });
+  it('should ask the unit too for a food that has none and is not a seed food', () => {
+    expect(newMealItem({ id: 'oat-biscuits', name: 'Oat biscuits' })).toMatchObject({ quantity: 0, unitOpen: true, amountOpen: true });
   });
 
-  it('should start a spooned food at 1 tsp', () => {
-    expect(newMealItem(seed('okayu-10x'))).toMatchObject({ foodId: 'okayu-10x', quantity: 1, unit: 'tsp' });
+  it('should open a milk in ml', () => {
+    expect(newMealItem({ id: 'milk-whole', name: 'Milk', unit: 'ml' })).toMatchObject({ unit: 'ml', amountOpen: true });
+  });
+});
+
+describe('naturalUnit', () => {
+  it('should give the food unit, tsp for a seed food without one, and null otherwise', () => {
+    expect(naturalUnit(egg)).toBe('piece');
+    expect(naturalUnit({ id: 'kabocha' })).toBe('tsp');
+    expect(naturalUnit({ id: 'oat-biscuits' })).toBeNull();
+  });
+});
+
+describe('isUnanswered', () => {
+  const row = { foodId: 'x', name: 'X', quantity: 0, unit: 'tsp' as const };
+  it('should be true for an open row and false once refused', () => {
+    expect(isUnanswered({ ...row, amountOpen: true })).toBe(true);
+    expect(isUnanswered({ ...row, unitOpen: true })).toBe(true);
+    expect(isUnanswered({ ...row, amountOpen: true, acceptance: 'refused' })).toBe(false);
+    expect(isUnanswered(row)).toBe(false);
   });
 
-  it('should start a food without a unit, such as a custom food, at 1 tsp', () => {
-    expect(newMealItem({ id: 'home-crepe', name: 'Home crepe' }))
-      .toEqual({ foodId: 'home-crepe', name: 'Home crepe', quantity: 1, unit: 'tsp' });
-  });
-
-  // A banana has a piece weight but is spooned: a new row is a spoonful, not a whole 102 g banana.
-  it('should start a food with a piece weight but no counted unit at 1 tsp', () => {
-    expect(seed('banana').gramsPerPiece).toBeGreaterThan(0);
-    expect(newMealItem(seed('banana'))).toMatchObject({ quantity: 1, unit: 'tsp' });
-  });
-
-  it('should start every seed food in the unit its row gives it', () => {
-    for (const food of FOOD_SEED) {
-      expect(newMealItem(food).unit, food.id).toBe(food.unit ?? 'tsp');
-    }
+  it('should be false once the parent is not sure, even while the unit is still unknown', () => {
+    expect(isUnanswered({ ...row, unitOpen: true, amountUnknown: true })).toBe(false);
+    expect(isUnanswered({ ...row, amountOpen: true, amountUnknown: true })).toBe(false);
   });
 });
 
 describe('unitField', () => {
   it('should carry the natural unit only, and no key for a spooned food', () => {
     expect(unitField(seed('blueberry'))).toEqual({ unit: 'piece' });
-    expect(Object.keys(unitField(seed('banana')))).toEqual([]);
+    expect(Object.keys(unitField(seed('apple')))).toEqual([]);
   });
 });
 
 describe('unitFields', () => {
   it('should carry the natural unit and the piece weight a food has', () => {
-    expect(unitFields(seed('blueberry'))).toEqual({ unit: 'piece', gramsPerPiece: seed('blueberry').gramsPerPiece });
+    expect(unitFields(seed('blueberry'))).toEqual({
+      unit: 'piece', gramsPerPiece: seed('blueberry').gramsPerPiece, pieceName: seed('blueberry').pieceName,
+    });
     expect(unitFields(seed('milk-whole'))).toEqual({ unit: 'ml' });
-    expect(unitFields(seed('banana'))).toEqual({ gramsPerPiece: seed('banana').gramsPerPiece });
+    expect(unitFields(seed('apple'))).toEqual({ gramsPerPiece: seed('apple').gramsPerPiece });
   });
 
   // No undefined key: Firestore refuses one, and a row must not say it has a unit when it has none.
   it('should give no key at all to a food that has neither', () => {
     expect(Object.keys(unitFields(seed('okayu-10x')))).toEqual([]);
     expect(Object.keys(unitFields({ unit: undefined, gramsPerPiece: undefined }))).toEqual([]);
+  });
+});
+
+describe('unitFields piece name', () => {
+  it('should carry the piece name with the unit and weight', () => {
+    const pieceName = { one: 'egg', other: 'eggs' };
+    expect(unitFields({ unit: 'piece', gramsPerPiece: 59.3, pieceName })).toEqual({ unit: 'piece', gramsPerPiece: 59.3, pieceName });
+  });
+
+  it('should return nothing for a food with none of them', () => {
+    expect(unitFields({})).toEqual({});
   });
 });

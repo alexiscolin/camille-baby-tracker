@@ -120,6 +120,9 @@ export interface Reaction {
   note?: string;
 }
 
+/** How a counted food's piece is named, singular and plural: « egg » / « eggs ». */
+export interface PieceName { one: string; other: string }
+
 export interface MealItem {
   foodId: string;
   /** Denormalised label at logging time, so history survives a rename. */
@@ -132,6 +135,16 @@ export interface MealItem {
   product?: ProductLabel;
   /** In memory only: the photo line this row is drawn on. Never saved on the meal. */
   scale?: MealScale;
+  /** Saved on the meal: the parent did not say how much, so `quantity` is not an amount. */
+  amountUnknown?: true;
+  /** In memory only: the amount is still being asked. Never saved on the meal. */
+  amountOpen?: true;
+  /** In memory only: the unit is still being asked. Never saved on the meal. */
+  unitOpen?: true;
+  /** In memory only: the amount was carried over from an earlier meal. Never saved on the meal. */
+  remembered?: true;
+  /** In memory only: the weight of one piece this row was sized with. Never saved on the meal. */
+  pieceGrams?: number;
 }
 
 /**
@@ -197,13 +210,24 @@ export interface Food {
    * meal. A family food with no seed row (a product read from its pack) keeps its own, written
    * and read back.
    */
-  unit?: SeedUnit;
+  unit?: NaturalUnit;
   gramsPerPiece?: number;
+  /** How one piece is called, joined from the seed like `unit`. */
+  pieceName?: PieceName;
   nameJa?: string;
+  /** The amount last logged for this food, to start the next one from. */
+  lastAmount?: LastAmount;
 }
 
-/** A food's natural unit and piece weight, as the seed gives them. */
-export type NaturalUnitFields = Pick<SeedFood, 'unit' | 'gramsPerPiece'>;
+/** The amount and unit last logged for a food, and when. */
+export interface LastAmount {
+  quantity: number;
+  unit: FoodUnit;
+  at: Timestamp;
+}
+
+/** A food's natural unit, piece weight and piece name. */
+export type NaturalUnitFields = Pick<Food, 'unit' | 'gramsPerPiece' | 'pieceName'>;
 
 /** One row of the committed reference table. */
 export interface SeedFood {
@@ -223,10 +247,13 @@ export interface SeedFood {
   suggest?: false;
   /** Counted (piece) or poured (ml). Absent: spooned, in tsp. */
   unit?: SeedUnit;
+  /** What one piece is called, singular and plural: "egg" / "eggs". Only a counted food has one. */
+  pieceName?: PieceName;
   /**
    * Edible weight in grams of one piece as it is usually given or sold: one senbei, one slice of
-   * bread, one egg. Absent: a piece counts as 30 g, and a dictated count of it is asked instead.
-   * A food can have one while it is spooned.
+   * bread, one egg. Absent: the food is never offered in pieces (a dictated count of it is asked
+   * instead), and a piece row saved before weighs nothing rather than a guess. A food can have one
+   * while it is spooned.
    */
   gramsPerPiece?: number;
   nutrients: Nutrients;

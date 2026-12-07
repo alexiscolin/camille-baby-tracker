@@ -9,7 +9,7 @@ import type { FieldValue } from 'firebase/firestore';
 import { db } from './firebase';
 import { FOOD_GROUPS, FOOD_STATUSES, NUTRIENT_KEYS } from '../types/food';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../utils/product-label';
-import type { Food, SeedFood, FoodGroup, FoodStatus } from '../types/food';
+import type { Food, SeedFood, FoodGroup, FoodStatus, NaturalUnit } from '../types/food';
 import { repairCustomFood } from '../utils/custom-food';
 import { unitFields } from '../utils/natural-unit';
 import { FOOD_SEED } from '../data/food-seed';
@@ -59,7 +59,7 @@ export function foodFromSeed(
 }
 
 /** Fields a seed food takes from its seed row only, and a family food keeps as its own. */
-const OWN_FIELDS = ['unit', 'gramsPerPiece', 'nameJa'] as const;
+const OWN_FIELDS = ['unit', 'gramsPerPiece', 'pieceName', 'nameJa'] as const;
 
 /**
  * A family food's own unit, piece weight and Japanese name, those that are valid: the rules do
@@ -69,8 +69,8 @@ function ownFields(stored: Food): Pick<Food, (typeof OWN_FIELDS)[number]> {
   const { unit, gramsPerPiece, nameJa } = stored as { unit?: unknown; gramsPerPiece?: unknown; nameJa?: unknown };
   const weighed = typeof gramsPerPiece === 'number' && gramsPerPiece >= MIN_PIECE_GRAMS && gramsPerPiece <= MAX_PIECE_GRAMS;
   return {
-    // Pieces without a weight they can use would weigh nothing: the unit goes with the weight.
-    ...((unit === 'piece' && weighed) || unit === 'ml' ? { unit } : {}),
+    // Pieces may be counted before their weight is known: the amount is saved, the grams come later.
+    ...(unit === 'tsp' || unit === 'piece' || unit === 'ml' ? { unit } : {}),
     ...(weighed ? { gramsPerPiece } : {}),
     ...(typeof nameJa === 'string' && nameJa.trim() ? { nameJa } : {}),
   };
@@ -166,6 +166,20 @@ export function updateFood(
   data: FoodUpdateData,
 ) {
   return updateDoc(doc(foodsCollection(familyId), foodId), data);
+}
+
+/**
+ * The one writer of a family food's natural unit and piece weight after its creation (`updateFood`
+ * refuses them). A seed food is left alone: the seed is their single source. Nothing is written
+ * for empty fields.
+ */
+export async function updateOwnFields(
+  familyId: string,
+  foodId: string,
+  fields: { unit?: NaturalUnit; gramsPerPiece?: number },
+): Promise<void> {
+  if (seedById.has(foodId) || Object.keys(fields).length === 0) return;
+  await updateDoc(doc(foodsCollection(familyId), foodId), fields);
 }
 
 export interface FoodSubscriptionResult {

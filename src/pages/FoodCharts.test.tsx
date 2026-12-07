@@ -92,4 +92,39 @@ describe('ExposureLabel', () => {
     expect(Number(text?.getAttribute('y'))).toBe(cy);
     expect(Number(text?.getAttribute('dy'))).toBeCloseTo(3.9, 1);
   });
+
+  describe('uncounted rows note', () => {
+    const bare = { ...kabocha, id: 'bare', name: 'Bare' } as Food;
+    const mealWith = (items: unknown[]) =>
+      ({ ...meal, items }) as unknown as BabyEvent;
+    const byId = new Map([['kabocha', kabocha], ['bare', bare]]);
+
+    it('should say how many foods were not counted', async () => {
+      const user = userEvent.setup();
+      const events = [mealWith([
+        { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountUnknown: true },
+        { foodId: 'bare', name: 'Bare', quantity: 2, unit: 'piece' },
+      ])];
+      render(<FoodCharts {...props} events={events} byId={byId} />);
+      await user.click(screen.getByRole('button', { name: 'Groups' }));
+      expect(screen.getByText('2 foods without an amount or piece weight are not counted.')).toBeInTheDocument();
+    });
+
+    it('should use the singular for one food', async () => {
+      const user = userEvent.setup();
+      const events = [mealWith([
+        { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountUnknown: true },
+      ])];
+      render(<FoodCharts {...props} events={events} byId={byId} />);
+      await user.click(screen.getByRole('button', { name: 'Groups' }));
+      expect(screen.getByText('1 food without an amount or piece weight is not counted.')).toBeInTheDocument();
+    });
+
+    it('should say nothing when every row is counted', async () => {
+      const user = userEvent.setup();
+      render(<FoodCharts {...props} />);
+      await user.click(screen.getByRole('button', { name: 'Groups' }));
+      expect(screen.queryByText(/not counted/)).not.toBeInTheDocument();
+    });
+  });
 });

@@ -56,11 +56,11 @@ const cleanName = (name: string) => name.replace(/[\r\n]+/g, ' ').replace(/\|/g,
 
 /**
  * One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name), then
- * `| unit: piece` or `| unit: ml` for a counted or poured food. A spooned food says nothing.
+ * `| unit: piece` or `| unit: ml` for a counted or poured food. A spooned food says nothing, a learned teaspoon included.
  */
 export function formatCatalogLines(entries: CatalogEntry[]): string {
   return entries
     .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}`
-      + (e.unit ? ` | unit: ${e.unit}` : ''))
+      + (e.unit && e.unit !== 'tsp' ? ` | unit: ${e.unit}` : ''))
     .join('\n');
 }

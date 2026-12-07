@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
 import type { MealScale, ProductLabel } from '../types/food';
-import { answerQuestion } from './voice-meal-questions';
+import { amountUnit, answerQuestion } from './voice-meal-questions';
 
 const carrot: FoodChoice = { foodId: 'carrot', name: 'Carrot', label: 'Carrot' };
 const pea: FoodChoice = { foodId: 'pea', name: 'Pea', label: 'Pea' };
@@ -45,10 +45,30 @@ describe('answerQuestion', () => {
   // The amount asked is what she ate, all of it: it answers an acceptance heard with it (« elle en a
   // mangé la moitié »), and is recorded as such, so the eaten share counts it.
   it('should turn an amount answer into a tsp row of what she ate, all of it', () => {
-    const q: VoiceQuestion = { id: 'q2', heard: 'pea', food: pea, amountOpen: true, acceptance: 'most' };
+    const q: VoiceQuestion = { id: 'q2', heard: 'pea', food: { ...pea, seed: true }, amountOpen: true, acceptance: 'most' };
     expect(answerQuestion(q, { type: 'amount', quantity: 0.5 })).toEqual({
       done: { foodId: 'pea', name: 'Pea', quantity: 0.5, unit: 'tsp', acceptance: 'all' },
     });
+  });
+
+  it('should ask a family food with no unit how it is given', () => {
+    const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
+    const q: VoiceQuestion = { id: 'q4', heard: 'biscuits', food: biscuits, amountOpen: true };
+    expect(amountUnit(q)).toBeNull();
+    expect(answerQuestion(q, { type: 'amount', quantity: 2 })).toEqual({ next: q });
+  });
+
+  it('should answer in the unit chosen', () => {
+    const q: VoiceQuestion = { id: 'q5', heard: 'biscuits', food: { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' }, amountOpen: true };
+    expect(answerQuestion(q, { type: 'amount', quantity: 2, unit: 'piece' })).toEqual({
+      done: { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all' },
+    });
+  });
+
+  it('should save not sure as eaten with no amount', () => {
+    const q: VoiceQuestion = { id: 'q6', heard: 'pea', food: pea, amountOpen: true, unit: 'ml', acceptance: 'most' };
+    const { done } = answerQuestion(q, { type: 'unknown' });
+    expect(done).toEqual({ foodId: 'pea', name: 'Pea', quantity: 0, unit: 'ml', amountUnknown: true });
   });
 
   it.each([['ml', 100], ['piece', 2]] as const)('should turn an amount answer into a %s row when the question asks in it', (unit, quantity) => {
@@ -140,11 +160,16 @@ describe('answerQuestion — Refused', () => {
     id: 'qa', heard: food.name, food, amountOpen: true, ...over,
   });
 
-  it("should save a refused food at its default amount, as served and not eaten", () => {
-    expect(answerQuestion(amountQuestion(carrot), { type: 'refused' }))
-      .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp', acceptance: 'refused' } });
-    expect(answerQuestion(amountQuestion(formula), { type: 'refused' }).done)
-      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 50, unit: 'ml', acceptance: 'refused' });
+  it("should save a refused food as served and not eaten, with its open row's amount", () => {
+    expect(answerQuestion(amountQuestion({ ...carrot, seed: true }), { type: 'refused' }))
+      .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', acceptance: 'refused', amountUnknown: true } });
+    expect(answerQuestion(amountQuestion(formula, { unit: 'ml' }), { type: 'refused' }).done)
+      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 0, unit: 'ml', acceptance: 'refused', amountUnknown: true });
+  });
+
+  it('should save a refused food with no invented amount', () => {
+    const done = answerQuestion(amountQuestion(carrot), { type: 'refused' }).done;
+    expect(done).toMatchObject({ amountUnknown: true, quantity: 0 });
   });
 
   it('should replace an acceptance heard with Refused', () => {
@@ -154,8 +179,22 @@ describe('answerQuestion — Refused', () => {
   it("should keep a new product's label on a refused row, so the product is still created", () => {
     const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, unit: 'piece', gramsPerPiece: 1.7 };
     const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
-    expect(answerQuestion(amountQuestion(senbei), { type: 'refused' }).done)
-      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 1, unit: 'piece', acceptance: 'refused', product });
+    expect(answerQuestion(amountQuestion(senbei, { unit: 'piece' }), { type: 'refused' }).done)
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 0, unit: 'piece', acceptance: 'refused', amountUnknown: true, product });
+  });
+
+  it.each([
+    ['refused', { acceptance: 'refused' as const }],
+    ['unknown', {}],
+  ] as const)('should keep the unit asked of a food with no known unit when %s, so the placeholder is never its unit', (type, extra) => {
+    const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
+    expect(answerQuestion(amountQuestion(biscuits), { type }).done)
+      .toEqual({ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', ...extra, amountUnknown: true, unitOpen: true });
+  });
+
+  it.each(['refused', 'unknown'] as const)('should not ask the unit again of a food whose unit is known when %s', (type) => {
+    expect(answerQuestion(amountQuestion({ ...carrot, seed: true }), { type }).done).not.toHaveProperty('unitOpen');
+    expect(answerQuestion(amountQuestion(formula, { unit: 'ml' }), { type }).done).not.toHaveProperty('unitOpen');
   });
 
   it('should leave a question whose food is still open as it is', () => {

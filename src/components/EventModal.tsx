@@ -3,9 +3,12 @@ import { Check, AlertCircle, Trash2, X, Copy } from 'lucide-react';
 import { Timestamp, deleteField, increment } from 'firebase/firestore';
 import { differenceInMonths, format } from 'date-fns';
 import { addEvent, updateEvent, deleteEvent, deleteMeal } from '../services/events';
-import { upsertFood, updateFood, foodFromSeed } from '../services/food-catalog';
+import { upsertFood, updateFood, updateOwnFields, foodFromSeed } from '../services/food-catalog';
 import { inferCustomFood, productAllergens } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
+import { isUnanswered } from '../utils/natural-unit';
+import { changedRows, rememberedAmounts } from '../utils/last-amount';
+import { ownFieldUpdates } from '../utils/family-food-units';
 import { triedDates } from '../utils/tried-dates';
 import { useFoods } from '../hooks/useFoods';
 import { FOOD_SEED } from '../data/food-seed';
@@ -350,6 +353,11 @@ export function EventModal(props: EventModalProps) {
       setError('Answer the open questions first');
       return null;
     }
+    // Save is disabled while any is unanswered; no amount is ever invented for a food.
+    if (itemsWithFirstTry.some(isUnanswered)) {
+      setError('Say how much of each food first');
+      return null;
+    }
     const items = itemsWithFirstTry.slice(0, MAX_MEAL_ITEMS);
     if (items.length === 0) {
       setError('Add at least one food');
@@ -370,33 +378,50 @@ export function EventModal(props: EventModalProps) {
 
     const catalog = new Map(foodById);
     const uniqueIds = [...new Set(items.map((i) => i.foodId))];
+    // Only what the parent changed teaches a food its unit or is remembered: a row kept as the
+    // edited or copied meal stored it may hold an amount the old default invented. A piece weight
+    // typed on any row is still learned, and the meal itself still saves every row. From the
+    // in-memory rows: the payload leaves the piece weight out.
+    const stored = source?.type === 'meal' ? (source as MealEvent).items : [];
+    const ownUpdates = ownFieldUpdates(items, catalog, stored);
 
     for (const id of uniqueIds) {
       if (catalog.has(id)) continue;
       const seed = FOOD_SEED.find((s) => s.id === id);
       const { name, product } = items.find((i) => i.foodId === id)!;
-      const food: Food = seed ? foodFromSeed(seed)
+      const created: Food = seed ? foodFromSeed(seed)
         : product ? productFood(id, name, product, new Date())
           : minimalFood(id, name);
+      // What the row taught about the new food, never over what it already has (a label's own).
+      const food: Food = { ...ownUpdates.get(id), ...created };
       await upsertFood(familyId, food);
       catalog.set(id, food);
     }
 
-    const payloadItems: MealItem[] = items.map((i) => ({
-      foodId: i.foodId,
-      name: sanitizeText(i.name, MAX_FOOD_NAME_LENGTH) || i.foodId,
-      quantity: i.quantity,
-      unit: i.unit,
-      ...(i.acceptance ? { acceptance: i.acceptance } : {}),
-      ...(i.firstTry ? { firstTry: true } : {}),
-    }));
+    const stamp = Timestamp.fromDate(eventDate);
+    const payloadItems: MealItem[] = items.map((i) => {
+      // A food never given an amount (refused, or "not sure") records none: a placeholder unit never carries one.
+      const noAmount = i.amountUnknown || i.amountOpen || i.unitOpen;
+      return {
+        foodId: i.foodId,
+        name: sanitizeText(i.name, MAX_FOOD_NAME_LENGTH) || i.foodId,
+        quantity: noAmount ? 0 : i.quantity,
+        unit: i.unit,
+        ...(noAmount ? { amountUnknown: true as const } : {}),
+        ...(i.acceptance ? { acceptance: i.acceptance } : {}),
+        ...(i.firstTry ? { firstTry: true } : {}),
+      };
+    });
 
     return {
       catalog,
       uniqueIds,
       items: payloadItems,
       reactionPayload: reaction ? buildReactionPayload(reaction, payloadItems) : undefined,
-      stamp: Timestamp.fromDate(eventDate),
+      stamp,
+      // Only foods that already existed: a created food was written with its fields.
+      ownUpdates: [...ownUpdates].filter(([id]) => foodById.has(id)),
+      remembered: rememberedAmounts(changedRows(items, stored), catalog, stamp),
     };
   }
 
@@ -423,6 +448,19 @@ export function EventModal(props: EventModalProps) {
         ...triedDates(food, prepared.stamp),
       });
     }));
+  }
+
+  /**
+   * Step 4: what this meal taught the catalog (a family food's unit and piece weight, the amount
+   * last given). Best-effort and settled independently: the meal is already written, and a failure
+   * here must never turn the save into an error, since a retry would add the meal twice.
+   */
+  async function persistAmounts(prepared: NonNullable<Awaited<ReturnType<typeof prepareMeal>>>) {
+    const results = await Promise.allSettled([
+      ...prepared.ownUpdates.map(([id, fields]) => updateOwnFields(familyId, id, fields)),
+      ...[...prepared.remembered].map(([id, lastAmount]) => updateFood(familyId, id, { lastAmount })),
+    ]);
+    for (const r of results) if (r.status === 'rejected') console.warn('Could not remember an amount', r.reason);
   }
 
   /** Writes back only the foods whose status actually moved. */
@@ -569,6 +607,7 @@ export function EventModal(props: EventModalProps) {
           const nowEaten = prepared.uniqueIds.filter((id) =>
             isRefusedOnly(storedItems, id) && !isRefusedOnly(prepared.items, id));
           await countExposures(prepared, [...idsToCount, ...nowEaten], new Set(nowEaten));
+          await persistAmounts(prepared);
           setSaved(true);
           setTimeout(onClose, 1000);
           return;
@@ -644,6 +683,7 @@ export function EventModal(props: EventModalProps) {
           await persistAttribution(prepared, ref.id);
 
           await countExposures(prepared, prepared.uniqueIds);
+          await persistAmounts(prepared);
         } else if (selectedType === 'poop' && stoolColor) {
           await addEvent(familyId, {
             ...base,
@@ -692,7 +732,9 @@ export function EventModal(props: EventModalProps) {
   }
 
   const saveLabel = mode === 'edit' ? 'Update' : 'Save';
-  const openQuestions = selectedType === 'meal' ? voiceQuestions.length : 0;
+  // Open dictation questions and rows still asking "how much?": both block Save the same way.
+  const openAmounts = selectedType === 'meal' ? mealItems.filter(isUnanswered).length : 0;
+  const openQuestions = selectedType === 'meal' ? voiceQuestions.length + openAmounts : 0;
   const dictating = selectedType === 'meal' && voiceBusy !== null;
   // Save blocked for a reason its label names: keep that label readable.
   const saveBlocked = !saving && (dictating || openQuestions > 0);
