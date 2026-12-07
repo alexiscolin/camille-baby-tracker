@@ -1,0 +1,75 @@
+/* Chip row and 44 px tap targets, as in the photo lines. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.chip,
+.notSure {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.chip {
+  min-width: 44px;
+  padding: 0 var(--space-sm);
+  background: var(--color-border-light);
+  color: var(--color-text);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--color-meal-bg);
+  color: var(--color-meal);
+  box-shadow: inset 0 0 0 2px var(--color-meal);
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.field,
+.select {
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+}
+
+.notSure {
+  align-self: flex-start;
+  padding: 0 var(--space-md);
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .chip:hover {
+    background: var(--color-meal-bg);
+  }
+
+  .notSure:hover {
+    color: var(--color-text);
+  }
+}
