@@ -37,7 +37,7 @@ export function AmountPicker({
   onUnit,
   onNotSure,
 }: AmountPickerProps) {
-  // The field's own text: keyed by unit below, so it starts empty whenever the unit changes.
+  // The field's own text, reset whenever the unit changes.
   const [text, setText] = useState('');
   const [textUnit, setTextUnit] = useState(unit);
   if (textUnit !== unit) {
