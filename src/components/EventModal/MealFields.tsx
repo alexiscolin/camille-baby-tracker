@@ -269,6 +269,12 @@ export function MealFields({
             const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
             const askWeight = item.unit === 'piece' && !seed && !weightKnown;
             const asking = item.unitOpen === true || item.amountOpen === true;
+            // A row never given an amount shows no placeholder: refused, only the acceptance.
+            const summary = [
+              unanswered ? 'how much?' : asking ? undefined : formatAmount(item, pieceName),
+              item.remembered && !unanswered ? 'same as last time' : undefined,
+              item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
+            ].filter((part) => part !== undefined).join(' · ');
             const picker = (
               <>
                 <AmountPicker
@@ -296,9 +302,7 @@ export function MealFields({
               >
                 <span>{item.name}</span>
                 <span className={styles.itemAmount}>
-                  {unanswered ? 'how much?' : formatAmount(item, pieceName)}
-                  {item.remembered && !unanswered ? ' · same as last time' : ''}
-                  {item.acceptance ? ` · ${ACCEPTANCE_LABELS[item.acceptance]}` : ''}
+                  {summary}
                 </span>
               </button>
 

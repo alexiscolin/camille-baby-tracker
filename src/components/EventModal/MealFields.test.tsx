@@ -253,6 +253,14 @@ describe('MealFields', () => {
     expect(screen.getByRole('button', { name: 'Edit Whole egg' })).toHaveTextContent('⅓ egg · same as last time');
   });
 
+  it('should show a refused row that was never given an amount as refused only', () => {
+    render(<MealFields {...base} foods={[eggFood]} items={[{ ...openEgg, acceptance: 'refused' }]} />);
+    const row = screen.getByRole('button', { name: 'Edit Whole egg' });
+    expect(row).toHaveTextContent('Refused');
+    expect(row).not.toHaveTextContent('0 egg');
+    expect(row).not.toHaveTextContent('how much?');
+  });
+
   it('should show an old teaspoon egg as it was saved', () => {
     render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'tsp' }]} />);
     const row = screen.getByRole('button', { name: 'Edit Whole egg' });
