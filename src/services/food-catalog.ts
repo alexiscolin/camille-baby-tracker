@@ -59,7 +59,7 @@ export function foodFromSeed(
 }
 
 /** Fields a seed food takes from its seed row only, and a family food keeps as its own. */
-const OWN_FIELDS = ['unit', 'gramsPerPiece', 'nameJa'] as const;
+const OWN_FIELDS = ['unit', 'gramsPerPiece', 'pieceName', 'nameJa'] as const;
 
 /**
  * A family food's own unit, piece weight and Japanese name, those that are valid: the rules do

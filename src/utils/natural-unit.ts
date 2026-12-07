@@ -17,10 +17,11 @@ export function unitField(food: Pick<NaturalUnitFields, 'unit'>): Pick<NaturalUn
   return food.unit ? { unit: food.unit } : {};
 }
 
-/** A food's natural unit and piece weight, only those it has: no key is ever undefined. */
+/** A food's natural unit, piece weight and piece name, only those it has: no key is ever undefined. */
 export function unitFields(food: NaturalUnitFields): NaturalUnitFields {
   return {
     ...unitField(food),
     ...(food.gramsPerPiece ? { gramsPerPiece: food.gramsPerPiece } : {}),
+    ...(food.pieceName ? { pieceName: food.pieceName } : {}),
   };
 }

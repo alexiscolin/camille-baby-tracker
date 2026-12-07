@@ -72,7 +72,7 @@ describe('foodFromSeed', () => {
 describe('upsertFood', () => {
   it('should never write the natural unit or the piece weight, even of a food read with them joined', async () => {
     setDoc.mockReset();
-    const joined: Food = { ...(foodFromSeed(seed) as Food), id: 'yasai-haihain', unit: 'piece', gramsPerPiece: 1.7, nameJa: '野菜ハイハイン' };
+    const joined: Food = { ...(foodFromSeed(seed) as Food), id: 'yasai-haihain', unit: 'piece', gramsPerPiece: 1.7, pieceName: { one: 'senbei', other: 'senbei' }, nameJa: '野菜ハイハイン' };
 
     await upsertFood('fam-1', joined);
 
@@ -80,6 +80,7 @@ describe('upsertFood', () => {
     expect(written).not.toHaveProperty('unit');
     expect(written).not.toHaveProperty('gramsPerPiece');
     expect(written).not.toHaveProperty('nameJa');
+    expect(written).not.toHaveProperty('pieceName');
     expect(written).toMatchObject({ name: seed.name, gramsPerTsp: seed.gramsPerTsp });
     expect(joined).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7 });
   });

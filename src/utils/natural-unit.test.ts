@@ -24,10 +24,10 @@ describe('newMealItem', () => {
       .toEqual({ foodId: 'home-crepe', name: 'Home crepe', quantity: 1, unit: 'tsp' });
   });
 
-  // A banana has a piece weight but is spooned: a new row is a spoonful, not a whole 102 g banana.
+  // An apple has a piece weight but is spooned: a new row is a spoonful, not a whole apple.
   it('should start a food with a piece weight but no counted unit at 1 tsp', () => {
-    expect(seed('banana').gramsPerPiece).toBeGreaterThan(0);
-    expect(newMealItem(seed('banana'))).toMatchObject({ quantity: 1, unit: 'tsp' });
+    expect(seed('apple').gramsPerPiece).toBeGreaterThan(0);
+    expect(newMealItem(seed('apple'))).toMatchObject({ quantity: 1, unit: 'tsp' });
   });
 
   it('should start every seed food in the unit its row gives it', () => {
@@ -40,20 +40,33 @@ describe('newMealItem', () => {
 describe('unitField', () => {
   it('should carry the natural unit only, and no key for a spooned food', () => {
     expect(unitField(seed('blueberry'))).toEqual({ unit: 'piece' });
-    expect(Object.keys(unitField(seed('banana')))).toEqual([]);
+    expect(Object.keys(unitField(seed('apple')))).toEqual([]);
   });
 });
 
 describe('unitFields', () => {
   it('should carry the natural unit and the piece weight a food has', () => {
-    expect(unitFields(seed('blueberry'))).toEqual({ unit: 'piece', gramsPerPiece: seed('blueberry').gramsPerPiece });
+    expect(unitFields(seed('blueberry'))).toEqual({
+      unit: 'piece', gramsPerPiece: seed('blueberry').gramsPerPiece, pieceName: seed('blueberry').pieceName,
+    });
     expect(unitFields(seed('milk-whole'))).toEqual({ unit: 'ml' });
-    expect(unitFields(seed('banana'))).toEqual({ gramsPerPiece: seed('banana').gramsPerPiece });
+    expect(unitFields(seed('apple'))).toEqual({ gramsPerPiece: seed('apple').gramsPerPiece });
   });
 
   // No undefined key: Firestore refuses one, and a row must not say it has a unit when it has none.
   it('should give no key at all to a food that has neither', () => {
     expect(Object.keys(unitFields(seed('okayu-10x')))).toEqual([]);
     expect(Object.keys(unitFields({ unit: undefined, gramsPerPiece: undefined }))).toEqual([]);
+  });
+});
+
+describe('unitFields piece name', () => {
+  it('should carry the piece name with the unit and weight', () => {
+    const pieceName = { one: 'egg', other: 'eggs' };
+    expect(unitFields({ unit: 'piece', gramsPerPiece: 59.3, pieceName })).toEqual({ unit: 'piece', gramsPerPiece: 59.3, pieceName });
+  });
+
+  it('should return nothing for a food with none of them', () => {
+    expect(unitFields({})).toEqual({});
   });
 });

@@ -210,13 +210,24 @@ export interface Food {
    * meal. A family food with no seed row (a product read from its pack) keeps its own, written
    * and read back.
    */
-  unit?: SeedUnit;
+  unit?: NaturalUnit;
   gramsPerPiece?: number;
+  /** How one piece is called, joined from the seed like `unit`. */
+  pieceName?: PieceName;
   nameJa?: string;
+  /** The amount last logged for this food, to start the next one from. */
+  lastAmount?: LastAmount;
 }
 
-/** A food's natural unit and piece weight, as the seed gives them. */
-export type NaturalUnitFields = Pick<SeedFood, 'unit' | 'gramsPerPiece'>;
+/** The amount and unit last logged for a food, and when. */
+export interface LastAmount {
+  quantity: number;
+  unit: FoodUnit;
+  at: Timestamp;
+}
+
+/** A food's natural unit, piece weight and piece name. */
+export type NaturalUnitFields = Pick<Food, 'unit' | 'gramsPerPiece' | 'pieceName'>;
 
 /** One row of the committed reference table. */
 export interface SeedFood {
@@ -236,6 +247,8 @@ export interface SeedFood {
   suggest?: false;
   /** Counted (piece) or poured (ml). Absent: spooned, in tsp. */
   unit?: SeedUnit;
+  /** What one piece is called, singular and plural: "egg" / "eggs". Only a counted food has one. */
+  pieceName?: PieceName;
   /**
    * Edible weight in grams of one piece as it is usually given or sold: one senbei, one slice of
    * bread, one egg. Absent: a piece counts as 30 g, and a dictated count of it is asked instead.
