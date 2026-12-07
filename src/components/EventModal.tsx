@@ -379,10 +379,11 @@ export function EventModal(props: EventModalProps) {
     const catalog = new Map(foodById);
     const uniqueIds = [...new Set(items.map((i) => i.foodId))];
     // Only what the parent changed teaches a food its unit or is remembered: a row kept as the
-    // edited or copied meal stored it may hold an amount the old default invented. The meal itself
-    // still saves every row. From the in-memory rows: the payload leaves the piece weight out.
-    const told = changedRows(items, source?.type === 'meal' ? (source as MealEvent).items : []);
-    const ownUpdates = ownFieldUpdates(told, catalog);
+    // edited or copied meal stored it may hold an amount the old default invented. A piece weight
+    // typed on any row is still learned, and the meal itself still saves every row. From the
+    // in-memory rows: the payload leaves the piece weight out.
+    const stored = source?.type === 'meal' ? (source as MealEvent).items : [];
+    const ownUpdates = ownFieldUpdates(items, catalog, stored);
 
     for (const id of uniqueIds) {
       if (catalog.has(id)) continue;
@@ -420,7 +421,7 @@ export function EventModal(props: EventModalProps) {
       stamp,
       // Only foods that already existed: a created food was written with its fields.
       ownUpdates: [...ownUpdates].filter(([id]) => foodById.has(id)),
-      remembered: rememberedAmounts(told, catalog, stamp),
+      remembered: rememberedAmounts(changedRows(items, stored), catalog, stamp),
     };
   }
 

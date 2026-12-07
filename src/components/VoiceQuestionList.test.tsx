@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VoiceQuestionList } from './VoiceQuestionList';
+import { webkitTap } from '../../tests/webkit-tap';
 import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
 import type { Nutrients, ProductLabel } from '../types/food';
 
@@ -158,6 +159,23 @@ describe('VoiceQuestionList', () => {
       expect(onAnswer).toHaveBeenCalledTimes(1);
       expect(onAnswer).toHaveBeenCalledWith('q-milk', { type: 'amount', quantity: 120, unit: 'ml' });
       expect(screen.queryByRole('group', { name: MILK_LINE })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['100', { type: 'amount', quantity: 100, unit: 'ml' }],
+      ['Not sure', { type: 'unknown' }],
+      ['Refused', { type: 'refused' }],
+      ['Remove', { type: 'remove' }],
+    ] as const)('should let %s tapped after typing decide alone on an iPhone', async (button, answer) => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      render(<KeptQuestions onAnswer={onAnswer} />);
+      const group = within(screen.getByRole('group', { name: MILK_LINE }));
+      await user.type(group.getByRole('textbox', { name: 'Amount' }), '120');
+      webkitTap(group.getByRole('button', { name: button }));
+
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+      expect(onAnswer).toHaveBeenCalledWith('q-milk', answer);
     });
 
     it.each([

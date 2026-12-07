@@ -55,6 +55,25 @@ describe('ownFieldUpdates', () => {
     expect(ownFieldUpdates([row({ unit: 'tsp', ...over })], new Map()).size).toBe(0);
   });
 
+  describe('from a meal opened from a stored one (edit or copy)', () => {
+    const stored = [row({ quantity: 2, unit: 'piece' })];
+
+    it('should learn the weight typed on a row kept as stored, but not its unit', () => {
+      expect(ownFieldUpdates([row({ quantity: 2, unit: 'piece', pieceGrams: 6 })], new Map(), stored).get('oat-biscuit'))
+        .toEqual({ gramsPerPiece: 6 });
+    });
+
+    it('should learn no unit from a row kept as stored: the old default may have invented it', () => {
+      const oldTsp = [row({ quantity: 1, unit: 'tsp' })];
+      expect(ownFieldUpdates([row({ quantity: 1, unit: 'tsp' })], new Map(), oldTsp).size).toBe(0);
+    });
+
+    it('should learn the unit and weight of a row the parent changed', () => {
+      expect(ownFieldUpdates([row({ quantity: 3, unit: 'piece', pieceGrams: 6 })], new Map(), stored).get('oat-biscuit'))
+        .toEqual({ unit: 'piece', gramsPerPiece: 6 });
+    });
+  });
+
   it('should learn nothing from a photo line row', () => {
     const scale = { one: 1, steps: 'fraction' as const, estimated: false };
     expect(ownFieldUpdates([row({ unit: 'piece', pieceGrams: 6, scale })], new Map()).size).toBe(0);

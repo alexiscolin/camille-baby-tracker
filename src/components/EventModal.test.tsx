@@ -1537,6 +1537,34 @@ describe('EventModal — dictating a meal', () => {
         expect(lastAmountWrites()).toEqual([]);
       });
 
+      describe('counted in pieces, with no piece weight yet', () => {
+        const oldPieces = (): MealEvent => ({
+          ...oldBiscuits(), items: [{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }],
+        });
+
+        it('should keep the weight typed on an edited meal, and learn no unit from its kept row', async () => {
+          const user = userEvent.setup();
+          render(<EventModal {...baseProps} mode="edit" event={oldPieces()} />);
+          await user.type(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), '6');
+          await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+          expect(mockUpdateOwnFields).toHaveBeenCalledTimes(1);
+          expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { gramsPerPiece: 6 });
+          expect(lastAmountWrites()).toEqual([]);
+        });
+
+        it('should keep the weight typed on a copied meal, and learn no unit from its kept row', async () => {
+          const user = userEvent.setup();
+          render(<EventModal {...baseProps} mode="add" date={new Date(2026, 2, 14, 12, 0)} seed={oldPieces()} />);
+          await user.type(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), '6');
+          await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+          expect(mockUpdateOwnFields).toHaveBeenCalledTimes(1);
+          expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { gramsPerPiece: 6 });
+          expect(lastAmountWrites()).toEqual([]);
+        });
+      });
+
       it('should learn and remember the amount once the parent changes it to 2 pieces', async () => {
         const user = userEvent.setup();
         render(<EventModal {...baseProps} mode="edit" event={oldBiscuits()} />);

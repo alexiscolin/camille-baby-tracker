@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { FoodUnit, PieceName } from '../types/food';
 import { chipsFor, formatQuantity, parseQuantity, sameQuantity } from '../utils/amount-format';
+import { keepFocus } from '../utils/keep-focus';
 import styles from './AmountPicker.module.css';
 
 export interface AmountPickerProps {
@@ -67,7 +68,8 @@ export function AmountPicker({
       aria-label={`${name} amount`}
       className={styles.picker}
       onBlur={(e) => {
-        // Moving within the picker is not leaving it: a chip or Not sure tapped after typing decides alone.
+        // Moving within the picker is not leaving it: the unit select, or Not sure reached by keyboard.
+        // Chips and Not sure never take focus when pressed (keepFocus), so their tap decides alone.
         if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
         commit();
       }}
@@ -94,6 +96,7 @@ export function AmountPicker({
                 type="button"
                 className={styles.chip}
                 aria-pressed={quantity !== null && sameQuantity(quantity, chip)}
+                onMouseDown={keepFocus}
                 onClick={() => {
                   setText('');
                   onAmount(chip);
@@ -148,6 +151,7 @@ export function AmountPicker({
         <button
           type="button"
           className={styles.notSure}
+          onMouseDown={keepFocus}
           onClick={() => {
             setText('');
             onNotSure();

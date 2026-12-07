@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { AmountPicker, type AmountPickerProps } from './AmountPicker';
@@ -97,6 +97,14 @@ describe('AmountPicker', () => {
     expect(onAmount).toHaveBeenCalledTimes(1);
     expect(onAmount).toHaveBeenCalledWith(1.5);
     expect(field).toHaveValue('1,5');
+  });
+
+  it('should not take focus from the field when a chip or Not sure is pressed', () => {
+    setup({ onNotSure: vi.fn() });
+    for (const name of ['¼', '⅓', '½', '¾', '1', '2', 'Not sure']) {
+      // false: the mousedown default (moving focus off the field) was prevented.
+      expect(fireEvent.mouseDown(screen.getByRole('button', { name })), name).toBe(false);
+    }
   });
 
   it('should drop the typed text for Not sure, never recording it', async () => {

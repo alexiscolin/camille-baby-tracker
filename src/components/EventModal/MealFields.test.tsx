@@ -30,6 +30,7 @@ vi.mock('../../hooks/useVoiceMeal', () => ({
 }));
 
 import { MealFields } from './MealFields';
+import { webkitTap } from '../../../tests/webkit-tap';
 import { isUnanswered } from '../../utils/natural-unit';
 
 const foods = [{ id: 'kabocha', name: 'Kabocha', group: 'vegetable', usageCount: 1 }] as Food[];
@@ -372,6 +373,23 @@ describe('MealFields', () => {
     await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '½' }));
     expect(onItems).toHaveBeenCalledTimes(1);
     expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 0.5, unit: 'tsp' }]);
+  });
+
+  // On an iPhone the tapped button never takes focus: without a prevented mousedown the field would
+  // be left first, record the typed number, and take the inline picker (and the tapped button) away.
+  it.each([
+    ['chip 2', '2', { quantity: 2 }],
+    ['Not sure', 'Not sure', { quantity: 0, amountUnknown: true }],
+  ] as const)('should let %s tapped after typing decide alone on an iPhone', async (_name, button, answer) => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+    const field = kabochaField();
+    await user.type(field, '3');
+    webkitTap(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: button }));
+
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', unit: 'tsp', ...answer }]);
   });
 
   it('should keep a typed amount in the open panel of an answered row', async () => {
