@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FoodUnit, PieceName } from '../types/food';
 import { chipsFor, formatQuantity, parseQuantity, sameQuantity } from '../utils/amount-format';
 import styles from './AmountPicker.module.css';
@@ -45,6 +45,8 @@ export function AmountPicker({
     setText('');
   }
 
+  const hintId = useId();
+  const invalid = text !== '' && parseQuantity(text) === null;
   const unitLabel = (u: FoodUnit) => (u === 'piece' ? (pieceName?.other ?? 'pieces') : u);
 
   return (
@@ -86,6 +88,8 @@ export function AmountPicker({
               inputMode="decimal"
               aria-label="Amount"
               className={styles.field}
+              aria-invalid={invalid || undefined}
+              aria-describedby={invalid ? hintId : undefined}
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
@@ -93,7 +97,7 @@ export function AmountPicker({
                 if (parsed !== null) onAmount(parsed);
               }}
             />
-            {units.length > 1 && (
+            {units.length > 1 ? (
               <select
                 aria-label="Unit"
                 className={styles.select}
@@ -106,8 +110,15 @@ export function AmountPicker({
                   </option>
                 ))}
               </select>
+            ) : (
+              <span className={styles.unit}>{unitLabel(unit)}</span>
             )}
           </div>
+          {invalid && (
+            <p id={hintId} className={styles.hint}>
+              Not a number yet
+            </p>
+          )}
         </>
       )}
       {onNotSure && (
