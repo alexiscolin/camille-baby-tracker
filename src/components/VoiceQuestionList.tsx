@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import type { FoodUnit, LabelIssue, ProductLabel } from '../types/food';
@@ -70,6 +70,13 @@ function labelLines(product: ProductLabel): { text: string; warning?: true }[] {
   const allergens = allergenLine(product);
   return [...counts, product.allergens === null ? { text: allergens, warning: true } : { text: allergens }];
 }
+
+/**
+ * Pressing Refused or Remove must not take focus from a typed amount: leaving the field records
+ * it, which answers the question and takes the tapped button away before its tap lands. The tap
+ * decides alone, as a chip does; keyboard focus is unaffected.
+ */
+const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 interface VoiceQuestionListProps {
   questions: VoiceQuestion[];
@@ -180,7 +187,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                     ))
                   : q.food && (
                       // Served, not eaten: still a first taste offered, so it is saved, not removed.
-                      <button type="button" className={styles.option} onClick={() => answer({ type: 'refused' })}>
+                      <button type="button" className={styles.option} onMouseDown={keepFocus} onClick={() => answer({ type: 'refused' })}>
                         Refused
                       </button>
                     )}
@@ -194,7 +201,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                 </div>
               )}
               {/* Last for keyboard and screen readers (answers first); shown in the top corner. */}
-              <button type="button" className={styles.remove} onClick={() => answer({ type: 'remove' })}>
+              <button type="button" className={styles.remove} onMouseDown={keepFocus} onClick={() => answer({ type: 'remove' })}>
                 Remove
               </button>
             </div>

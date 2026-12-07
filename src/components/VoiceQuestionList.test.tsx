@@ -159,6 +159,21 @@ describe('VoiceQuestionList', () => {
       expect(onAnswer).toHaveBeenCalledWith('q-milk', { type: 'amount', quantity: 120, unit: 'ml' });
       expect(screen.queryByRole('group', { name: MILK_LINE })).not.toBeInTheDocument();
     });
+
+    it.each([
+      ['Refused', { type: 'refused' }],
+      ['Remove', { type: 'remove' }],
+    ] as const)('should let %s tapped after typing decide alone, never recording the typed amount', async (button, answer) => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      render(<KeptQuestions onAnswer={onAnswer} />);
+      const group = within(screen.getByRole('group', { name: MILK_LINE }));
+      await user.type(group.getByRole('textbox', { name: 'Amount' }), '120');
+      await user.click(group.getByRole('button', { name: button }));
+
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+      expect(onAnswer).toHaveBeenCalledWith('q-milk', answer);
+    });
   });
 
   it('should not carry a chosen unit over to another question', async () => {
