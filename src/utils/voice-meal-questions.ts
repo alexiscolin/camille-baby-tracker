@@ -54,11 +54,13 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
     return { done: toRow(q.food, { ...q, acceptance: 'all' }, a.quantity, unit) };
   }
 
-  // Eaten or refused, no amount known: nothing is invented, the row says so.
+  // Eaten or refused, no amount known: nothing is invented, the row says so. A food of unknown
+  // unit keeps its unit asked (`tsp` is then a placeholder), so a later answer on the row asks it first.
   if (a.type === 'refused' || a.type === 'unknown') {
     if (!q.food) return { next: q };
-    const row = toRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : undefined }, 0, amountUnit(q) ?? 'tsp');
-    return { done: { ...row, amountUnknown: true } };
+    const unit = amountUnit(q);
+    const row = toRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : undefined }, 0, unit ?? 'tsp');
+    return { done: { ...row, amountUnknown: true, ...(unit ? {} : { unitOpen: true as const }) } };
   }
 
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };

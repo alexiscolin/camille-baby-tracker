@@ -161,7 +161,7 @@ describe('answerQuestion — Refused', () => {
   });
 
   it("should save a refused food as served and not eaten, with its open row's amount", () => {
-    expect(answerQuestion(amountQuestion(carrot), { type: 'refused' }))
+    expect(answerQuestion(amountQuestion({ ...carrot, seed: true }), { type: 'refused' }))
       .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', acceptance: 'refused', amountUnknown: true } });
     expect(answerQuestion(amountQuestion(formula, { unit: 'ml' }), { type: 'refused' }).done)
       .toEqual({ foodId: 'formula', name: 'Formula', quantity: 0, unit: 'ml', acceptance: 'refused', amountUnknown: true });
@@ -181,6 +181,20 @@ describe('answerQuestion — Refused', () => {
     const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
     expect(answerQuestion(amountQuestion(senbei, { unit: 'piece' }), { type: 'refused' }).done)
       .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 0, unit: 'piece', acceptance: 'refused', amountUnknown: true, product });
+  });
+
+  it.each([
+    ['refused', { acceptance: 'refused' as const }],
+    ['unknown', {}],
+  ] as const)('should keep the unit asked of a food with no known unit when %s, so the placeholder is never its unit', (type, extra) => {
+    const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
+    expect(answerQuestion(amountQuestion(biscuits), { type }).done)
+      .toEqual({ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', ...extra, amountUnknown: true, unitOpen: true });
+  });
+
+  it.each(['refused', 'unknown'] as const)('should not ask the unit again of a food whose unit is known when %s', (type) => {
+    expect(answerQuestion(amountQuestion({ ...carrot, seed: true }), { type }).done).not.toHaveProperty('unitOpen');
+    expect(answerQuestion(amountQuestion(formula, { unit: 'ml' }), { type }).done).not.toHaveProperty('unitOpen');
   });
 
   it('should leave a question whose food is still open as it is', () => {

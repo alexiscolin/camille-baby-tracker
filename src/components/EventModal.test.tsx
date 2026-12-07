@@ -1617,6 +1617,29 @@ describe('EventModal — dictating a meal', () => {
       expect(mockUpdateOwnFields).not.toHaveBeenCalled();
     });
 
+    it('should ask the unit of a not-sure row again when reopened, and learn the unit then chosen', async () => {
+      mockFoods.list = [familyFood('oat-biscuits')];
+      try {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
+          initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true }]} />);
+        await user.click(screen.getByRole('button', { name: 'Not sure' }));
+        expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
+
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).queryByRole('button', { name: '1' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Pieces' }));
+        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]);
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
+        expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'tsp' });
+      } finally {
+        mockFoods.list = [];
+      }
+    });
+
     it('should learn no unit from an old edited row with no amount', async () => {
       mockFoods.list = [familyFood('oat-biscuits')];
       try {

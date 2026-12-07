@@ -60,6 +60,11 @@ describe('isUnanswered', () => {
     expect(isUnanswered({ ...row, amountOpen: true, acceptance: 'refused' })).toBe(false);
     expect(isUnanswered(row)).toBe(false);
   });
+
+  it('should be false once the parent is not sure, even while the unit is still unknown', () => {
+    expect(isUnanswered({ ...row, unitOpen: true, amountUnknown: true })).toBe(false);
+    expect(isUnanswered({ ...row, amountOpen: true, amountUnknown: true })).toBe(false);
+  });
 });
 
 describe('unitField', () => {

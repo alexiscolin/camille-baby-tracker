@@ -225,8 +225,27 @@ describe('MealFields', () => {
     await user.click(screen.getByRole('button', { name: 'Not sure' }));
 
     const patched = onItemsChange.mock.calls[0][0][0] as MealItem;
-    expect(patched).toMatchObject({ quantity: 0, amountUnknown: true });
+    expect(patched).toEqual({ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountUnknown: true });
     expect(isUnanswered(patched)).toBe(false);
+  });
+
+  it('should ask the unit first when a not-sure row of unknown unit is reopened, then learn nothing from the placeholder', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true };
+    render(<KeptMeal initial={[biscuit]} onItems={onItems} />);
+    await user.click(screen.getByRole('button', { name: 'Not sure' }));
+    expect(screen.queryByRole('group', { name: 'Oat biscuits amount' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).toHaveTextContent('amount not recorded');
+
+    await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+    const picker = within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+    expect(picker.queryByRole('button', { name: '½' })).not.toBeInTheDocument();
+    expect(picker.queryByRole('textbox', { name: 'Amount' })).not.toBeInTheDocument();
+    await user.click(picker.getByRole('button', { name: 'Pieces' }));
+    await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
+
+    expect(onItems).toHaveBeenLastCalledWith([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]);
   });
 
   it('should keep the weight field once the row is answered and collapsed', async () => {

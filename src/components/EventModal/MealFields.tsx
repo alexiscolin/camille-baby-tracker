@@ -269,9 +269,9 @@ export function MealFields({
             const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
             const askWeight = item.unit === 'piece' && !seed && !weightKnown;
             const asking = item.unitOpen === true || item.amountOpen === true;
-            // A row never given an amount shows no placeholder: refused, only the acceptance.
+            // A row never given an amount shows no placeholder: refused, only the acceptance; not sure, says so.
             const summary = [
-              unanswered ? 'how much?' : asking ? undefined : formatAmount(item, pieceName),
+              unanswered ? 'how much?' : asking && !item.amountUnknown ? undefined : formatAmount(item, pieceName),
               item.remembered && !unanswered ? 'same as last time' : undefined,
               item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
             ].filter((part) => part !== undefined).join(' · ');
@@ -286,7 +286,8 @@ export function MealFields({
                   {...(pieceName ? { pieceName } : {})}
                   onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
                   onUnit={(unit) => patchItem(index, { unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined })}
-                  onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, unitOpen: undefined, remembered: undefined })}
+                  // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
+                  onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
                 />
               </>
             );

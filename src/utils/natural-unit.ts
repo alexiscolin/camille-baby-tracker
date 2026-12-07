@@ -27,9 +27,12 @@ export function newMealItem(food: { id: string; name: string; unit?: NaturalUnit
     : { ...base, quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true };
 }
 
-/** A row still waiting for its answer. A refused row needs none: nothing was eaten. */
+/**
+ * A row still waiting for its answer. A refused row needs none (nothing was eaten), nor does one
+ * the parent is not sure of: its unit may stay unknown (`unitOpen`), asked first if it is reopened.
+ */
 export function isUnanswered(item: MealItem): boolean {
-  return (item.amountOpen === true || item.unitOpen === true) && item.acceptance !== 'refused';
+  return (item.amountOpen === true || item.unitOpen === true) && item.acceptance !== 'refused' && item.amountUnknown !== true;
 }
 
 /** A food's natural unit, only when it has one: no key is ever undefined. */
