@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -122,6 +123,42 @@ describe('VoiceQuestionList', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     await user.click(within(group).getByRole('button', { name: '2' }));
     expect(onAnswer).toHaveBeenCalledWith('q-bis', { type: 'amount', quantity: 2, unit: 'piece' });
+  });
+
+  describe('a typed amount', () => {
+    const formula: FoodChoice = { foodId: 'formula', name: 'Formula', label: 'Formula', unit: 'ml', seed: true };
+    const milk: VoiceQuestion = { id: 'q-milk', heard: 'du lait', food: formula, amountOpen: true, unit: 'ml' };
+    const MILK_LINE = '« du lait » · Formula — how much did she eat?';
+
+    /** A real parent: an answered question leaves the list, as in EventModal. */
+    function KeptQuestions({ onAnswer }: { onAnswer: (id: string, answer: unknown) => void }) {
+      const [questions, setQuestions] = useState([milk]);
+      return (
+        <VoiceQuestionList questions={questions} onAnswer={(id, answer) => {
+          onAnswer(id, answer);
+          setQuestions((qs) => qs.filter((q) => q.id !== id));
+        }} />
+      );
+    }
+
+    it.each([
+      ['Enter', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Enter}')],
+      ['leaving the field', async (user: ReturnType<typeof userEvent.setup>) => user.click(document.body)],
+    ])('should answer 120 ml on %s, and nothing while typing', async (_how, finish) => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      render(<KeptQuestions onAnswer={onAnswer} />);
+      const field = within(screen.getByRole('group', { name: MILK_LINE })).getByRole('textbox', { name: 'Amount' });
+      await user.type(field, '120');
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue('120');
+
+      await finish(user);
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+      expect(onAnswer).toHaveBeenCalledWith('q-milk', { type: 'amount', quantity: 120, unit: 'ml' });
+      expect(screen.queryByRole('group', { name: MILK_LINE })).not.toBeInTheDocument();
+    });
   });
 
   it('should not carry a chosen unit over to another question', async () => {

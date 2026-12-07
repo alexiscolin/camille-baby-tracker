@@ -1446,6 +1446,24 @@ describe('EventModal — dictating a meal', () => {
       expect(mockAddEvent).not.toHaveBeenCalled();
     });
 
+    it('should save the amount typed when Save is tapped with the field still focused', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openRow]} />);
+
+      const field = within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' });
+      await user.type(field, '15');
+      expect(field).toHaveFocus();
+      // Nothing is recorded while typing: the row still asks, and Save still says so.
+      const blocked = screen.getByRole('button', { name: 'Save · 1 to answer' });
+      expect(blocked).toBeDisabled();
+
+      // Leaving the field records the amount before the tap lands, so this one tap saves.
+      await user.click(blocked);
+
+      expect(mockAddEvent).toHaveBeenCalledOnce();
+      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp' }]);
+    });
+
     it('should save a refused food with no amount', async () => {
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
         initialItems={[{ ...openRow, acceptance: 'refused' }]} />);

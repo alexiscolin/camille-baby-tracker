@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -303,6 +304,69 @@ describe('MealFields', () => {
     await user.click(screen.getByRole('button', { name: /remove Kabocha/i }));
     rerender(<MealFields {...base} items={onItemsChange.mock.calls.at(-1)?.[0]} onItemsChange={onItemsChange} />);
     expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveValue('');
+  });
+
+  /** A real parent: every change is kept and drawn again, as EventModal does. */
+  function KeptMeal({ initial, onItems, mealFoods = foods }: { initial: MealItem[]; onItems: (items: MealItem[]) => void; mealFoods?: Food[] }) {
+    const [items, setItems] = useState(initial);
+    return <MealFields {...base} foods={mealFoods} items={items} onItemsChange={(next) => { onItems(next); setItems(next); }} />;
+  }
+  const openKabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true };
+  const kabochaField = () => within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' });
+
+  it.each([['15', 15, '15 tsp'], ['1,5', 1.5, '1½ tsp']] as const)(
+    'should record a typed %s once, when the field is left, never a first digit',
+    async (typed, quantity, shown) => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+      const field = kabochaField();
+      await user.type(field, typed);
+      expect(onItems).not.toHaveBeenCalled();
+      expect(field).toBeInTheDocument();
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue(typed);
+
+      await user.click(document.body);
+      expect(onItems).toHaveBeenCalledTimes(1);
+      expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity, unit: 'tsp' }]);
+      expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveTextContent(shown);
+    },
+  );
+
+  it('should record the typed amount on Enter', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+    await user.type(kabochaField(), '15');
+    expect(onItems).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp' }]);
+  });
+
+  it('should record the chip tapped after a typed number, not the number', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
+    await user.type(kabochaField(), '3');
+    await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '½' }));
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 0.5, unit: 'tsp' }]);
+  });
+
+  it('should keep a typed amount in the open panel of an answered row', async () => {
+    const user = userEvent.setup();
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' }]} onItems={onItems} />);
+    await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+    const field = kabochaField();
+    await user.type(field, '15');
+    expect(onItems).not.toHaveBeenCalled();
+    await user.click(document.body);
+    expect(onItems).toHaveBeenCalledTimes(1);
+    expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp' }]);
+    expect(kabochaField()).toHaveValue('15');
   });
 
   it('should never ask a photo line row', () => {

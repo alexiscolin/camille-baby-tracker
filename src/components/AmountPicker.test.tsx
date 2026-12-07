@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
@@ -36,16 +37,78 @@ describe('AmountPicker', () => {
   });
 
   it('should take a French decimal comma', async () => {
+    const user = userEvent.setup();
     const props = setup();
-    await userEvent.type(screen.getByRole('textbox'), '0,5');
-    expect(props.onAmount).toHaveBeenLastCalledWith(0.5);
+    await user.type(screen.getByRole('textbox'), '0,5');
+    await user.click(document.body);
+    expect(props.onAmount).toHaveBeenCalledTimes(1);
+    expect(props.onAmount).toHaveBeenCalledWith(0.5);
   });
 
-  it('should keep a half-typed number without recording it', async () => {
+  it('should keep a half-typed number without recording it, even on blur', async () => {
+    const user = userEvent.setup();
     const props = setup();
-    await userEvent.type(screen.getByRole('textbox'), '0,');
+    await user.type(screen.getByRole('textbox'), '0,');
+    await user.click(document.body);
     expect(props.onAmount).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox')).toHaveValue('0,');
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('should record nothing while typing, then the typed amount once on blur', async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    const field = screen.getByRole('textbox');
+    await user.type(field, '15');
+    expect(props.onAmount).not.toHaveBeenCalled();
+    expect(field).toHaveFocus();
+    await user.click(document.body);
+    expect(props.onAmount).toHaveBeenCalledTimes(1);
+    expect(props.onAmount).toHaveBeenCalledWith(15);
+  });
+
+  it('should record the typed amount on Enter, the keypad saying done', async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    const field = screen.getByRole('textbox');
+    expect(field).toHaveAttribute('enterkeyhint', 'done');
+    await user.type(field, '120');
+    expect(props.onAmount).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(props.onAmount).toHaveBeenCalledTimes(1);
+    expect(props.onAmount).toHaveBeenCalledWith(120);
+  });
+
+  it('should keep the typed text once it is recorded, and record it once', async () => {
+    const user = userEvent.setup();
+    const onAmount = vi.fn();
+    function Parent() {
+      const [quantity, setQuantity] = useState<number | null>(null);
+      return (
+        <AmountPicker name="Kabocha" unit="tsp" quantity={quantity} units={['tsp']} onUnit={vi.fn()}
+          onAmount={(q) => { onAmount(q); setQuantity(q); }} />
+      );
+    }
+    render(<Parent />);
+    const field = screen.getByRole('textbox');
+    await user.type(field, '1,5');
+    await user.keyboard('{Enter}');
+    await user.click(document.body);
+    expect(onAmount).toHaveBeenCalledTimes(1);
+    expect(onAmount).toHaveBeenCalledWith(1.5);
+    expect(field).toHaveValue('1,5');
+  });
+
+  it('should drop the typed text for Not sure, never recording it', async () => {
+    const user = userEvent.setup();
+    const onNotSure = vi.fn();
+    const props = setup({ onNotSure });
+    await user.type(screen.getByRole('textbox'), '3');
+    await user.click(screen.getByRole('button', { name: 'Not sure' }));
+    await user.click(document.body);
+    expect(onNotSure).toHaveBeenCalledTimes(1);
+    expect(props.onAmount).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox')).toHaveValue('');
   });
 
   it('should press the remembered chip', () => {
@@ -107,12 +170,16 @@ describe('AmountPicker', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('should clear typed text when a chip is tapped', async () => {
-    setup();
+  it('should clear typed text when a chip is tapped, and record the chip alone', async () => {
+    const user = userEvent.setup();
+    const props = setup();
     const field = screen.getByRole('textbox');
-    await userEvent.type(field, '3');
-    await userEvent.click(screen.getByRole('button', { name: '½' }));
+    await user.type(field, '3');
+    await user.click(screen.getByRole('button', { name: '½' }));
+    await user.click(document.body);
     expect(field).toHaveValue('');
+    expect(props.onAmount).toHaveBeenCalledTimes(1);
+    expect(props.onAmount).toHaveBeenCalledWith(0.5);
   });
 
   it('should reset the text when the unit changes', async () => {
@@ -132,10 +199,11 @@ describe('AmountPicker', () => {
   });
 
   it('should record nothing for a trailing dot and keep it', async () => {
+    const user = userEvent.setup();
     const props = setup();
-    await userEvent.type(screen.getByRole('textbox'), '1.');
-    expect(props.onAmount).toHaveBeenCalledTimes(1);
-    expect(props.onAmount).toHaveBeenCalledWith(1);
+    await user.type(screen.getByRole('textbox'), '1.');
+    await user.click(document.body);
+    expect(props.onAmount).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox')).toHaveValue('1.');
   });
 });

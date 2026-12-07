@@ -45,12 +45,33 @@ export function AmountPicker({
     setText('');
   }
 
+  /**
+   * The typed text is an amount only once the parent is done with it: on Enter, or when focus
+   * leaves the picker. Never per keystroke, or « 15 » would record its first digit, and answering
+   * would take the field away mid-number. Half-typed text (« 0, ») records nothing and stays as
+   * typed; an amount already recorded is not recorded again.
+   */
+  function commit() {
+    const parsed = parseQuantity(text);
+    if (parsed === null || (quantity !== null && sameQuantity(parsed, quantity))) return;
+    onAmount(parsed);
+  }
+
   const hintId = useId();
   const invalid = text !== '' && parseQuantity(text) === null;
   const unitLabel = (u: FoodUnit) => (u === 'piece' ? (pieceName?.other ?? 'pieces') : u);
 
   return (
-    <div role="group" aria-label={`${name} amount`} className={styles.picker}>
+    <div
+      role="group"
+      aria-label={`${name} amount`}
+      className={styles.picker}
+      onBlur={(e) => {
+        // Moving within the picker is not leaving it: a chip or Not sure tapped after typing decides alone.
+        if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+        commit();
+      }}
+    >
       {unit === null ? (
         <div className={styles.chips}>
           {UNIT_CHOICES.map((choice) => (
@@ -90,11 +111,13 @@ export function AmountPicker({
               className={styles.field}
               aria-invalid={invalid || undefined}
               aria-describedby={invalid ? hintId : undefined}
+              enterKeyHint="done"
               value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                const parsed = parseQuantity(e.target.value);
-                if (parsed !== null) onAmount(parsed);
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                commit();
               }}
             />
             {units.length > 1 ? (
@@ -122,7 +145,14 @@ export function AmountPicker({
         </>
       )}
       {onNotSure && (
-        <button type="button" className={styles.notSure} onClick={onNotSure}>
+        <button
+          type="button"
+          className={styles.notSure}
+          onClick={() => {
+            setText('');
+            onNotSure();
+          }}
+        >
           Not sure
         </button>
       )}
