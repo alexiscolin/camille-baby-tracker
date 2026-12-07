@@ -1,11 +1,12 @@
 import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
-import { foodFromSeed, isValidFoodData, subscribeToFoods, updateFood, upsertFood } from './food-catalog';
+import { foodFromSeed, isValidFoodData, subscribeToFoods, updateFood, updateOwnFields, upsertFood } from './food-catalog';
 import { FOOD_SEED } from '../data/food-seed';
 import { mealNutrients } from '../utils/meal-nutrition';
 import type { Food, SeedFood } from '../types/food';
 
 const setDoc = vi.fn();
 const onSnapshot = vi.fn();
+const updateDoc = vi.fn();
 
 vi.mock('firebase/firestore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('firebase/firestore')>();
@@ -14,6 +15,7 @@ vi.mock('firebase/firestore', async (importOriginal) => {
     collection: vi.fn(() => ({})),
     doc: vi.fn(() => ({})),
     setDoc: (...args: unknown[]) => setDoc(...args),
+    updateDoc: (...args: unknown[]) => updateDoc(...args),
     onSnapshot: (...args: unknown[]) => onSnapshot(...args),
   };
 });
@@ -107,6 +109,25 @@ describe('updateFood', () => {
   });
 });
 
+describe('updateOwnFields', () => {
+  beforeEach(() => updateDoc.mockReset());
+
+  it('should write the unit and the weight of a family food', async () => {
+    await updateOwnFields('fam-1', 'oat-biscuit', { unit: 'piece', gramsPerPiece: 6 });
+    expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { unit: 'piece', gramsPerPiece: 6 });
+  });
+
+  it('should make no write for a seed food', async () => {
+    await updateOwnFields('fam-1', 'egg-whole-boiled', { unit: 'piece', gramsPerPiece: 6 });
+    expect(updateDoc).not.toHaveBeenCalled();
+  });
+
+  it('should make no write for empty fields', async () => {
+    await updateOwnFields('fam-1', 'oat-biscuit', {});
+    expect(updateDoc).not.toHaveBeenCalled();
+  });
+});
+
 describe('subscribeToFoods', () => {
   const stored = (seedFood: SeedFood, over: Partial<Food> = {}) => {
     const { id, ...data } = { ...foodFromSeed(seedFood), ...over };
@@ -152,7 +173,7 @@ describe('subscribeToFoods', () => {
 
   // The rules do not check these fields: a value no app writes must not weigh a meal.
   it.each([
-    ['a unit that is not piece or ml', { unit: 'cup' }],
+    ['a unit that is not tsp, piece or ml', { unit: 'cup' }],
     ['a piece weight out of 0.01-200 g', { unit: 'piece', gramsPerPiece: 500 }],
     ['a piece weight under 0.01 g', { unit: 'piece', gramsPerPiece: 0.005 }],
     ['a piece weight that is not a number', { unit: 'piece', gramsPerPiece: '2' }],
@@ -169,11 +190,22 @@ describe('subscribeToFoods', () => {
     expect(bolo).toMatchObject({ unit: 'piece', gramsPerPiece: 0.088 });
   });
 
-  // Counted in pieces with no weight, a piece would weigh nothing we know.
-  it('should drop the piece unit along with a piece weight it cannot use', () => {
-    const [product] = read([stored({ ...seed, id: 'senbei-apple', name: 'Rice cracker, apple' },
+  it('should keep a family food counted in pieces before its weight is known', () => {
+    const [product] = read([stored({ ...seed, id: 'oat-biscuit', name: 'Oat biscuit' }, { nutrientSource: 'manual', unit: 'piece' })]);
+    expect(product).toMatchObject({ unit: 'piece' });
+    expect(product).not.toHaveProperty('gramsPerPiece');
+  });
+
+  it('should keep the piece unit but drop a piece weight out of bounds', () => {
+    const [product] = read([stored({ ...seed, id: 'oat-biscuit', name: 'Oat biscuit' },
       { nutrientSource: 'manual', unit: 'piece', gramsPerPiece: 500 })]);
-    expect(product).not.toHaveProperty('unit');
+    expect(product).toMatchObject({ unit: 'piece' });
+    expect(product).not.toHaveProperty('gramsPerPiece');
+  });
+
+  it('should keep a family food that is spooned', () => {
+    const [product] = read([stored({ ...seed, id: 'oat-biscuit', name: 'Oat biscuit' }, { nutrientSource: 'manual', unit: 'tsp' })]);
+    expect(product).toMatchObject({ unit: 'tsp' });
   });
 
   // The rules do not check a family food's nutrients: a broken value must not reach a chart as NaN.
