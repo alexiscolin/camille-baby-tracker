@@ -29,6 +29,7 @@ vi.mock('../../hooks/useVoiceMeal', () => ({
 }));
 
 import { MealFields } from './MealFields';
+import { isUnanswered } from '../../utils/natural-unit';
 
 const foods = [{ id: 'kabocha', name: 'Kabocha', group: 'vegetable', usageCount: 1 }] as Food[];
 const base = {
@@ -213,6 +214,18 @@ describe('MealFields', () => {
     expect(chips).toEqual(expect.arrayContaining(['½', '1', '2', '3', '4', '5']));
     await user.type(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), '6');
     expect(onItemsChange).toHaveBeenLastCalledWith([{ ...patched, pieceGrams: 6 }]);
+  });
+
+  it('should complete a row whose unit is still asked when the parent is not sure', async () => {
+    const user = userEvent.setup();
+    const onItemsChange = vi.fn();
+    const biscuit: MealItem = { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true };
+    render(<MealFields {...base} items={[biscuit]} onItemsChange={onItemsChange} />);
+    await user.click(screen.getByRole('button', { name: 'Not sure' }));
+
+    const patched = onItemsChange.mock.calls[0][0][0] as MealItem;
+    expect(patched).toMatchObject({ quantity: 0, amountUnknown: true });
+    expect(isUnanswered(patched)).toBe(false);
   });
 
   it('should keep the weight field once the row is answered and collapsed', async () => {

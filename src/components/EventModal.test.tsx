@@ -1511,6 +1511,43 @@ describe('EventModal — dictating a meal', () => {
       }
     });
 
+    it('should keep the amount of a refused row that had one', async () => {
+      const meal = { ...makeMealEvent(), items: [{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' as const, acceptance: 'refused' as const }] };
+      render(<EventModal {...baseProps} mode="edit" event={meal} />);
+      await userEvent.setup().click(screen.getByRole('button', { name: /^update$/i }));
+
+      const [saved] = mockUpdateEvent.mock.calls[0][2].items as MealItem[];
+      expect(saved).toMatchObject({ quantity: 2, unit: 'tsp', acceptance: 'refused' });
+      expect(saved).not.toHaveProperty('amountUnknown');
+    });
+
+    it('should let Not sure complete a food whose unit is asked, and learn no unit from it', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
+        initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true }]} />);
+      expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
+
+      await user.click(screen.getByRole('button', { name: 'Not sure' }));
+      expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', amountUnknown: true }]);
+      expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
+      expect(mockUpdateOwnFields).not.toHaveBeenCalled();
+    });
+
+    it('should learn no unit from an old edited row with no amount', async () => {
+      mockFoods.list = [familyFood('oat-biscuits')];
+      try {
+        const meal = { ...makeMealEvent(), items: [{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp' as const }] };
+        render(<EventModal {...baseProps} mode="edit" event={meal} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: /^update$/i }));
+        expect(mockUpdateOwnFields).not.toHaveBeenCalled();
+      } finally {
+        mockFoods.list = [];
+      }
+    });
+
     it('should keep an old teaspoon egg answered on edit', async () => {
       const meal = { ...makeMealEvent(), items: [{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'tsp' as const }] };
       render(<EventModal {...baseProps} mode="edit" event={meal} />);
@@ -1542,9 +1579,13 @@ describe('EventModal — dictating a meal', () => {
     it('should still end saved when remembering the amount fails', async () => {
       mockUpdateFood.mockImplementation((_family: string, _id: string, data: Record<string, unknown>) =>
         'lastAmount' in data ? Promise.reject(new Error('rules')) : Promise.resolve());
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[eggThird]} />);
       await save();
 
+      expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'egg-whole-boiled', { lastAmount: expect.anything() });
+      expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'rules' }));
+      warn.mockRestore();
       expect(await screen.findByText(/saved/i)).toBeInTheDocument();
       expect(screen.queryByText(/could not save/i)).not.toBeInTheDocument();
       expect(mockAddEvent).toHaveBeenCalledOnce();

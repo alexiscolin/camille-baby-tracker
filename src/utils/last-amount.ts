@@ -16,7 +16,7 @@ export function isLastAmount(value: unknown): value is LastAmount {
 }
 
 /** A row that says a real amount: not open, not unknown, not refused, not a photo line. */
-function hasRealAmount(row: MealItem): boolean {
+export function hasRealAmount(row: MealItem): boolean {
   return !row.amountOpen && !row.unitOpen && !row.amountUnknown && row.acceptance !== 'refused' && !row.scale && row.quantity > 0;
 }
 

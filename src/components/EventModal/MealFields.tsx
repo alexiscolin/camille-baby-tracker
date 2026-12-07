@@ -286,7 +286,7 @@ export function MealFields({
                   {...(pieceName ? { pieceName } : {})}
                   onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
                   onUnit={(unit) => patchItem(index, { unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined })}
-                  onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
+                  onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, unitOpen: undefined, remembered: undefined })}
                 />
               </>
             );

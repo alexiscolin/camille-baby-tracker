@@ -45,4 +45,18 @@ describe('ownFieldUpdates', () => {
     const got = ownFieldUpdates([row({ unit: 'ml' }), row({ unit: 'piece', pieceGrams: 6 })], new Map());
     expect(got.get('oat-biscuit')).toEqual({ unit: 'ml' });
   });
+
+  it.each([
+    ['a dictation refused row', { acceptance: 'refused' as const, amountUnknown: true as const, quantity: 0 }],
+    ['a dictation unknown row', { amountUnknown: true as const, quantity: 0 }],
+    ['an old edited row with no amount', { quantity: 0 }],
+    ['a refused row', { acceptance: 'refused' as const }],
+  ])('should learn no unit from %s: its tsp is a placeholder nobody chose', (_name, over) => {
+    expect(ownFieldUpdates([row({ unit: 'tsp', ...over })], new Map()).size).toBe(0);
+  });
+
+  it('should learn nothing from a photo line row', () => {
+    const scale = { one: 1, steps: 'fraction' as const, estimated: false };
+    expect(ownFieldUpdates([row({ unit: 'piece', pieceGrams: 6, scale })], new Map()).size).toBe(0);
+  });
 });

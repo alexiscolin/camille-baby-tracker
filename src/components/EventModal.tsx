@@ -395,16 +395,19 @@ export function EventModal(props: EventModalProps) {
     }
 
     const stamp = Timestamp.fromDate(eventDate);
-    const payloadItems: MealItem[] = items.map((i) => ({
-      foodId: i.foodId,
-      name: sanitizeText(i.name, MAX_FOOD_NAME_LENGTH) || i.foodId,
-      // A food never given an amount (refused, or "not sure") records none.
-      quantity: i.amountUnknown || i.amountOpen ? 0 : i.quantity,
-      unit: i.unit,
-      ...(i.amountUnknown || i.amountOpen ? { amountUnknown: true as const } : {}),
-      ...(i.acceptance ? { acceptance: i.acceptance } : {}),
-      ...(i.firstTry ? { firstTry: true } : {}),
-    }));
+    const payloadItems: MealItem[] = items.map((i) => {
+      // A food never given an amount (refused, or "not sure") records none: a placeholder unit never carries one.
+      const noAmount = i.amountUnknown || i.amountOpen || i.unitOpen;
+      return {
+        foodId: i.foodId,
+        name: sanitizeText(i.name, MAX_FOOD_NAME_LENGTH) || i.foodId,
+        quantity: noAmount ? 0 : i.quantity,
+        unit: i.unit,
+        ...(noAmount ? { amountUnknown: true as const } : {}),
+        ...(i.acceptance ? { acceptance: i.acceptance } : {}),
+        ...(i.firstTry ? { firstTry: true } : {}),
+      };
+    });
 
     return {
       catalog,
@@ -453,7 +456,7 @@ export function EventModal(props: EventModalProps) {
       ...prepared.ownUpdates.map(([id, fields]) => updateOwnFields(familyId, id, fields)),
       ...[...prepared.remembered].map(([id, lastAmount]) => updateFood(familyId, id, { lastAmount })),
     ]);
-    if (results.some((r) => r.status === 'rejected')) console.warn('Could not remember some amounts');
+    for (const r of results) if (r.status === 'rejected') console.warn('Could not remember an amount', r.reason);
   }
 
   /** Writes back only the foods whose status actually moved. */

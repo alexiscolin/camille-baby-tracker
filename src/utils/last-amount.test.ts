@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
-import { isLastAmount, rememberedAmounts } from './last-amount';
+import { hasRealAmount, isLastAmount, rememberedAmounts } from './last-amount';
 import type { Food, MealItem } from '../types/food';
 
 const stamp = Timestamp.fromMillis(10_000);
@@ -72,5 +72,16 @@ describe('isLastAmount', () => {
     expect(isLastAmount({ quantity: 1, unit: 'cup', at })).toBe(false);
     expect(isLastAmount({ quantity: 1, unit: 'g' })).toBe(false);
     expect(isLastAmount(null)).toBe(false);
+  });
+});
+
+describe('hasRealAmount', () => {
+  it('should accept a stated amount and refuse every row without one', () => {
+    expect(hasRealAmount(row({}))).toBe(true);
+    for (const over of [
+      { amountOpen: true as const }, { unitOpen: true as const }, { amountUnknown: true as const },
+      { acceptance: 'refused' as const }, { quantity: 0 },
+      { scale: { one: 1, steps: 'fraction', estimated: false } as MealItem['scale'] },
+    ]) expect(hasRealAmount(row(over)), JSON.stringify(over)).toBe(false);
   });
 });
