@@ -17,7 +17,7 @@ describe('rememberedAmounts', () => {
     const rows = [
       row({ quantity: 0, amountUnknown: true }),
       row({ quantity: 3, acceptance: 'refused' }),
-      row({ quantity: 4, scale: { grams: 1 } as MealItem['scale'] }),
+      row({ quantity: 4, scale: { one: 1, steps: 'count', estimated: false } }),
       row({ quantity: 5 }),
     ];
     expect(rememberedAmounts(rows, new Map(), stamp).get('egg')?.quantity).toBe(5);

@@ -1,11 +1,11 @@
-import type { FoodUnit, SeedUnit } from '../types/food';
+import type { FoodUnit, NaturalUnit } from '../types/food';
 
 /**
  * What a dictated amount is checked against: the food's natural unit and piece weight, whether it
  * is a seed food, and whether it is counted from its own pack label (`fromLabel`). A catalog entry
  * and a food choice both carry these.
  */
-export interface AmountFood { unit?: SeedUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true }
+export interface AmountFood { unit?: NaturalUnit; gramsPerPiece?: number; seed?: true; fromLabel?: true }
 
 export interface Amount { quantity: number; unit: FoodUnit }
 

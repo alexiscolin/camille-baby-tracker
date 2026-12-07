@@ -862,6 +862,13 @@ describe('toVoiceDraft', () => {
         expect(amountUnit(d.questions[0])).toBe('tsp');
       });
 
+      it("should ask a family food with a learned teaspoon in teaspoons, with no chooser", () => {
+        const learned: CatalogEntry = { id: 'mine', name: 'Mine', usageCount: 2, introduced: true, allergens: [], unit: 'tsp' };
+        const d = toVoiceDraft(res({ items: [item({ heard: 'du mine', foodId: 'mine', quantity: null, unit: null })] }), { ...units, catalog: [...units.catalog, learned] });
+        expect(d.questions[0]).toMatchObject({ amountOpen: true, unit: 'tsp' });
+        expect(amountUnit(d.questions[0])).toBe('tsp');
+      });
+
       it('should ask how a family food with no unit is given', () => {
         const d = toVoiceDraft(res({ items: [item({ quantity: null, unit: null })] }), units);
         expect(d.questions[0].unit).toBeUndefined();
