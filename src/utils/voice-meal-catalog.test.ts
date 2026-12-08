@@ -89,7 +89,7 @@ describe('buildCatalog', () => {
     expect(catalog.find((e) => e.id === 'yasai-haihain'))
       .toMatchObject({ unit: 'piece', gramsPerPiece: haihainSeed.gramsPerPiece });
     expect(catalog.find((e) => e.id === 'milk-whole')?.unit).toBe('ml');
-    expect(catalog.find((e) => e.id === 'okayu-7x')).not.toHaveProperty('unit');
+    expect(catalog.find((e) => e.id === 'okayu-7x')?.unit).toBe('tsp');
   });
 
   // A seed food without a piece weight has no 30 g fallback in dictation: its counts are asked.

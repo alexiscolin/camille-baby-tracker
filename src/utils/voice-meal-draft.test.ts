@@ -252,7 +252,7 @@ describe('toVoiceDraft', () => {
       const q = d.questions[0];
       expect(q.pick?.kind).toBe('variant');
       expect(q.pick?.choices).toEqual([
-        { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast', seed: true },
+        { foodId: 'chicken-breast-boiled', name: 'Chicken breast, skinless, boiled', label: 'Chicken breast', unit: 'tsp', seed: true },
         // The new food the unknown-food question offers, worded as a way out: Save creates « dinde ».
         { isNew: true, foodId: 'dinde', name: 'dinde', label: 'Something else: add “dinde”' },
       ]);
@@ -858,7 +858,7 @@ describe('toVoiceDraft', () => {
 
       it('should still ask a vague amount of a spooned seed food in teaspoons', () => {
         const d = toVoiceDraft(res({ items: [item({ heard: 'du raisin', foodId: 'raisin', quantity: null, unit: null })] }), units);
-        expect(d.questions[0].unit).toBeUndefined();
+        expect(d.questions[0].unit).toBe('tsp');
         expect(amountUnit(d.questions[0])).toBe('tsp');
       });
 
@@ -912,7 +912,7 @@ describe('toVoiceDraft', () => {
         const d = toVoiceDraft(res({ items: [item({ heard, foodId, quantity: 10, unit: 'piece' })] }), units);
         expect(d.ready).toEqual([]);
         expect(d.questions[0]).toMatchObject({ amountOpen: true, food: { foodId } });
-        expect(d.questions[0].unit).toBeUndefined();
+        expect(d.questions[0].unit).toBe('tsp');
         expect(amountUnit(d.questions[0])).toBe('tsp');
       });
 

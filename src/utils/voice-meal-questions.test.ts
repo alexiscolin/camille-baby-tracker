@@ -215,6 +215,14 @@ describe('answerQuestion — a pick that joins a photo line', () => {
     });
   });
 
+  it('should keep a spooned seed choice with a photo scale in grams', () => {
+    const portion: MealScale = { one: 12, steps: 'fraction', estimated: true };
+    const q = foodQuestion({ ...open, pick: { kind: 'variant', choices: [{ ...carrot, unit: 'tsp', scale: portion }, pea] } });
+    const done = answerQuestion(q, { type: 'food', choice: { ...carrot, unit: 'tsp', scale: portion } }).done;
+    expect(done?.unit).toBe('g');
+    expect(done?.quantity).toBe(12);
+  });
+
   it('should start a new product at one bag, counted in pieces', () => {
     const product: ProductLabel = {
       nameJa: '鉄分りんごせんべい', group: 'grain', allergens: [], nutrients: null, unit: 'piece', gramsPerPiece: 1.7, piecesPerPack: 2,

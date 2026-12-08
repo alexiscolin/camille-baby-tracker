@@ -29,6 +29,7 @@ const seed: SeedFood = {
   group: 'vegetable',
   allergens: [],
   gramsPerTsp: 5,
+  unit: 'tsp',
   minStage: 1,
   sourceRef: 'pumpkin, western, boiled',
   nutrients: {
@@ -161,7 +162,7 @@ describe('subscribeToFoods', () => {
     ]);
     expect(haihain.gramsPerPiece).toBe(seedRow('yasai-haihain').gramsPerPiece);
     expect(haihain).not.toHaveProperty('nameJa');
-    expect(okayu).not.toHaveProperty('unit');
+    expect(okayu).toHaveProperty('unit', 'tsp');
     expect(okayu).not.toHaveProperty('gramsPerPiece');
   });
 

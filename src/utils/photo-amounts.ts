@@ -1,9 +1,12 @@
-import type { NutrientKey, PortionFood, SeedFood, WeaningStage } from '../types/food';
+import type { NaturalUnit, NutrientKey, PortionFood, SeedFood, WeaningStage } from '../types/food';
 import { referenceFor } from '../data/nutrient-reference';
 import { packGrams } from './product-label';
 import { isPinchFood, servingGrams, slotOf } from './shopping-list';
 
 export type { PortionFood } from '../types/food';
+
+/** Counted or poured: a spooned food (tsp) is sized from a portion in grams. */
+const isCountedOrPoured = (unit: NaturalUnit | undefined): unit is 'piece' | 'ml' => unit === 'piece' || unit === 'ml';
 
 /** Above this, a lone food is too dense to size from a portion (cheeses): it is asked. */
 const MAX_ESTIMATED_KCAL = 250;
@@ -41,7 +44,7 @@ export function toPortionFood(s: SeedFood): PortionFood {
   const ceiling = ceilingGrams(s);
   return {
     id: s.id, group: s.group, allergens: s.allergens, gramsPerTsp: s.gramsPerTsp, energyKcal: s.nutrients.energyKcal,
-    ...(s.gramsPerPiece ? { gramsPerPiece: s.gramsPerPiece } : {}), ...(s.unit ? { unit: s.unit } : {}),
+    ...(s.gramsPerPiece ? { gramsPerPiece: s.gramsPerPiece } : {}), ...(isCountedOrPoured(s.unit) ? { unit: s.unit } : {}),
     ...(ceiling === undefined ? {} : { ceilingGrams: ceiling }),
   };
 }
@@ -109,7 +112,7 @@ export function packOneGrams(
  * daily upper limit (liver).
  */
 function lonePortion(food: PortionFood, stage: WeaningStage): number | null {
-  if (food.unit || food.gramsPerTsp === undefined) return null;
+  if (isCountedOrPoured(food.unit) || food.gramsPerTsp === undefined) return null;
   if (isPinchFood({ group: food.group, gramsPerTsp: food.gramsPerTsp })) return null;
   if ((food.energyKcal ?? 0) > MAX_ESTIMATED_KCAL) return null;
   const portion = portionOf(food, stage);

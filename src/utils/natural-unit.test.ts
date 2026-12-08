@@ -68,9 +68,9 @@ describe('isUnanswered', () => {
 });
 
 describe('unitField', () => {
-  it('should carry the natural unit only, and no key for a spooned food', () => {
+  it('should carry the natural unit only, tsp included for a spooned seed food', () => {
     expect(unitField(seed('blueberry'))).toEqual({ unit: 'piece' });
-    expect(Object.keys(unitField(seed('apple')))).toEqual([]);
+    expect(unitField(seed('apple'))).toEqual({ unit: 'tsp' });
   });
 });
 
@@ -80,12 +80,12 @@ describe('unitFields', () => {
       unit: 'piece', gramsPerPiece: seed('blueberry').gramsPerPiece, pieceName: seed('blueberry').pieceName,
     });
     expect(unitFields(seed('milk-whole'))).toEqual({ unit: 'ml' });
-    expect(unitFields(seed('apple'))).toEqual({ gramsPerPiece: seed('apple').gramsPerPiece });
+    expect(unitFields(seed('apple'))).toEqual({ unit: 'tsp', gramsPerPiece: seed('apple').gramsPerPiece });
   });
 
   // No undefined key: Firestore refuses one, and a row must not say it has a unit when it has none.
   it('should give no key at all to a food that has neither', () => {
-    expect(Object.keys(unitFields(seed('okayu-10x')))).toEqual([]);
+    expect(unitFields(seed('okayu-10x'))).toEqual({ unit: 'tsp' });
     expect(Object.keys(unitFields({ unit: undefined, gramsPerPiece: undefined }))).toEqual([]);
   });
 });

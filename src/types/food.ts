@@ -155,7 +155,7 @@ export interface MealItem {
 export type PortionFood = Pick<SeedFood, 'id' | 'group' | 'allergens' | 'gramsPerPiece'> & {
   gramsPerTsp?: number;
   energyKcal?: number;
-  unit?: SeedUnit;
+  unit?: NaturalUnit;
   ceilingGrams?: number;
 };
 
@@ -245,8 +245,8 @@ export interface SeedFood {
   note?: string;
   /** `false` keeps the food loggable but never suggested (drinks, seasonings, oils, textures). */
   suggest?: false;
-  /** Counted (piece) or poured (ml). Absent: spooned, in tsp. */
-  unit?: SeedUnit;
+  /** How the food is measured: spooned (tsp), counted (piece) or poured (ml). */
+  unit: NaturalUnit;
   /** What one piece is called, singular and plural: "egg" / "eggs". Only a counted food has one. */
   pieceName?: PieceName;
   /**

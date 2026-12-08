@@ -58,6 +58,12 @@ describe('packOneGrams', () => {
 });
 
 describe('lonePortions', () => {
+  it('should still estimate a spooned seed food in grams', () => {
+    expect(FOOD_SEED.find((s) => s.id === 'carrot')?.unit).toBe('tsp');
+    expect(carrot.unit).toBeUndefined();
+    expect(lonePortions([carrot], 2)[0]).not.toBeNull();
+  });
+
   it('should give a lone food the guide portion at her stage', () => {
     expect(lonePortions([kabocha], 2)).toEqual([30]);
   });

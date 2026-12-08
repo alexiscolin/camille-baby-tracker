@@ -37,7 +37,7 @@ function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealI
  * pieces), in grams for a pack's row or a portion; eaten, unless a note said otherwise.
  */
 function lineRow(food: FoodChoice, q: VoiceQuestion, scale: MealScale): MealItem {
-  const unit = !scale.pack && food.unit ? food.unit : 'g';
+  const unit = !scale.pack && (food.unit === 'piece' || food.unit === 'ml') ? food.unit : 'g';
   return { ...toRow(food, { ...q, acceptance: q.acceptance ?? 'all' }, scale.one * (food.factor ?? 1), unit), scale };
 }
 
