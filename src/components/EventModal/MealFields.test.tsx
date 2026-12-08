@@ -109,6 +109,22 @@ describe('MealFields', () => {
       await user.click(within(screen.getByRole('group', { name: 'Kabocha' })).getByRole('button', { name: '½' }));
       expect(onItemsChange).toHaveBeenCalledWith([{ ...photoKabocha, quantity: 15, scale: { ...photoKabocha.scale!, estimated: false } }, pea]);
     });
+
+    // Not in the family catalog yet: its piece weight comes from the seed, as its noun does.
+    it('should offer a photographed egg its own parts, weighed from the seed', async () => {
+      const user = userEvent.setup();
+      const onItemsChange = vi.fn();
+      const egg: MealItem = {
+        foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1 / 3, unit: 'piece', acceptance: 'all',
+        scale: { one: 1 / 3, steps: 'fraction', estimated: true },
+      };
+      render(<MealFields {...base} items={[egg]} onItemsChange={onItemsChange} />);
+      const line = screen.getByRole('group', { name: 'Whole egg' });
+      expect(line).toHaveTextContent('≈⅓ egg');
+      expect(within(line).getAllByRole('button').map((b) => b.textContent)).toEqual(['Remove', '¼', '⅓', '½', '¾', '1', '2', 'Refused']);
+      await user.click(within(line).getByRole('button', { name: '½' }));
+      expect(onItemsChange).toHaveBeenCalledWith([{ ...egg, quantity: 0.5, scale: { ...egg.scale!, estimated: false } }]);
+    });
   });
 
   it('should offer the four meal slots', () => {

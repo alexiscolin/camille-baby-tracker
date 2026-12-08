@@ -350,6 +350,7 @@ export function MealFields({
         items={items}
         hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
+        gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
         onChange={(next) => {
           setExpandedItem(null);
           onItemsChange(next);

@@ -178,7 +178,8 @@ export const ACCEPTANCE_LABELS: Record<Acceptance, string> = {
 
 /**
  * A photo line: `quantity = one × factor`, its chips setting the factor, as fractions of the whole
- * (¼ … ×2) or as a count (1 … 4). `estimated`: printed nowhere, shown « ≈ » until a chip is tapped.
+ * (¼ … ×2) or as a count (1 … 4); a counted food on its own, as its own pieces (½ is half an egg).
+ * `estimated`: printed nowhere, shown « ≈ » until a chip is tapped.
  * `pack`: the product the row was read from (`key`: its name's nameKey; `grams`: one container),
  * whose rows move together; `guessed`: its weight was not on the photos.
  */
