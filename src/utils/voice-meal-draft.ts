@@ -397,8 +397,9 @@ function isDuplicate(result: Settled, settled: Set<string>): boolean {
 /**
  * Rows and questions in response order, with duplicates skipped and overflow dropped. A duplicate
  * never holds a slot: a food question left with no choice by a later food gives its slot back.
- * With her stage (photos), amounts printed nowhere are estimated, and a pack is admitted whole or
- * not at all.
+ * With her stage (photos), amounts printed nowhere are estimated, and a pack is admitted as far as
+ * it fits: its first foods, each still sized from the whole pack. Dropping it whole once added
+ * nothing at all from a photo whose one pack outgrew the meal.
  */
 function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHint>) {
   const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
@@ -407,9 +408,9 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   const claimed = new Map<string, string | undefined>();
   // Decided first: a food question whose guess is already in the meal still offers the other variants.
   const reads = res.items.map((item) => ({ item, result: settleItem(item, res.transcript, catalog, claimed) }));
-  const { units, repeated } = ctx.stage
+  const { units, repeated, cappedAllergens } = ctx.stage
     ? sizePhotoItems(reads, catalog, ctx.stage)
-    : { units: reads.map((r) => [r.result]), repeated: false };
+    : { units: reads.map((r) => [r.result]), repeated: false, cappedAllergens: [] };
   if (repeated) hints.add('duplicate');
   const ready: MealItem[] = [];
   let asked: VoiceQuestion[] = [];
@@ -417,11 +418,11 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
     const fresh = unit.filter((result) => !isDuplicate(result, settled));
     if (fresh.length < unit.length) hints.add('duplicate');
     if (fresh.length === 0) continue;
-    if (ready.length + asked.length + fresh.length > ctx.capacity) {
-      hints.add('overflow');
-      continue;
-    }
-    for (const result of fresh) {
+    const room = Math.max(ctx.capacity - ready.length - asked.length, 0);
+    if (fresh.length > room) hints.add('overflow');
+    const admitted = fresh.slice(0, room);
+    if (admitted.length === 0) continue;
+    for (const result of admitted) {
       if (result.kind === 'row') ready.push(result.row);
       else asked.push(result.question);
       if (result.settles !== null) settled.add(result.settles);
@@ -431,7 +432,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
     if (open.length < asked.length) hints.add('duplicate');
     asked = open;
   }
-  return { ready, questions: asked };
+  return { ready, questions: asked, cappedAllergens };
 }
 
 /**
@@ -441,9 +442,11 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
  * picked instead would carry none of them. In the label's order.
  */
 function labelAllergensLeft(
-  res: VoiceMealResponse, ctx: DraftContext, ready: MealItem[], questions: VoiceQuestion[],
+  res: VoiceMealResponse, ctx: DraftContext, ready: MealItem[], questions: VoiceQuestion[], cappedAllergens: readonly Allergen[],
 ): Allergen[] {
-  if (!res.labelAllergens?.length) return [];
+  // What the label declares, and what its ingredients past the fourth carry: on the label too.
+  const declared = [...new Set([...(res.labelAllergens ?? []), ...cappedAllergens])];
+  if (declared.length === 0) return [];
   const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
   const foodIds = [
     ...ctx.existingFoodIds,
@@ -453,7 +456,7 @@ function labelAllergensLeft(
   const products = questions.flatMap((q) => (q.pick?.choices.length === 1 ? q.pick.choices[0].product?.allergens ?? [] : []));
   // An id already in the form may be a pack's row, keyed within its pack.
   const carried = new Set([...foodIds.flatMap((id) => catalog.get(foodIdOf(id))?.allergens ?? []), ...products]);
-  return res.labelAllergens.filter((a) => !carried.has(a));
+  return declared.filter((a) => !carried.has(a));
 }
 
 /**
@@ -509,14 +512,16 @@ function buildWhen(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHi
  */
 export function toVoiceDraft(res: VoiceMealResponse, ctx: DraftContext): VoiceDraft {
   const hints = new Set<VoiceHint>();
-  const { ready, questions } = buildItems(res, ctx, hints);
+  const { ready, questions, cappedAllergens } = buildItems(res, ctx, hints);
   const nothingToFill = ready.length === 0 && questions.length === 0;
   // Nothing to fill: the form stays as it is, day, slot and time included.
   const when = ctx.allowSlotTime && !nothingToFill ? buildWhen(res, ctx, hints) : {};
   if (res.mentionsReaction) hints.add('reaction');
   if (res.multipleMeals) hints.add('multiple-meals');
-  if (nothingToFill && !hints.has('duplicate') && !hints.has('overflow')) hints.add('empty');
-  const labelAllergens = labelAllergensLeft(res, ctx, ready, questions);
+  // Nothing fit at all: « the rest was skipped » would read as if some were kept.
+  if (nothingToFill && hints.delete('overflow')) hints.add('full');
+  if (nothingToFill && !hints.has('duplicate') && !hints.has('full')) hints.add('empty');
+  const labelAllergens = labelAllergensLeft(res, ctx, ready, questions, cappedAllergens);
   if (labelAllergens.length > 0) hints.add('label-allergens');
   return {
     transcript: res.transcript, ready, questions, ...when, hints: [...hints],
