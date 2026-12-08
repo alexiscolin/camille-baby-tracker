@@ -203,17 +203,18 @@ describe('VoiceQuestionList', () => {
 
     it('should offer every unit that fits, the model one chosen', () => {
       render(<VoiceQuestionList questions={[riceCakes]} onAnswer={vi.fn()} />);
-      const unit = cakesGroup().getByRole('combobox', { name: 'Unit' });
-      expect(unit).toHaveValue('tsp');
-      expect(within(unit).getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['tsp', 'g', 'ml', 'piece']);
+      const units = within(cakesGroup().getByRole('group', { name: 'Unit' }));
+      expect(units.getAllByRole('button').map((b) => b.textContent)).toEqual(['tsp', 'g', 'ml', 'pieces']);
+      expect(units.getByRole('button', { name: 'tsp' })).toHaveAttribute('aria-pressed', 'true');
+      expect(cakesGroup().queryByRole('combobox')).not.toBeInTheDocument();
     });
 
     it('should answer in the unit the parent picks over it', async () => {
       const user = userEvent.setup();
       const onAnswer = vi.fn();
       render(<VoiceQuestionList questions={[riceCakes]} onAnswer={onAnswer} />);
-      await user.selectOptions(cakesGroup().getByRole('combobox', { name: 'Unit' }), 'piece');
-      expect(cakesGroup().getAllByRole('button').map((b) => b.textContent)).toEqual(['½', '1', '2', '3', '4', '5', 'Not sure', 'Refused', 'Remove']);
+      await user.click(within(cakesGroup().getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'pieces' }));
+      expect(cakesGroup().getAllByRole('button').map((b) => b.textContent)).toEqual(['tsp', 'g', 'ml', 'pieces', '½', '1', '2', '3', '4', '5', 'Not sure', 'Refused', 'Remove']);
       await user.click(cakesGroup().getByRole('button', { name: '2' }));
       expect(onAnswer).toHaveBeenCalledWith('q-cakes', { type: 'amount', quantity: 2, unit: 'piece' });
     });
@@ -225,7 +226,7 @@ describe('VoiceQuestionList', () => {
       const user = userEvent.setup();
       const onAnswer = vi.fn();
       render(<VoiceQuestionList questions={[riceCakes]} onAnswer={onAnswer} />);
-      await user.selectOptions(cakesGroup().getByRole('combobox', { name: 'Unit' }), 'piece');
+      await user.click(within(cakesGroup().getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'pieces' }));
       await user.click(cakesGroup().getByRole('button', { name: button }));
       expect(onAnswer).toHaveBeenCalledWith('q-cakes', { type, unit: 'piece' });
     });
@@ -238,7 +239,18 @@ describe('VoiceQuestionList', () => {
     ] as const)('should offer no unit menu for %s', (_name, food: FoodChoice) => {
       render(<VoiceQuestionList questions={[{ ...riceCakes, food, unit: 'piece' }]} onAnswer={vi.fn()} />);
       const group = screen.getByRole('group', { name: /how much did she eat\?$/ });
-      expect(within(group).queryByRole('combobox')).not.toBeInTheDocument();
+      expect(within(group).queryByRole('group', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+
+    // The question is a grid: placed by nothing, the picker fell into the narrow Remove column,
+    // under Refused, and its field shrank to a sliver. One answer block spans the question instead.
+    it('should keep the amount and Refused in one answer block, spanning the question', () => {
+      render(<VoiceQuestionList questions={[riceCakes]} onAnswer={vi.fn()} />);
+      const question = screen.getByRole('group', { name: CAKES_LINE });
+      const answer = within(question).getByRole('group', { name: 'Rice cakes amount' }).parentElement!;
+      expect(answer.parentElement).toBe(question);
+      expect(answer).toContainElement(within(question).getByRole('button', { name: 'Refused' }));
+      expect(answer.className).toMatch(/answer/);
     });
   });
 

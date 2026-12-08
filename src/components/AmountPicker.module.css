@@ -43,8 +43,7 @@
 }
 
 /* 16 px, never less: anything smaller makes iOS zoom the page on focus. */
-.field,
-.select {
+.field {
   min-height: 44px;
   padding: 0 var(--space-sm);
   border: 1.5px solid var(--color-border);
@@ -54,9 +53,12 @@
   font-size: var(--font-size-md);
 }
 
+/* Room for a number, always: the global `input { width: 100% }` once let a unit menu beside it
+   crush the field to a sliver. */
 .field {
   flex: 1;
-  min-width: 0;
+  width: auto;
+  min-width: 6rem;
 }
 
 .notSure {
@@ -76,6 +78,7 @@
 }
 
 .unit {
+  flex: none;
   display: inline-flex;
   align-items: center;
   color: var(--color-text-secondary);

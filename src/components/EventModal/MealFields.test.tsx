@@ -434,7 +434,7 @@ describe('MealFields', () => {
     const items = [{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' }] as MealItem[];
     render(<MealFields {...base} items={items} onItemsChange={onItemsChange} />);
     await user.click(screen.getByRole('button', { name: /edit kabocha/i }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'g');
+    await user.click(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'g' }));
     expect(onItemsChange).toHaveBeenLastCalledWith([{ ...items[0], unit: 'g', quantity: 0, amountOpen: true }]);
     const ate = screen.getByRole('group', { name: 'Acceptance' });
     expect(within(ate).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Most', 'Half', 'A taste', 'Refused']);
@@ -533,27 +533,27 @@ describe('MealFields', () => {
   describe('the unit switch', () => {
     const unitOptions = (name: string) => {
       fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
-      return within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+      return within(screen.getByRole('group', { name: 'Unit' })).getAllByRole('button').map((b) => b.textContent);
     };
 
     it('should offer only the units that fit an egg: never ml', () => {
       render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'piece' }]} />);
-      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'eggs']);
     });
 
     it('should still offer tsp on an old teaspoon egg row', () => {
       render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'tsp' }]} />);
-      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'eggs']);
     });
 
     it('should keep offering the unit a stored row is in, even one that no longer fits', () => {
       render(<MealFields {...base} foods={[eggFood]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 50, unit: 'ml' }]} />);
-      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'ml', 'piece']);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'ml', 'eggs']);
     });
 
     it('should read an egg\'s unit from the seed when it is not in the catalog yet', () => {
       render(<MealFields {...base} foods={[]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'piece' }]} />);
-      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'piece']);
+      expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'eggs']);
     });
   });
 
@@ -566,7 +566,7 @@ describe('MealFields', () => {
     const saved = { id: 'senbei-apple', name: 'Rice cracker', group: 'grain', usageCount: 1, nutrientSource: 'manual', nutrients: IRON } as Food;
     const unitOptions = (name: string) => {
       fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
-      return within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map((o) => o.textContent);
+      return within(screen.getByRole('group', { name: 'Unit' })).getAllByRole('button').map((b) => b.textContent);
     };
 
     it('should offer pieces of a saved product without a piece weight: its weight is the family to say', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SegmentedControl } from './SegmentedControl';
 
@@ -56,5 +56,19 @@ describe('SegmentedControl', () => {
     await userEvent.click(screen.getByRole('button', { name: 'b' }));
     expect(onChange).toHaveBeenCalledWith('b');
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should name its group when given a label', () => {
+    render(<SegmentedControl options={options} value="a" onChange={vi.fn()} label="Unit" />);
+    expect(screen.getByRole('group', { name: 'Unit' })).toContainElement(screen.getByRole('button', { name: 'b' }));
+  });
+
+  it('should leave focus where it is when asked to, and only then', () => {
+    const { unmount } = render(<SegmentedControl options={options} value="a" onChange={vi.fn()} keepFocus />);
+    // false: the mousedown default (moving focus off a field being typed in) was prevented.
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'b' }))).toBe(false);
+    unmount();
+    render(<SegmentedControl options={options} value="a" onChange={vi.fn()} />);
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'b' }))).toBe(true);
   });
 });
