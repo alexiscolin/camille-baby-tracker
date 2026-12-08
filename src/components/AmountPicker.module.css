@@ -1,4 +1,5 @@
-/* Chip row and 44 px tap targets, as in the photo lines. */
+/* One column, every row the same width: the unit track, the chips, then the field with the
+   answers that are not an amount. 44 px tap targets throughout, as in the photo lines. */
 .picker {
   display: flex;
   flex-direction: column;
@@ -12,59 +13,106 @@
 }
 
 .chip,
-.notSure {
+.outcome {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 44px;
   border-radius: var(--radius-full);
-  font-size: var(--font-size-sm);
   font-weight: 500;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
+/* The chips share the row, so its edges line up with the track above and the field below.
+   16 px: at 14 px the numerals inside ¼ and ⅓ are about 5 px tall. */
 .chip {
+  flex: 1 1 0;
   min-width: 44px;
   padding: 0 var(--space-sm);
   background: var(--color-border-light);
   color: var(--color-text);
+  font-size: var(--font-size-md);
 }
 
+/* The chosen amount: meal-green fill and ring, as in the photo lines. The text stays the text
+   colour: --color-meal on --color-meal-bg is 2.1:1. */
 .chip[aria-pressed='true'] {
   background: var(--color-meal-bg);
-  color: var(--color-meal);
+  color: var(--color-text);
   box-shadow: inset 0 0 0 2px var(--color-meal);
   font-weight: 600;
 }
 
+/* Not sure, Refused: answers, so 44 px; not amounts, so outlined and quieter than the chips. */
+.outcome {
+  flex: none;
+  padding: 0 calc(var(--space-sm) + var(--space-xs));
+  border: 1.5px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* The field and the outcomes share the last row; on a narrow card the outcomes wrap under it,
+   right-aligned. */
 .row {
   display: flex;
-  gap: var(--space-xs);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
 }
 
-/* 16 px, never less: anything smaller makes iOS zoom the page on focus. */
-.field {
+/* The typed amount: a pill like the chips with its unit inside, read as « 23 g », never the bare
+   rectangle of the food search above. Room for a number, always: the global `input { width: 100% }`
+   once let a unit menu beside it crush the field to a sliver; a wrap now moves the outcomes instead. */
+.fieldBox {
+  flex: 1 1 7rem;
+  min-width: 6rem;
+  display: flex;
+  align-items: center;
   min-height: 44px;
-  padding: 0 var(--space-sm);
+  padding-right: var(--space-md);
   border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-full);
   background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-md);
+  cursor: text;
+  transition: border-color var(--transition-fast);
 }
 
-/* Room for a number, always: the global `input { width: 100% }` once let a unit menu beside it
-   crush the field to a sliver. */
+.fieldBox:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-bg);
+}
+
+/* 16 px, never less: anything smaller makes iOS zoom the page on focus. The box draws the border
+   and the focus ring. */
 .field {
   flex: 1;
   width: auto;
-  min-width: 6rem;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--space-xs) 0 var(--space-md);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--font-size-md);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
-.notSure {
-  align-self: flex-start;
-  padding: 0 var(--space-md);
+.field:focus {
+  box-shadow: none;
+}
+
+.unit {
+  flex: none;
   color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 @media (hover: hover) {
@@ -72,21 +120,8 @@
     background: var(--color-meal-bg);
   }
 
-  .notSure:hover {
+  .outcome:hover {
+    background: var(--color-border-light);
     color: var(--color-text);
   }
-}
-
-.unit {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-.hint {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
 }

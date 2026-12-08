@@ -474,7 +474,7 @@ describe('MealFields', () => {
     );
 
     const row = screen.getByRole('button', { name: /edit rice/i });
-    const question = screen.getByRole('group', { name: '« un peu de carotte » · Carrot — how much did she eat?' });
+    const question = screen.getByRole('group', { name: 'Carrot · how much? heard « un peu de carotte »' });
     const reactionToggle = screen.getByRole('button', { name: /log a reaction/i });
     // Rows, then the open questions, then the reaction block.
     expect(row.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -528,6 +528,51 @@ describe('MealFields', () => {
     // 10 rows + 2 open questions = 12: a 13th food could never be saved.
     rerender(<MealFields {...base} items={items} questions={[someCarrot, egg]} />);
     expect(screen.queryByRole('combobox', { name: /add food/i })).not.toBeInTheDocument();
+  });
+
+  // Dashed while it still asks and blocks Save, as a dictation question; solid while edited; else a plain bar.
+  describe('an open row', () => {
+    const row = (name: string) => screen.getByRole('button', { name: `Edit ${name}` }).parentElement;
+    const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 2, unit: 'tsp' };
+
+    it('should say a row still asks how much, apart from a settled one', () => {
+      render(<MealFields {...base} items={[openKabocha, rice]} />);
+      expect(row('Kabocha')).toHaveAttribute('data-state', 'ask');
+      expect(row('Rice')).not.toHaveAttribute('data-state');
+    });
+
+    it('should say a settled row is being edited once it is opened', () => {
+      render(<MealFields {...base} items={[rice]} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      expect(row('Rice')).toHaveAttribute('data-state', 'edit');
+    });
+
+    it('should show one picker, then Acceptance, when a row still asking is opened', () => {
+      render(<MealFields {...base} items={[openKabocha]} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+      const picker = screen.getByRole('group', { name: 'Kabocha amount' });
+      expect(screen.getAllByRole('group', { name: 'Kabocha amount' })).toHaveLength(1);
+      expect(picker.compareDocumentPosition(screen.getByRole('group', { name: 'Acceptance' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    // Enter on an open row settles it: the field must stay the same one, focused, keyboard up.
+    it('should keep the same field, focused, when an opened row settles', async () => {
+      const user = userEvent.setup();
+      render(<KeptMeal initial={[openKabocha]} onItems={vi.fn()} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+      const field = kabochaField();
+      await user.type(field, '15{Enter}');
+      expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveTextContent('15 tsp');
+      expect(kabochaField()).toBe(field);
+      expect(field).toHaveFocus();
+    });
+
+    it('should spread Acceptance across its row: its five answers are thumb targets', () => {
+      render(<MealFields {...base} items={[rice]} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      const all = within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' });
+      expect(all.parentElement?.className).toContain('fill');
+    });
   });
 
   describe('the unit switch', () => {

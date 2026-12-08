@@ -98,17 +98,20 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
+/* 16 px, as the amount picker's: the numerals inside ¼ and ⅓ stay readable. */
 .chip {
   min-width: 44px;
   padding: 0 var(--space-sm);
   background: var(--color-border-light);
   color: var(--color-text);
+  font-size: var(--font-size-md);
 }
 
-/* The chosen amount: lit in the meal colour and outlined, so it reads without colour too. */
+/* The chosen amount: lit in the meal colour and outlined, so it reads without colour too. Its
+   text stays the text colour: --color-meal on --color-meal-bg is 2.1:1. */
 .chip[aria-pressed='true'] {
   background: var(--color-meal-bg);
-  color: var(--color-meal);
+  color: var(--color-text);
   box-shadow: inset 0 0 0 2px var(--color-meal);
   font-weight: 600;
 }

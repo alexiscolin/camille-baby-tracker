@@ -19,7 +19,8 @@
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0 var(--space-xs);
-  padding: var(--space-2xs) var(--space-2xs) var(--space-sm) var(--space-md);
+  /* 16 px around the answers on every side; Remove alone keeps its 2 px corner (see .answer). */
+  padding: var(--space-2xs) var(--space-2xs) var(--space-md) var(--space-md);
   border: 1.5px dashed var(--color-primary-light);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -48,6 +49,18 @@
   overflow-wrap: anywhere;
 }
 
+.lineFood {
+  font-weight: 600;
+}
+
+/* The parent's own words, under the food: what to check it heard right. */
+.heard {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+}
+
 .lineIcon {
   flex-shrink: 0;
   margin-top: 2px;
@@ -66,7 +79,16 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  padding-right: var(--space-sm);
+  /* + the card's 2 px = 16, as on the left. */
+  padding-right: calc(var(--space-md) - var(--space-2xs));
+}
+
+/* An amount question's picker, on the row a choice question gives its options. */
+.answer {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  /* + the card's 2 px = 16, as on the left. */
+  padding-right: calc(var(--space-md) - var(--space-2xs));
 }
 
 /*
@@ -74,20 +96,6 @@
  * answers, set off by a rule on its left like a note on the pack. A line that must not be missed
  * (it won't count, its allergens are unknown) is in the text colour, not the quiet one.
  */
-/* An amount question's picker and Refused, on the row a choice question gives its options. */
-.answer {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  padding-right: var(--space-sm);
-}
-
-.answer .options {
-  padding-right: 0;
-}
-
 .card {
   grid-column: 1 / -1;
   grid-row: 3;
