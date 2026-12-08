@@ -125,10 +125,14 @@ export function piecesFromGrams(grams: number, gramsPerPiece: number): number {
   return PART_STEPS.reduce((best, step) => (Math.abs(step - pieces) < Math.abs(best - pieces) ? step : best));
 }
 
+/** Under this share of one piece, a counted food's portion has no part to name it: ¼ would be twice it or more. */
+const MIN_PIECE_SHARE = 1 / 8;
+
 /**
  * A lone food's guide portion, or null when it is asked instead: pinch, dense, poured, unweighed
- * counted or unknown foods, a food with no portion at her stage (dairy at 5–6 months), and a portion past a
- * daily upper limit (liver).
+ * counted or unknown foods, a food with no portion at her stage (dairy at 5–6 months), a counted
+ * food whose portion is under ⅛ of its piece (a whole egg's 5 g at 5–6 months would be ¼ egg,
+ * three times it), and a portion past a daily upper limit (liver).
  */
 function lonePortion(food: PortionFood, stage: WeaningStage): number | null {
   if (food.unit === 'ml' || (food.unit === 'piece' && !isWeighedPiece(food)) || food.gramsPerTsp === undefined) return null;
@@ -136,6 +140,7 @@ function lonePortion(food: PortionFood, stage: WeaningStage): number | null {
   if ((food.energyKcal ?? 0) > MAX_ESTIMATED_KCAL) return null;
   const portion = portionOf(food, stage);
   if (portion === null || portion <= 0) return null;
+  if (isWeighedPiece(food) && portion / food.gramsPerPiece < MIN_PIECE_SHARE) return null;
   return food.ceilingGrams !== undefined && portion > food.ceilingGrams ? null : portion;
 }
 

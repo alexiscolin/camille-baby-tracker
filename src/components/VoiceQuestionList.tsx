@@ -51,7 +51,7 @@ function packLine({ basis, energyKcal, ironMg, calciumMg, vitaminDUg }: NonNulla
 function countedLine({ unit, gramsPerPiece }: ProductLabel): string {
   if (unit === 'piece' && gramsPerPiece !== null) return `Counted as ${shown(gramsPerPiece)} g a piece.`;
   if (unit === 'ml') return 'Counted in ml.';
-  return 'No piece weight on the pack: counted in teaspoons.';
+  return 'No piece weight on the pack.';
 }
 
 function allergenLine({ allergens }: ProductLabel): string {

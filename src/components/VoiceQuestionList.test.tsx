@@ -318,7 +318,7 @@ describe('VoiceQuestionList', () => {
 
     it.each([
       ['a drink', { unit: 'ml', gramsPerPiece: null }, 'Counted in ml.'],
-      ['no piece weight', { unit: undefined, gramsPerPiece: null }, 'No piece weight on the pack: counted in teaspoons.'],
+      ['no piece weight', { unit: undefined, gramsPerPiece: null }, 'No piece weight on the pack.'],
       ['a tiny piece', { unit: 'piece', gramsPerPiece: 0.088 }, 'Counted as 0.088 g a piece.'],
     ] as const)('should say how %s is counted', (_name, over, line) => {
       show(product(over));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_SEED } from '../data/food-seed';
 import { lonePortions, packOneGrams, piecesFromGrams, packShares, splitPack, toPortionFood } from './photo-amounts';
+import type { WeaningStage } from '../types/food';
 
 const seed = (id: string) => toPortionFood(FOOD_SEED.find((s) => s.id === id)!);
 const [apple, banana, carrot, kabocha] = ['apple', 'banana', 'carrot', 'kabocha'].map(seed);
@@ -96,6 +97,38 @@ describe('a counted food', () => {
   it('should share the fruit portion between two fruits, each then counted', () => {
     const [a, b] = lonePortions([apple, banana], 2);
     expect(a).toBe(b);
+  });
+
+  // A whole egg's 5 g stage-1 portion would be ¼ egg, 14.8 g: three times it.
+  describe('a portion under ⅛ of its piece', () => {
+    const egg = seed('egg-whole-boiled');
+    const counted = FOOD_SEED.filter((s) => s.unit === 'piece');
+    const asked = (stage: WeaningStage) => counted.filter((s) => lonePortions([toPortionFood(s)], stage)[0] === null).map((s) => s.id);
+    // Asked at every stage for their own reasons: no piece weight's portion, pinch, dense, no portion.
+    const ALWAYS_ASKED = ['egg-yolk', 'shokupan', 'persimmon-dried', 'processed-cheese', 'roll-bread', 'yasai-haihain', 'fig-dried', 'wiener-sausage'];
+
+    it('should ask a whole egg at stage 1', () => {
+      expect(lonePortions([egg], 1)).toEqual([null]);
+    });
+
+    it('should still size an egg at stage 2 to ⅓', () => {
+      const [grams] = lonePortions([egg], 2);
+      expect(piecesFromGrams(grams!, egg.gramsPerPiece!)).toBeCloseTo(1 / 3, 9);
+    });
+
+    it('should newly ask only the whole egg and the egg white, both at stage 1', () => {
+      const order = (ids: string[]) => counted.map((s) => s.id).filter((id) => ids.includes(id));
+      expect(asked(1)).toEqual(order([...ALWAYS_ASKED, 'egg-whole-boiled', 'egg-white-boiled']));
+      for (const stage of [2, 3, 4] as const) expect(asked(stage), `stage ${stage}`).toEqual(order(ALWAYS_ASKED));
+    });
+
+    // Like any food with no usable portion: it takes no share of its slot.
+    it('should leave the protein portion to the tofu beside the egg it asks', () => {
+      const tofu = seed('silken-tofu');
+      const [alone] = lonePortions([tofu], 1);
+      expect(alone).not.toBeNull();
+      expect(lonePortions([egg, tofu], 1)).toEqual([null, alone]);
+    });
   });
 });
 
