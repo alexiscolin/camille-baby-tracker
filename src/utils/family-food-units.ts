@@ -1,5 +1,5 @@
 import { FOOD_SEED } from '../data/food-seed';
-import type { Food, MealItem, NaturalUnit } from '../types/food';
+import type { Food, MealItem, NaturalUnit, PieceName } from '../types/food';
 import { changedRows, hasRealAmount } from './last-amount';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from './product-label';
 
@@ -9,6 +9,7 @@ const NATURAL_UNITS: readonly string[] = ['tsp', 'piece', 'ml'];
 export interface OwnFieldUpdate {
   unit?: NaturalUnit;
   gramsPerPiece?: number;
+  pieceName?: PieceName;
 }
 
 const naturalUnitOf = (row: MealItem): NaturalUnit | undefined =>
