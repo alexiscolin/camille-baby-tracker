@@ -248,6 +248,90 @@ describe('AmountPicker', () => {
     expect(screen.getByRole('textbox')).toHaveValue('');
   });
 
+  // The tap that clears a typed number is never a small target: the switch spans its row.
+  it('should spread the unit switch across its row', () => {
+    setup();
+    expect(screen.getByRole('group', { name: 'Unit' }).className).toContain('fill');
+  });
+
+  describe('Refused', () => {
+    it('should be offered only when it is an answer: a row says it in Acceptance', () => {
+      setup({ onNotSure: vi.fn() });
+      expect(screen.queryByRole('button', { name: 'Refused' })).not.toBeInTheDocument();
+    });
+
+    it('should come after Not sure, the answers that are not an amount', () => {
+      setup({ onNotSure: vi.fn(), onRefused: vi.fn() });
+      expect(screen.getAllByRole('button').slice(-2).map((b) => b.textContent)).toEqual(['Not sure', 'Refused']);
+    });
+
+    it('should drop the typed text and never record it, nor take focus from the field', async () => {
+      const user = userEvent.setup();
+      const onRefused = vi.fn();
+      const props = setup({ onRefused });
+      expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Refused' }))).toBe(false);
+      await user.type(screen.getByRole('textbox'), '3');
+      await user.click(screen.getByRole('button', { name: 'Refused' }));
+      await user.click(document.body);
+      expect(onRefused).toHaveBeenCalledTimes(1);
+      expect(props.onAmount).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox')).toHaveValue('');
+    });
+
+    it('should answer before the unit is known', async () => {
+      const onRefused = vi.fn();
+      setup({ unit: null, onRefused });
+      await userEvent.click(screen.getByRole('button', { name: 'Refused' }));
+      expect(onRefused).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // A scale reads 23 g, never a chip: reopened, the row must show it, or it looks unanswered.
+  describe('a recorded amount no chip offers', () => {
+    it('should stay in the field, as a decimal the field reads back', () => {
+      setup({ unit: 'tsp', quantity: 1.5 });
+      expect(screen.getByRole('textbox')).toHaveValue('1.5');
+    });
+
+    it('should show whole grams as typed', () => {
+      setup({ unit: 'g', units: ['tsp', 'g'], gramsPerPiece: undefined, quantity: 23 });
+      expect(screen.getByRole('textbox')).toHaveValue('23');
+    });
+
+    it.each([
+      ['a chip amount, its chip pressed instead', 1 / 3],
+      ['no amount', null],
+      ['the zero of a row never given one', 0],
+    ])('should leave the field empty for %s', (_, quantity) => {
+      setup({ quantity });
+      expect(screen.getByRole('textbox')).toHaveValue('');
+    });
+
+    it('should not be recorded again when the field is left', async () => {
+      const user = userEvent.setup();
+      const props = setup({ unit: 'g', units: ['tsp', 'g'], gramsPerPiece: undefined, quantity: 23 });
+      await user.click(screen.getByRole('textbox'));
+      await user.click(document.body);
+      expect(props.onAmount).not.toHaveBeenCalled();
+    });
+
+    it('should never carry over to another unit', () => {
+      const props: AmountPickerProps = {
+        name: 'Kabocha', unit: 'g', quantity: 23, units: ['tsp', 'g'], onAmount: vi.fn(), onUnit: vi.fn(),
+      };
+      const { rerender } = render(<AmountPicker {...props} />);
+      rerender(<AmountPicker {...props} unit="tsp" quantity={null} />);
+      expect(screen.getByRole('textbox')).toHaveValue('');
+    });
+  });
+
+  it('should focus the field when its unit is tapped: the unit is part of the field', async () => {
+    const user = userEvent.setup();
+    setup({ unit: 'g', units: ['g'], gramsPerPiece: undefined });
+    await user.click(screen.getByText('g'));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
   it('should record nothing for a trailing dot and keep it', async () => {
     const user = userEvent.setup();
     const props = setup();

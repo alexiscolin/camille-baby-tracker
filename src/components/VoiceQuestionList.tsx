@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import type { FoodUnit, LabelIssue, ProductLabel } from '../types/food';
@@ -13,13 +13,22 @@ import styles from './VoiceQuestionList.module.css';
 const foodName = (food: FoodChoice) => (food.isNew ? food.name : food.label || food.name);
 
 /**
- * One short line in the parent's own words; null for a question with nothing left to ask.
- * An amount question names the food it settled, so a wrong food shows before the amount is tapped.
+ * One short line; null for a question with nothing left to ask. A food to pick is asked in the
+ * parent's own words. An amount question reads as a meal row does, « Carrot · how much? », the
+ * food it settled first so a wrong one is the first thing seen, and the words it was heard as under it.
  */
-function questionLine(q: VoiceQuestion): string | null {
+function questionLine(q: VoiceQuestion): ReactNode {
   const heard = `« ${q.heard} »`;
   if (q.pick) return `${heard} — ${q.pick.kind === 'variant' ? 'which one?' : 'not in your list'}`;
-  if (q.food && q.amountOpen) return `${heard} · ${foodName(q.food)} — how much did she eat?`;
+  if (q.food && q.amountOpen) {
+    return (
+      <span>
+        <span className={styles.lineFood}>{foodName(q.food)}</span>
+        {' · how much? '}
+        <span className={styles.heard}>heard {heard}</span>
+      </span>
+    );
+  }
   return null;
 }
 
@@ -84,7 +93,7 @@ interface AmountQuestionProps {
 }
 
 /**
- * The amount asked in the food's unit, then Refused. A food with no known unit asks how it is given
+ * The amount asked in the food's unit, Refused beside Not sure. A food with no known unit asks how it is given
  * first. A unit the model judged can be switched to any unit that fits the food, judged without
  * it, so a wrong one is corrected here; the seed's, a label's or the family's unit is shown alone.
  * The parent's pick wins over the unit asked and is said with every answer; it lives here, so it
@@ -108,13 +117,9 @@ function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
         onAmount={(quantity) => unit && onAnswer({ type: 'amount', quantity, unit })}
         onUnit={setChosen}
         onNotSure={() => onAnswer({ type: 'unknown', ...picked })}
+        // Served, not eaten: still a first taste offered, so it is saved, not removed.
+        onRefused={() => onAnswer({ type: 'refused', ...picked })}
       />
-      <div className={styles.options}>
-        {/* Served, not eaten: still a first taste offered, so it is saved, not removed. */}
-        <button type="button" className={styles.option} onMouseDown={keepFocus} onClick={() => onAnswer({ type: 'refused', ...picked })}>
-          Refused
-        </button>
-      </div>
     </div>
   );
 }

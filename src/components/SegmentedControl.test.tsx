@@ -63,6 +63,14 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('group', { name: 'Unit' })).toContainElement(screen.getByRole('button', { name: 'b' }));
   });
 
+  it('should span its row only when asked to fill it, a choice answered by thumb', () => {
+    const { unmount } = render(<SegmentedControl options={options} value="a" onChange={vi.fn()} label="Unit" fill />);
+    expect(screen.getByRole('group', { name: 'Unit' }).className).toContain('fill');
+    unmount();
+    render(<SegmentedControl options={options} value="a" onChange={vi.fn()} label="Unit" />);
+    expect(screen.getByRole('group', { name: 'Unit' }).className).not.toContain('fill');
+  });
+
   it('should leave focus where it is when asked to, and only then', () => {
     const { unmount } = render(<SegmentedControl options={options} value="a" onChange={vi.fn()} keepFocus />);
     // false: the mousedown default (moving focus off a field being typed in) was prevented.

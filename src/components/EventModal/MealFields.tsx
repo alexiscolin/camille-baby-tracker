@@ -213,6 +213,7 @@ export function MealFields({
       <div className={styles.field}>
         <label className={styles.label}>Meal</label>
         <SegmentedControl
+          fill
           options={MEAL_SLOTS}
           value={mealSlot}
           onChange={onMealSlotChange}
@@ -275,34 +276,22 @@ export function MealFields({
               item.remembered && !unanswered ? 'same as last time' : undefined,
               item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
             ].filter((part) => part !== undefined).join(' · ');
-            const picker = (
-              <>
-                <AmountPicker
-                  name={item.name}
-                  unit={item.unitOpen ? null : item.unit}
-                  quantity={asking || item.amountUnknown ? null : item.quantity}
-                  units={units}
-                  {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
-                  {...(pieceName ? { pieceName } : {})}
-                  onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
-                  // The parent's unit overrides the one the model gave: it is never taught to the food after this.
-                  onUnit={(unit) => patchItem(index, {
-                    unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
-                  })}
-                  // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
-                  onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
-                />
-              </>
-            );
+            const expanded = expandedItem === index;
             return (
-            <div key={`${item.foodId}-${index}`}>
+            // An open row is a card: dashed while it still asks how much and blocks Save, as a
+            // dictation question; solid while a settled row is edited. A closed settled row is a bar.
+            <div
+              key={`${item.foodId}-${index}`}
+              className={styles.item}
+              data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
+            >
               <button
                 type="button"
                 className={styles.itemToggle}
                 aria-describedby={hint ? hintId : undefined}
                 aria-label={`Edit ${item.name}`}
-                aria-expanded={expandedItem === index}
-                onClick={() => setExpandedItem(expandedItem === index ? null : index)}
+                aria-expanded={expanded}
+                onClick={() => setExpandedItem(expanded ? null : index)}
               >
                 <span>{item.name}</span>
                 <span className={styles.itemAmount}>
@@ -320,21 +309,37 @@ export function MealFields({
                 />
               )}
 
-              {unanswered && <div className={styles.itemPanel}>{picker}</div>}
-
-              {expandedItem === index && (
+              {/* One panel: a row that settles while open keeps its picker, and the field its focus. */}
+              {(unanswered || expanded) && (
                 <div className={styles.itemPanel}>
-                  {!unanswered && picker}
-                  <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
-                    <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
-                    {/* Nothing chosen is "not recorded": tapping the chosen answer again clears it. */}
-                    <SegmentedControl<Acceptance | 'none'>
-                      options={ACCEPTANCES}
-                      value={item.acceptance ?? 'none'}
-                      onChange={(next) => patchItem(index, { acceptance: next === item.acceptance ? undefined : (next as Acceptance) })}
-                      labels={ACCEPTANCE_SHORT}
-                    />
-                  </div>
+                  <AmountPicker
+                    name={item.name}
+                    unit={item.unitOpen ? null : item.unit}
+                    quantity={asking || item.amountUnknown ? null : item.quantity}
+                    units={units}
+                    {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
+                    {...(pieceName ? { pieceName } : {})}
+                    onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
+                    // The parent's unit overrides the one the model gave: it is never taught to the food after this.
+                    onUnit={(unit) => patchItem(index, {
+                      unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
+                    })}
+                    // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
+                    onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
+                  />
+                  {expanded && (
+                    <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
+                      <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
+                      {/* Nothing chosen is "not recorded": tapping the chosen answer again clears it. */}
+                      <SegmentedControl<Acceptance | 'none'>
+                        fill
+                        options={ACCEPTANCES}
+                        value={item.acceptance ?? 'none'}
+                        onChange={(next) => patchItem(index, { acceptance: next === item.acceptance ? undefined : (next as Acceptance) })}
+                        labels={ACCEPTANCE_SHORT}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

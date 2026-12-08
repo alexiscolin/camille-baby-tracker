@@ -20,6 +20,8 @@ export interface AmountPickerProps {
   onUnit: (unit: FoodUnit) => void;
   /** Absent: no "Not sure" button. */
   onNotSure?: () => void;
+  /** Absent: no "Refused" button. A dictation question's answer; a meal row says it in Acceptance. */
+  onRefused?: () => void;
 }
 
 const UNIT_CHOICES: readonly { unit: FoodUnit; label: string }[] = [
@@ -38,9 +40,19 @@ export function AmountPicker({
   onAmount,
   onUnit,
   onNotSure,
+  onRefused,
 }: AmountPickerProps) {
-  // The field's own text, reset whenever the unit changes.
-  const [text, setText] = useState('');
+  /**
+   * A recorded amount no chip shows (« 23 g » off a scale) stays in the field, or the picker reopens
+   * looking unanswered. As a decimal: « 1½ » is how a row prints it, not a number the field reads.
+   */
+  const recordedText = () =>
+    quantity === null || quantity <= 0 || unit === null
+      || chipsFor(unit, gramsPerPiece).some((chip) => sameQuantity(chip, quantity))
+      ? ''
+      : String(Number(quantity.toFixed(2)));
+  // The field's own text, reset whenever the unit changes: a number never carries across units.
+  const [text, setText] = useState(recordedText);
   const [textUnit, setTextUnit] = useState(unit);
   if (textUnit !== unit) {
     setTextUnit(unit);
@@ -63,32 +75,56 @@ export function AmountPicker({
   const invalid = text !== '' && parseQuantity(text) === null;
   const unitLabel = (u: FoodUnit) => (u === 'piece' ? (pieceName?.other ?? 'pieces') : u);
 
+  /** Answers that are not an amount. They never take focus either: a half-typed number goes with them, unrecorded. */
+  const outcome = (label: string, answer: () => void) => (
+    <button
+      type="button"
+      className={styles.outcome}
+      onMouseDown={keepFocus}
+      onClick={() => {
+        setText('');
+        answer();
+      }}
+    >
+      {label}
+    </button>
+  );
+  const outcomes = (
+    <>
+      {onNotSure && outcome('Not sure', onNotSure)}
+      {onRefused && outcome('Refused', onRefused)}
+    </>
+  );
+
   return (
     <div
       role="group"
       aria-label={`${name} amount`}
       className={styles.picker}
       onBlur={(e) => {
-        // Moving within the picker is not leaving it: a unit, a chip or Not sure reached by keyboard.
-        // Units, chips and Not sure never take focus when pressed (keepFocus), so their tap decides
+        // Moving within the picker is not leaving it: a unit, a chip, Not sure or Refused reached by
+        // keyboard. None of them takes focus when pressed (keepFocus), so their tap decides
         // alone: « 20 » typed, then g tapped, never records 20 tsp on the way.
         if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
         commit();
       }}
     >
       {unit === null ? (
-        <div className={styles.chips}>
-          {UNIT_CHOICES.map((choice) => (
-            <button
-              key={choice.unit}
-              type="button"
-              className={styles.chip}
-              onClick={() => onUnit(choice.unit)}
-            >
-              {choice.label}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className={styles.chips}>
+            {UNIT_CHOICES.map((choice) => (
+              <button
+                key={choice.unit}
+                type="button"
+                className={styles.chip}
+                onClick={() => onUnit(choice.unit)}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+          {(onNotSure || onRefused) && <div className={styles.row}>{outcomes}</div>}
+        </>
       ) : (
         <>
           {/* How before how much: the chips below are this unit's. Tapping the chosen unit again keeps the amount. */}
@@ -96,6 +132,7 @@ export function AmountPicker({
             <SegmentedControl<FoodUnit>
               label="Unit"
               keepFocus
+              fill
               options={units}
               value={unit}
               onChange={(next) => next !== unit && onUnit(next)}
@@ -120,23 +157,27 @@ export function AmountPicker({
             ))}
           </div>
           <div className={styles.row}>
-            <input
-              type="text"
-              inputMode="decimal"
-              aria-label="Amount"
-              className={styles.field}
-              aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? hintId : undefined}
-              enterKeyHint="done"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                commit();
-              }}
-            />
-            <span className={styles.unit}>{unitLabel(unit)}</span>
+            {/* Read as « 23 g », like a scale. A label: a tap on the unit focuses the field too. */}
+            <label className={styles.fieldBox}>
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label="Amount"
+                className={styles.field}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? hintId : undefined}
+                enterKeyHint="done"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  commit();
+                }}
+              />
+              <span className={styles.unit}>{unitLabel(unit)}</span>
+            </label>
+            {outcomes}
           </div>
           {invalid && (
             <p id={hintId} className={styles.hint}>
@@ -144,19 +185,6 @@ export function AmountPicker({
             </p>
           )}
         </>
-      )}
-      {onNotSure && (
-        <button
-          type="button"
-          className={styles.notSure}
-          onMouseDown={keepFocus}
-          onClick={() => {
-            setText('');
-            onNotSure();
-          }}
-        >
-          Not sure
-        </button>
       )}
     </div>
   );
