@@ -9,9 +9,10 @@ import type { FieldValue } from 'firebase/firestore';
 import { db } from './firebase';
 import { FOOD_GROUPS, FOOD_STATUSES, NUTRIENT_KEYS } from '../types/food';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../utils/product-label';
-import type { Food, SeedFood, FoodGroup, FoodStatus, NaturalUnit } from '../types/food';
+import type { Food, SeedFood, FoodGroup, FoodStatus, NaturalUnit, PieceName } from '../types/food';
 import { repairCustomFood } from '../utils/custom-food';
 import { unitFields } from '../utils/natural-unit';
+import { MAX_PIECE_NAME_LENGTH } from '../utils/piece-name';
 import { FOOD_SEED } from '../data/food-seed';
 
 const seedById = new Map(FOOD_SEED.map((s) => [s.id, s]));
@@ -62,16 +63,23 @@ export function foodFromSeed(
 const OWN_FIELDS = ['unit', 'gramsPerPiece', 'pieceName', 'nameJa'] as const;
 
 /**
- * A family food's own unit, piece weight and Japanese name, those that are valid: the rules do
- * not check them, and a value no app writes must not weigh a meal.
+ * A family food's own unit, piece weight, piece noun and Japanese name, those that are valid: the
+ * rules do not check them, and a value no app writes must not weigh a meal.
  */
+const isNoun = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= MAX_PIECE_NAME_LENGTH;
+
 function ownFields(stored: Food): Pick<Food, (typeof OWN_FIELDS)[number]> {
-  const { unit, gramsPerPiece, nameJa } = stored as { unit?: unknown; gramsPerPiece?: unknown; nameJa?: unknown };
+  const { unit, gramsPerPiece, nameJa, pieceName } = stored as
+    { unit?: unknown; gramsPerPiece?: unknown; nameJa?: unknown; pieceName?: { one?: unknown; other?: unknown } | null };
+  const named = unit === 'piece' && typeof pieceName === 'object' && pieceName !== null
+    && isNoun(pieceName.one) && isNoun(pieceName.other);
   const weighed = typeof gramsPerPiece === 'number' && gramsPerPiece >= MIN_PIECE_GRAMS && gramsPerPiece <= MAX_PIECE_GRAMS;
   return {
     // Pieces may be counted before their weight is known: the amount is saved, the grams come later.
     ...(unit === 'tsp' || unit === 'piece' || unit === 'ml' ? { unit } : {}),
     ...(weighed ? { gramsPerPiece } : {}),
+    ...(named ? { pieceName: { one: pieceName.one, other: pieceName.other } as PieceName } : {}),
     ...(typeof nameJa === 'string' && nameJa.trim() ? { nameJa } : {}),
   };
 }
@@ -176,7 +184,7 @@ export function updateFood(
 export async function updateOwnFields(
   familyId: string,
   foodId: string,
-  fields: { unit?: NaturalUnit; gramsPerPiece?: number },
+  fields: { unit?: NaturalUnit; gramsPerPiece?: number; pieceName?: PieceName },
 ): Promise<void> {
   if (seedById.has(foodId) || Object.keys(fields).length === 0) return;
   await updateDoc(doc(foodsCollection(familyId), foodId), fields);

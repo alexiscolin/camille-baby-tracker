@@ -378,10 +378,11 @@ export function EventModal(props: EventModalProps) {
 
     const catalog = new Map(foodById);
     const uniqueIds = [...new Set(items.map((i) => i.foodId))];
-    // Only what the parent changed teaches a food its unit or is remembered: a row kept as the
-    // edited or copied meal stored it may hold an amount the old default invented. A piece weight
-    // typed on any row is still learned, and the meal itself still saves every row. From the
-    // in-memory rows: the payload leaves the piece weight out.
+    // Only what the parent changed teaches a food its unit from an amount, or is remembered: a row
+    // kept as the edited or copied meal stored it may hold an amount the old default invented. How
+    // a dictated or photographed food is given (`foodUnit`, with its noun) teaches a family food of
+    // unknown unit even with no amount. A piece weight typed on any row is still learned, and the
+    // meal itself still saves every row. From the in-memory rows: the payload leaves those out.
     const stored = source?.type === 'meal' ? (source as MealEvent).items : [];
     const ownUpdates = ownFieldUpdates(items, catalog, stored);
 
@@ -451,8 +452,8 @@ export function EventModal(props: EventModalProps) {
   }
 
   /**
-   * Step 4: what this meal taught the catalog (a family food's unit and piece weight, the amount
-   * last given). Best-effort and settled independently: the meal is already written, and a failure
+   * Step 4: what this meal taught the catalog (a family food's unit, noun and piece weight, the
+   * amount last given). Best-effort and settled independently: the meal is already written, and a failure
    * here must never turn the save into an error, since a retry would add the meal twice.
    */
   async function persistAmounts(prepared: NonNullable<Awaited<ReturnType<typeof prepareMeal>>>) {

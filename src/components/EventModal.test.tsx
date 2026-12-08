@@ -9,7 +9,11 @@ import type {
 } from '../types/events';
 import type { Food, MealEvent, MealItem, Nutrients, ProductLabel } from '../types/food';
 import type { useVoiceMeal } from '../hooks/useVoiceMeal';
-import type { VoiceDraft, VoiceQuestion } from '../types/voice-meal';
+import type { CatalogEntry, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
+import { FOOD_SEED } from '../data/food-seed';
+import { buildCatalog } from '../utils/voice-meal-catalog';
+import { toVoiceDraft } from '../utils/voice-meal-draft';
+import { parseVoiceMealResponse } from '../utils/voice-meal-response';
 
 const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[] }));
 vi.mock('../hooks/useFoods', () => ({
@@ -1110,6 +1114,186 @@ describe('EventModal — dictating a meal', () => {
       expect.objectContaining({ id: 'kabocha-maison', name: 'Kabocha maison' }),
     );
     expect(savedRows()).toEqual([{ foodId: 'kabocha-maison', name: 'Kabocha maison', quantity: 1, unit: 'tsp', acceptance: 'all' }]);
+  });
+
+  // From the model's answer, as the app reads it: through the response guard, then the draft.
+  describe('a model answer saying how a food is given', () => {
+    const BISCUIT = { one: 'biscuit', other: 'biscuits' };
+    const NOW = new Date(2026, 2, 14, 13, 0);
+    const draftOf = (items: Record<string, unknown>[], catalog: CatalogEntry[] = buildCatalog(mockFoods.list, FOOD_SEED)): VoiceDraft => {
+      const raw = {
+        transcript: items.map((i) => i.heard).join(', '), mealSlot: null, time: null, daysAgo: null, weekday: null,
+        dayOfMonth: null, month: null, dayVague: false, multipleMeals: false, mentionsReaction: false, items,
+      };
+      const parsed = parseVoiceMealResponse(raw);
+      if (!parsed) throw new Error('the guard refused the answer');
+      return toVoiceDraft(parsed, {
+        catalog, existingFoodIds: [], capacity: 12, allowSlotTime: false, formDay: '2026-03-14', formTime: '12:00', now: NOW, saidAt: NOW,
+      });
+    };
+    const said = (over: Record<string, unknown>) => ({
+      heard: "des biscuits à l'avoine", foodId: null, newFoodName: 'Oat biscuits', alternatives: [],
+      quantity: null, unit: null, acceptance: null, foodUnit: 'piece', pieceName: 'biscuit', ...over,
+    });
+    const amountQuestion = () => screen.getByRole('group', { name: /how much did she eat\?$/ });
+
+    async function addOatBiscuits(user: ReturnType<typeof userEvent.setup>) {
+      dictate(draftOf([said({})]));
+      await user.click(within(screen.getByRole('group', { name: "« des biscuits à l'avoine » — not in your list" }))
+        .getByRole('button', { name: 'Add “Oat biscuits”' }));
+      // Asked in biscuits at once: never « Pieces / Spoons / ml » first.
+      expect(within(amountQuestion()).queryByRole('button', { name: 'Pieces' })).not.toBeInTheDocument();
+      expect(within(amountQuestion()).getByText('biscuits')).toBeInTheDocument();
+    }
+
+    it('should create a new food counted in its own noun, and save none of it on the meal', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      await addOatBiscuits(user);
+      await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(mockUpsertFood).toHaveBeenCalledWith('fam-1',
+        expect.objectContaining({ id: 'oat-biscuits', name: 'Oat biscuits', unit: 'piece', pieceName: BISCUIT }));
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all' }]);
+      expect(savedMeal().items[0]).not.toHaveProperty('foodUnit');
+      expect(savedMeal().items[0]).not.toHaveProperty('pieceName');
+    });
+
+    it('should create it counted in its noun when the parent is not sure how much', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      await addOatBiscuits(user);
+      await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(mockUpsertFood).toHaveBeenCalledWith('fam-1',
+        expect.objectContaining({ id: 'oat-biscuits', unit: 'piece', pieceName: BISCUIT }));
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountUnknown: true }]);
+      expect(Object.keys(savedMeal().items[0]).sort()).toEqual(['amountUnknown', 'firstTry', 'foodId', 'name', 'quantity', 'unit']);
+    });
+
+    // The question asked « biscuits »: the row it becomes says it too, before the food is saved.
+    it('should name the pieces of the new food on its row', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      await addOatBiscuits(user);
+      await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
+
+      expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).toHaveTextContent('2 biscuits');
+    });
+
+    // « des galettes de riz », spooned by the model: the question offers every unit, and the parent's wins.
+    describe('a model unit the parent corrects on the question', () => {
+      const CAKES = "« des galettes de riz » — not in your list";
+
+      async function addRiceCakesInPieces(user: ReturnType<typeof userEvent.setup>) {
+        dictate(draftOf([said({ heard: 'des galettes de riz', newFoodName: 'Rice cakes', foodUnit: 'tsp', pieceName: null })]));
+        await user.click(within(screen.getByRole('group', { name: CAKES })).getByRole('button', { name: 'Add “Rice cakes”' }));
+        const unit = within(amountQuestion()).getByRole('combobox', { name: 'Unit' });
+        expect(unit).toHaveValue('tsp');
+        await user.selectOptions(unit, 'piece');
+      }
+
+      it('should count them in pieces, and teach the food pieces from that amount', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        await addRiceCakesInPieces(user);
+        await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 2, unit: 'piece', acceptance: 'all' }]);
+        expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cakes', unit: 'piece' }));
+        expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
+      });
+
+      it('should teach nothing from the model when the parent then is not sure', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        await addRiceCakesInPieces(user);
+        await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', amountUnknown: true }]);
+        expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cakes' }));
+        expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
+        expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
+      });
+
+      it('should offer no unit menu for a seed food', () => {
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate(draftOf([said({ heard: 'des fraises', foodId: 'strawberry', newFoodName: 'Strawberry', foodUnit: 'ml', pieceName: 'cup' })]));
+        expect(within(amountQuestion()).getByText('strawberries')).toBeInTheDocument();
+        expect(within(amountQuestion()).queryByRole('combobox')).not.toBeInTheDocument();
+      });
+    });
+
+    // Once answered, the row is where the parent corrects the unit too. That correction must win,
+    // even when the parent then is not sure how much.
+    it('should drop the model unit once the parent switches the row to another unit', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      await addOatBiscuits(user);
+      await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
+
+      await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+      await user.selectOptions(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('combobox', { name: 'Unit' }), 'tsp');
+      await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Not sure' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
+      // Not sure teaches no unit (PR A): neither the model's pieces nor the spoons switched to.
+      expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
+      expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
+    });
+
+    it('should teach a family food with no unit yet its unit and noun, even when not sure how much', async () => {
+      mockFoods.list = [familyFood('oat-biscuits')];
+      try {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate(draftOf([said({ heard: 'des biscuits', foodId: 'oat-biscuits', newFoodName: 'Oat biscuits' })]));
+        await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece', pieceName: BISCUIT });
+        expect(mockUpsertFood).not.toHaveBeenCalled();
+      } finally {
+        mockFoods.list = [];
+      }
+    });
+
+    it('should never give a seed food the unit or noun the model said', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate(draftOf([said({ heard: 'des fraises', foodId: 'strawberry', newFoodName: 'Strawberry', foodUnit: 'ml', pieceName: 'cup' })]));
+      await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(mockUpdateOwnFields).not.toHaveBeenCalled();
+      for (const [, food] of mockUpsertFood.mock.calls as [string, Food][]) {
+        expect(food).not.toHaveProperty('unit');
+        expect(food).not.toHaveProperty('pieceName');
+      }
+    });
+
+    // « un tiers d'œuf » arrives as 0.33: it lands on the exact third, prints ⅓ and presses the ⅓ chip.
+    it('should land a spoken third of an egg on ⅓', async () => {
+      const user = userEvent.setup();
+      const catalog = buildCatalog([], FOOD_SEED).map((e) => (e.id === 'egg-whole-boiled' ? { ...e, usageCount: 2, introduced: true } : e));
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate(draftOf([said({ heard: "un tiers d'œuf", foodId: 'egg-whole-boiled', newFoodName: 'Egg', quantity: 0.33, unit: 'piece', foodUnit: null, pieceName: null })], catalog));
+
+      const egg = FOOD_SEED.find((f) => f.id === 'egg-whole-boiled')!;
+      const toggle = screen.getByRole('button', { name: `Edit ${egg.name}` });
+      expect(toggle).toHaveTextContent('⅓ egg');
+      await user.click(toggle);
+      const picker = screen.getByRole('group', { name: `${egg.name} amount` });
+      expect(within(picker).getByRole('button', { name: '⅓' })).toHaveAttribute('aria-pressed', 'true');
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(savedRows()[0]).toMatchObject({ foodId: 'egg-whole-boiled', quantity: 1 / 3, unit: 'piece' });
+    });
   });
 
   describe('a photo line', () => {

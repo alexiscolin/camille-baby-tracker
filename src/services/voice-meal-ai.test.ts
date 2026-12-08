@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => {
     model,
     generateContent,
     getVoiceAI: vi.fn(async () => ai),
-    getGenerativeModel: vi.fn(() => model),
+    getGenerativeModel: vi.fn<(...args: unknown[]) => typeof model>(() => model),
   };
 });
 
@@ -32,7 +32,7 @@ const VALID = {
   dayVague: false, multipleMeals: false, mentionsReaction: false,
   items: [{
     heard: 'okayu', foodId: 'okayu-10x', newFoodName: null, alternatives: [],
-    quantity: 2, unit: 'tsp', acceptance: null,
+    quantity: 2, unit: 'tsp', acceptance: null, foodUnit: null, pieceName: null,
   }],
 };
 
@@ -234,6 +234,116 @@ describe('analyseMeal', () => {
   });
 });
 
+// Seen in production (#60): the API refused a schema as « too many states for serving » and every
+// request failed, Retry too. The voice items are capped at 20, so each new item field counts 20 times.
+describe('analyseMeal when the API refuses its schema as too large', () => {
+  const url = 'https://firebasevertexai.googleapis.com/v1beta/projects/p/models/m:generateContent';
+  /** As @firebase/ai 2.13 throws a response that is not ok (makeRequest): code fetch-error, its status, the API's message. */
+  const refusal = async (status = 400, text = 'The specified schema produces a constraint that has too many states for serving.') => {
+    const { AIError } = await import('firebase/ai');
+    return new AIError('fetch-error', `Error fetching from ${url}: [${status} Bad Request] ${text}`, { status, statusText: 'Bad Request' });
+  };
+  /** An answer as the reduced schema asks for it: no foodUnit or pieceName. */
+  const OLD_ITEM: Record<string, unknown> = { ...VALID.items[0] };
+  delete OLD_ITEM.foodUnit;
+  delete OLD_ITEM.pieceName;
+  const REDUCED_ANSWER = { ...VALID, items: [OLD_ITEM] };
+
+  /** The item fields of the schema the n-th request was sent with: each model built is its own object. */
+  const itemFieldsOfRequest = (n: number): string[] => {
+    const model = mocks.generateContent.mock.contexts[n];
+    const built = mocks.getGenerativeModel.mock.results.findIndex((r) => r.value === model);
+    const params = mocks.getGenerativeModel.mock.calls[built][1] as { generationConfig: { responseSchema: unknown } };
+    const json = JSON.parse(JSON.stringify(params.generationConfig.responseSchema)) as {
+      properties: { items: { items: { properties: Record<string, unknown> } } };
+    };
+    return Object.keys(json.properties.items.items.properties);
+  };
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    mocks.getGenerativeModel.mockImplementation(() => ({ generateContent: mocks.generateContent }));
+    mocks.generateContent.mockResolvedValue(reply(VALID));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    // No queued answer may reach another test, and later tests get the one shared model again.
+    mocks.generateContent.mockReset();
+    mocks.getGenerativeModel.mockImplementation(() => mocks.model);
+  });
+
+  it('should send the same request once more without foodUnit and pieceName, and read its answer', async () => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal()).mockResolvedValueOnce(reply(REDUCED_ANSWER));
+    const { analyseMeal } = await load();
+
+    const result = await analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG);
+
+    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+    expect(mocks.generateContent.mock.calls[1]).toEqual(mocks.generateContent.mock.calls[0]);
+    expect(itemFieldsOfRequest(0)).toContain('foodUnit');
+    expect(itemFieldsOfRequest(1)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance']);
+    // The parser reads them as null: the parent is asked how a new food is given, as before.
+    expect(result.items[0]).toMatchObject({ foodId: 'okayu-10x', foodUnit: null, pieceName: null });
+    // Both models on the one AI service: getVoiceAI is memoised (ai-client), so App Check starts once.
+    expect(mocks.getGenerativeModel.mock.calls.map((call) => call[0])).toEqual([mocks.ai, mocks.ai]);
+  });
+
+  it('should send later requests of the session with the reduced schema at once', async () => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal());
+    const { analyseMeal } = await load();
+    await analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG);
+
+    await analyseMeal({ kind: 'text', text: 'tofu' }, CATALOG);
+
+    expect(mocks.generateContent).toHaveBeenCalledTimes(3);
+    expect(itemFieldsOfRequest(2)).not.toContain('foodUnit');
+    expect(itemFieldsOfRequest(2)).not.toContain('pieceName');
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(2);
+  });
+
+  it('should fail as before when the reduced schema is refused too', async () => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal()).mockRejectedValueOnce(await refusal());
+    const { analyseMeal } = await load();
+
+    await expect(analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG)).rejects.toThrow(/too many states/);
+    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['another 400', 400, 'Invalid JSON payload received.'],
+    ['a 500', 500, 'The specified schema produces a constraint that has too many states for serving.'],
+    ['a 503', 503, 'The model is overloaded.'],
+  ])('should not send %s again', async (_name, status, text) => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal(status, text));
+    const { analyseMeal } = await load();
+
+    await expect(analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG)).rejects.toThrow(text);
+    expect(mocks.generateContent).toHaveBeenCalledTimes(1);
+    // Nothing remembered: the next request still asks for foodUnit.
+    await analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG);
+    expect(itemFieldsOfRequest(1)).toContain('foodUnit');
+  });
+
+  it('should give up 45 s after the start, the second request included', async () => {
+    vi.useFakeTimers();
+    mocks.generateContent.mockRejectedValueOnce(await refusal()).mockImplementationOnce(() => new Promise(() => {}));
+    const { analyseMeal } = await load();
+
+    const outcome = analyseMeal({ kind: 'text', text: 'okayu' }, CATALOG).then(() => 'resolved', (err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(44_999);
+    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+    let settled = false;
+    void outcome.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(await outcome).toEqual(new Error('Voice analysis timed out'));
+  });
+});
+
 describe('classifyVoiceError on the errors @firebase/ai throws', () => {
   // Built by hand with the SDK's own AIError and the messages makeRequest gave them in @firebase/ai
   // 2.13.0 (dist/esm/index.esm.js 1746 and 1754-1760). They pin the classifier, not the SDK: an
@@ -332,7 +442,7 @@ describe('VOICE_MEAL_SCHEMA', () => {
           items: {
             type: 'object',
             nullable: false,
-            required: ['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance'],
+            required: ['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'foodUnit', 'pieceName'],
             properties: {
               heard: { type: 'string', nullable: false },
               foodId: { type: 'string', nullable: true },
@@ -341,11 +451,31 @@ describe('VOICE_MEAL_SCHEMA', () => {
               quantity: { type: 'number', nullable: true },
               unit: { type: 'string', nullable: true, enum: ['tsp', 'g', 'ml', 'piece'] },
               acceptance: { type: 'string', nullable: true, enum: ['all', 'most', 'half', 'taste', 'refused'] },
+              // How the food is given, never grams; and the noun of one piece.
+              foodUnit: { type: 'string', nullable: true, enum: ['piece', 'tsp', 'ml'] },
+              pieceName: { type: 'string', nullable: true },
             },
           },
         },
       },
     });
+  });
+});
+
+describe('mealItemsSchema without how a food is given', () => {
+  it('should leave out foodUnit and pieceName, and keep everything else', async () => {
+    const { mealItemsSchema } = await load();
+    const json = (schema: unknown) => JSON.parse(JSON.stringify(schema)) as {
+      maxItems?: number; items: { required: string[]; properties: Record<string, unknown> };
+    };
+
+    const full = json(mealItemsSchema());
+    const reduced = json(mealItemsSchema({}, { foodUnit: false }));
+    expect(reduced.items.required).toEqual(full.items.required.filter((k) => k !== 'foodUnit' && k !== 'pieceName'));
+    expect(reduced.items.properties).not.toHaveProperty('foodUnit');
+    expect(reduced.items.properties).not.toHaveProperty('pieceName');
+    expect(reduced.maxItems).toBe(20);
+    expect(json(mealItemsSchema({}, { capped: false, foodUnit: false }))).not.toHaveProperty('maxItems');
   });
 });
 
@@ -451,6 +581,56 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     expect(text).toMatch(/foodId is null, newFoodName is set, and the closest list foods go in alternatives/);
     // Alternatives stay allowed, and wanted, for a food the list does not have.
     expect(text).not.toMatch(/Alternatives are only for/);
+  });
+
+  // « un tiers d'œuf » came back as a vague amount, then the question offered no ⅓.
+  it('should read a spoken fraction of a counted food as an amount in pieces, as a decimal', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/A spoken fraction of a counted food is an amount in pieces, as a decimal:/);
+    for (const example of [
+      "« un tiers d'œuf » → 0.33 piece",
+      "« la moitié d'une banane » or « une demi banane » → 0.5 piece",
+      '「卵半分」 → 0.5 piece',
+      '「1/3個」 → 0.33 piece',
+    ]) {
+      expect(text).toContain(example);
+    }
+  });
+
+  // « la moitié » is either how much of the food was given or how much of it she ate: never both,
+  // or half a banana, half eaten, would count a quarter.
+  it('should tell half of a counted food, an amount, from half eaten, an acceptance', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toContain("« la moitié » is an amount only of a counted food, as a share of the food given: « la moitié d'une banane » → quantity 0.5, unit piece, acceptance null.");
+    // Not of a spooned food: half the yoghurt is how much of it she ate.
+    expect(text).toContain('Of any other food (« la moitié du yaourt »), or said of what she ate (« elle en a mangé la moitié »), it is acceptance half.');
+    // Acceptance half drops no amount said with it: « une banane, elle en a mangé la moitié » is still one banana.
+    expect(text).toContain("Acceptance half sets no amount of its own and keeps an amount said: « une banane, elle en a mangé la moitié » → quantity 1, unit piece, acceptance half.");
+    expect(text).not.toMatch(/quantity and unit stay null/);
+    expect(text).toMatch(/half \(« elle en a mangé la moitié »\)/);
+  });
+
+  it('should keep a vague amount null, so it is asked', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/Vague amounts \(« un peu de », « de l' », « une bouchée », « quelques morceaux »\) → quantity and unit null\./);
+  });
+
+  it('should say a family food whose unit is not known yet ends with "unit: unknown"', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/or with "unit: unknown" \(a family food not yet known to be counted, spooned or poured\)/);
+  });
+
+  // A new food or a family food of unknown unit would ask the parent how it is given: the model knows biscuits are counted.
+  it('should have the model say how a new or unit-unknown food is given, and its noun', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/foodUnit: how the food is given: piece \(counted\), tsp \(spooned\) or ml \(a drink\)\. Set it only when its line says "unit: unknown" or the food is new \(foodId null\); otherwise null\./);
+    expect(text).toMatch(/Judge it from what the food is, not from the amount said: biscuits, crackers, bread, eggs and sausages are counted; purées, yoghurt, porridge and powders are spooned; drinks are ml\./);
+    expect(text).toMatch(/pieceName: when foodUnit is piece, the English singular noun for one piece \("biscuit", "cracker", "slice"\); otherwise null\./);
   });
 
   it('should ask for a short English name for every food, even one with a foodId', async () => {

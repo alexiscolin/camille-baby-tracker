@@ -182,3 +182,16 @@ Two PRs, each test-first, reviewed, and merged when CI is green. The parent aske
 - The exact plural rule for irregular nouns (only the seed's own `pieceName` values need to be right).
 - How the field displays a chip value (a decimal or empty with the chip highlighted), as long as the row's summary uses `formatAmount`.
 - Whether `lastAmount` is skipped for refused rows or kept: default skip.
+
+## Addendum, 2026-12-08 (after PR A shipped)
+
+- **Photos estimate counted foods automatically (parent's decision).** PR A moved ten foods to pieces, and `lonePortion` asks every food with a unit, so a photographed egg or banana became a question. The parent: « non ça doit être auto ».
+  - A lone counted food (unit `piece`, with a piece weight) gets its stage portion converted to pieces, as an estimated photo line: "≈⅓ egg, a portion at her stage".
+  - Rounding: pieces of 18 g or more snap to ¼ ⅓ ½ ¾ 1, then whole numbers. Lighter pieces round to a whole number, at least 1.
+  - Unchanged: drinks (`ml`) stay asked. The pinch, dense (> 250 kcal), daily-ceiling and first-introduction rules still ask.
+- **More counted seed foods, on sourced weights only:**
+  - roll bread: 30 g a roll (カロリーSlism 101034, 「バターロール1個「30g」」);
+  - wiener sausage: 18 g a sausage (カロリーSlism 111186, 「18g(1本)」);
+  - kamaboko: 9 g a slice (カロリーSlism 110379, 「1切れ分（9g）」).
+  
+  Tamago bolo, senbei, chikuwa and French bread stay spooned. The weights found for them were contradictory or generic, and a guessed weight is never counted.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeAudioMime, classifyVoiceError, BadResponseError, OutdatedAppError, VOICE_ERROR_MESSAGES } from './voice-meal-errors';
+import { normalizeAudioMime, classifyVoiceError, isSchemaTooLarge, BadResponseError, OutdatedAppError, VOICE_ERROR_MESSAGES } from './voice-meal-errors';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
 
@@ -122,6 +122,29 @@ describe('classifyVoiceError', () => {
     expect(classifyVoiceError(aiError('error', 'something else went wrong'), true)).toBe('unavailable');
     expect(classifyVoiceError('nope', true)).toBe('unavailable');
     expect(classifyVoiceError(null, true)).toBe('unavailable');
+  });
+});
+
+// The API's answer to a response schema it cannot serve (#60): every request fails the same way.
+describe('isSchemaTooLarge', () => {
+  const tooManyStates = 'The specified schema produces a constraint that has too many states for serving.  Typical causes of this error are schemas with lots of text (for example, very long property or enum names), schemas with long array length limits (especially when nested), or schemas using complex value matchers (for example, integers or numbers with minimum/maximum bounds or strings with complex formats like date-time)';
+  const refusal = (status: number, text: string) =>
+    aiError('fetch-error', `Error fetching from ${URL}: [${status} Bad Request] ${text}`, { status, statusText: 'Bad Request' });
+
+  it('should recognise the 400 that refuses a schema with too many states', () => {
+    expect(isSchemaTooLarge(refusal(400, tooManyStates))).toBe(true);
+    expect(isSchemaTooLarge(refusal(400, 'schema has TOO MANY STATES for serving'))).toBe(true);
+  });
+
+  it.each([
+    ['another 400', refusal(400, 'Invalid JSON payload received.')],
+    ['a 500 that says the same', refusal(500, tooManyStates)],
+    ['a failure before any response', beforeResponse('too many states')],
+    ['a 429', httpError(429, 'Too Many Requests')],
+    ['no error object', 'too many states'],
+    ['null', null],
+  ])('should not take %s for it', (_name, err) => {
+    expect(isSchemaTooLarge(err)).toBe(false);
   });
 });
 

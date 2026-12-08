@@ -25,19 +25,37 @@ export const amountUnit = (q: VoiceQuestion): AmountUnit | null => {
   return q.food?.seed ? 'tsp' : null;
 };
 
-function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealItem['unit']): MealItem {
-  const row: MealItem = { foodId: food.foodId, name: food.name, quantity, unit };
+/**
+ * How a row's food is given, kept on the row in memory for Save to teach a family food with no
+ * unit yet: its choice's unit (the model's judgment, or a label's), and its noun when counted.
+ * Nothing for a seed food: the seed is the single source of its unit and noun.
+ */
+export function givenFields(food: Pick<FoodChoice, 'unit' | 'pieceName' | 'seed'>): Pick<MealItem, 'foodUnit' | 'pieceName'> {
+  if (food.seed || !food.unit) return {};
+  return { foodUnit: food.unit, ...(food.unit === 'piece' && food.pieceName ? { pieceName: food.pieceName } : {}) };
+}
+
+function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealItem['unit'], given = true): MealItem {
+  const row: MealItem = { foodId: food.foodId, name: food.name, quantity, unit, ...(given ? givenFields(food) : {}) };
   if (q.acceptance) row.acceptance = q.acceptance;
   if (food.product) row.product = food.product;
   return row;
 }
 
 /**
+ * The row an amount question becomes, in the unit it was answered in. How its food is given is
+ * kept only when that is the food's own unit: a parent who answered in another unit overrode the
+ * model, as on a row whose unit is switched, so the model's unit and noun are never taught.
+ */
+const askedRow = (food: FoodChoice, q: VoiceQuestion, quantity: number, unit: FoodUnit): MealItem =>
+  toRow(food, q, quantity, unit, unit === food.unit);
+
+/**
  * A pick that joins a photo line: at `factor` times its line's one (one bag of a product, in its
  * pieces), in grams for a pack's row or a portion; eaten, unless a note said otherwise.
  */
 function lineRow(food: FoodChoice, q: VoiceQuestion, scale: MealScale): MealItem {
-  const unit = !scale.pack && food.unit ? food.unit : 'g';
+  const unit = !scale.pack && (food.unit === 'piece' || food.unit === 'ml') ? food.unit : 'g';
   return { ...toRow(food, { ...q, acceptance: q.acceptance ?? 'all' }, scale.one * (food.factor ?? 1), unit), scale };
 }
 
@@ -51,15 +69,16 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
     if (!q.food) return { next: q };
     const unit = a.unit ?? amountUnit(q);
     if (!unit) return { next: q };
-    return { done: toRow(q.food, { ...q, acceptance: 'all' }, a.quantity, unit) };
+    return { done: askedRow(q.food, { ...q, acceptance: 'all' }, a.quantity, unit) };
   }
 
-  // Eaten or refused, no amount known: nothing is invented, the row says so. A food of unknown
-  // unit keeps its unit asked (`tsp` is then a placeholder), so a later answer on the row asks it first.
+  // Eaten or refused, no amount known: nothing is invented, the row says so. It is in the unit the
+  // parent picked, if any. A food of unknown unit keeps its unit asked (`tsp` is then a
+  // placeholder), so a later answer on the row asks it first.
   if (a.type === 'refused' || a.type === 'unknown') {
     if (!q.food) return { next: q };
-    const unit = amountUnit(q);
-    const row = toRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : undefined }, 0, unit ?? 'tsp');
+    const unit = a.unit ?? amountUnit(q);
+    const row = askedRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : undefined }, 0, unit ?? 'tsp');
     return { done: { ...row, amountUnknown: true, ...(unit ? {} : { unitOpen: true as const }) } };
   }
 

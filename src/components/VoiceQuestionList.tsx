@@ -3,6 +3,7 @@ import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import type { FoodUnit, LabelIssue, ProductLabel } from '../types/food';
 import { amountUnit } from '../utils/voice-meal-questions';
+import { fittingUnits } from '../utils/voice-meal-amount';
 import { keepFocus } from '../utils/keep-focus';
 import { AmountPicker } from './AmountPicker';
 import { allergenLabel } from '../utils/allergens';
@@ -50,7 +51,7 @@ function packLine({ basis, energyKcal, ironMg, calciumMg, vitaminDUg }: NonNulla
 function countedLine({ unit, gramsPerPiece }: ProductLabel): string {
   if (unit === 'piece' && gramsPerPiece !== null) return `Counted as ${shown(gramsPerPiece)} g a piece.`;
   if (unit === 'ml') return 'Counted in ml.';
-  return 'No piece weight on the pack: counted in teaspoons.';
+  return 'No piece weight on the pack.';
 }
 
 function allergenLine({ allergens }: ProductLabel): string {
@@ -83,24 +84,37 @@ interface AmountQuestionProps {
 }
 
 /**
- * The amount asked in the food's unit. A food with no known unit asks how it is given first; that
- * pick lives here, so it belongs to this question alone (the list keys this by question id).
+ * The amount asked in the food's unit, then Refused. A food with no known unit asks how it is given
+ * first. A unit the model judged can be switched to any unit that fits the food, judged without
+ * it, so a wrong one is corrected here; the seed's, a label's or the family's unit is shown alone.
+ * The parent's pick wins over the unit asked and is said with every answer; it lives here, so it
+ * belongs to this question alone (the list keys this by question id).
  */
 function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
   const [chosen, setChosen] = useState<FoodUnit | null>(null);
-  const unit = amountUnit(q) ?? chosen;
+  const unit = chosen ?? amountUnit(q);
+  const units = q.food.unitFromModel ? fittingUnits({ ...q.food, unit: undefined }) : unit ? [unit] : [];
+  const picked = chosen ? { unit: chosen } : {};
   return (
-    <AmountPicker
-      name={foodName(q.food)}
-      unit={unit}
-      quantity={null}
-      units={unit ? [unit] : []}
-      gramsPerPiece={q.food.gramsPerPiece}
-      pieceName={q.food.pieceName}
-      onAmount={(quantity) => unit && onAnswer({ type: 'amount', quantity, unit })}
-      onUnit={setChosen}
-      onNotSure={() => onAnswer({ type: 'unknown' })}
-    />
+    <>
+      <AmountPicker
+        name={foodName(q.food)}
+        unit={unit}
+        quantity={null}
+        units={units}
+        gramsPerPiece={q.food.gramsPerPiece}
+        pieceName={q.food.pieceName}
+        onAmount={(quantity) => unit && onAnswer({ type: 'amount', quantity, unit })}
+        onUnit={setChosen}
+        onNotSure={() => onAnswer({ type: 'unknown', ...picked })}
+      />
+      <div className={styles.options}>
+        {/* Served, not eaten: still a first taste offered, so it is saved, not removed. */}
+        <button type="button" className={styles.option} onMouseDown={keepFocus} onClick={() => onAnswer({ type: 'refused', ...picked })}>
+          Refused
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -165,27 +179,21 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
                 <CircleHelp size={16} className={styles.lineIcon} aria-hidden="true" />
                 {line}
               </p>
-              {!q.pick && q.food && <AmountQuestion key={q.id} question={{ ...q, food: q.food }} onAnswer={answer} />}
-              <div className={styles.options}>
-                {q.pick
-                  ? q.pick.choices.map((choice) => (
-                      <button
-                        key={choice.foodId}
-                        type="button"
-                        className={styles.option}
-                        aria-describedby={choice === product && facts.length > 0 ? factIds.join(' ') : undefined}
-                        onClick={() => answer({ type: 'food', choice })}
-                      >
-                        {choice.label}
-                      </button>
-                    ))
-                  : q.food && (
-                      // Served, not eaten: still a first taste offered, so it is saved, not removed.
-                      <button type="button" className={styles.option} onMouseDown={keepFocus} onClick={() => answer({ type: 'refused' })}>
-                        Refused
-                      </button>
-                    )}
-              </div>
+              {q.pick ? (
+                <div className={styles.options}>
+                  {q.pick.choices.map((choice) => (
+                    <button
+                      key={choice.foodId}
+                      type="button"
+                      className={styles.option}
+                      aria-describedby={choice === product && facts.length > 0 ? factIds.join(' ') : undefined}
+                      onClick={() => answer({ type: 'food', choice })}
+                    >
+                      {choice.label}
+                    </button>
+                  ))}
+                </div>
+              ) : q.food && <AmountQuestion key={q.id} question={{ ...q, food: q.food }} onAnswer={answer} />}
               {/* The new product's Add is the last answer: its pack card sits right under it. */}
               {facts.length > 0 && (
                 <div className={styles.card}>

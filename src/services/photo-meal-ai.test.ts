@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
     model,
     generateContent,
     getVoiceAI: vi.fn(async () => ai),
-    getGenerativeModel: vi.fn(() => model),
+    getGenerativeModel: vi.fn<(...args: unknown[]) => typeof model>(() => model),
   };
 });
 
@@ -30,8 +30,8 @@ const CATALOG = [
 const VALID = {
   transcript: 'ベビーうどん: うどん, にんじん',
   items: [
-    { heard: 'うどん', foodId: 'udon-boiled', newFoodName: 'Udon', alternatives: [], quantity: null, unit: null, acceptance: null },
-    { heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null },
+    { heard: 'うどん', foodId: 'udon-boiled', newFoodName: 'Udon', alternatives: [], quantity: null, unit: null, acceptance: null, foodUnit: null, pieceName: null },
+    { heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null, foodUnit: null, pieceName: null },
   ],
   labelAllergens: ['wheat', 'soy'],
 };
@@ -239,7 +239,10 @@ describe('analysePhotos', () => {
     const item = json.properties.items.items.properties;
     const product = item.product;
 
-    expect(Object.keys(item)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product', 'pack', 'packContent', 'share']);
+    expect(Object.keys(item)).toEqual([
+      'heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'foodUnit', 'pieceName',
+      'product', 'pack', 'packContent', 'share',
+    ]);
     expect(product.nullable).toBe(true);
     expect(Object.keys(product.properties)).toEqual([
       'nameJa', 'group', 'allergens', 'basis', 'content', 'needsPreparing', 'prepared',
@@ -261,6 +264,28 @@ describe('analysePhotos', () => {
     expect(item.pack).toMatchObject({ type: 'string', nullable: true });
     expect(item.packContent).toMatchObject({ type: 'string', nullable: true });
     expect(item.share).toMatchObject({ type: 'number', nullable: true });
+  });
+
+  // A new biscuit read from its pack, its label giving no piece weight, would ask how it is given.
+  it('should have the model say how a new or unit-unknown food is given, and its noun, after the label', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+    for (const rule of [
+      'or with "unit: unknown" (a family food not yet known to be counted, spooned or poured)',
+      'foodUnit: how the food is given: piece (counted), tsp (spooned) or ml (a drink). Set it only when its line says "unit: unknown" or the food is new (foodId null); otherwise null.',
+      'Judge it from what the food is: biscuits, crackers, bread, eggs and sausages are counted; purées, yoghurt, porridge and powders are spooned; drinks are ml.',
+      "A product's own label still decides how it is counted: give foodUnit all the same.",
+      'pieceName: when foodUnit is piece, the English singular noun for one piece ("biscuit", "cracker", "slice"); otherwise null.',
+    ]) expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
+  });
+
+  it('should give each photo item how it is given and its noun, both nullable', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { items: { items: { properties: Record<string, { type?: string; nullable?: boolean; enum?: string[] }> } } };
+    };
+    const item = json.properties.items.items.properties;
+    expect(item.foodUnit).toEqual({ type: 'string', nullable: true, enum: ['piece', 'tsp', 'ml'] });
+    expect(item.pieceName).toEqual({ type: 'string', nullable: true });
   });
 
   it('should have the foods of a pack named by it, its contents copied and only a printed % taken', async () => {
@@ -296,6 +321,76 @@ describe('analysePhotos', () => {
 
     expect(json.properties.items.items.properties).not.toHaveProperty('product');
     expect(json.properties.items.maxItems).toBe(20);
+  });
+});
+
+// As for dictation (#60): a schema the API refuses as too large would fail every photo request.
+describe('analysePhotos when the API refuses its schema as too large', () => {
+  const url = 'https://firebasevertexai.googleapis.com/v1beta/projects/p/models/m:generateContent';
+  const refusal = async (status = 400, text = 'The specified schema produces a constraint that has too many states for serving.') => {
+    const { AIError } = await import('firebase/ai');
+    return new AIError('fetch-error', `Error fetching from ${url}: [${status} Bad Request] ${text}`, { status, statusText: 'Bad Request' });
+  };
+  const itemFieldsOfRequest = (n: number): string[] => {
+    const model = mocks.generateContent.mock.contexts[n];
+    const built = mocks.getGenerativeModel.mock.results.findIndex((r) => r.value === model);
+    const params = mocks.getGenerativeModel.mock.calls[built][1] as { generationConfig: { responseSchema: unknown } };
+    const json = JSON.parse(JSON.stringify(params.generationConfig.responseSchema)) as {
+      properties: { items: { items: { properties: Record<string, unknown> } } };
+    };
+    return Object.keys(json.properties.items.items.properties);
+  };
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    mocks.getGenerativeModel.mockImplementation(() => ({ generateContent: mocks.generateContent }));
+    mocks.generateContent.mockResolvedValue(reply(VALID));
+  });
+
+  afterEach(() => {
+    // No queued answer may reach another test, and later tests get the one shared model again.
+    mocks.generateContent.mockReset();
+    mocks.getGenerativeModel.mockImplementation(() => mocks.model);
+  });
+
+  it('should send the same photos once more without foodUnit and pieceName, keeping the rest of its schema', async () => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal());
+    const { analysePhotos } = await load();
+
+    const { response } = await analysePhotos([jpeg()], CATALOG);
+
+    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+    expect(requestOf(1)).toEqual(requestOf(0));
+    expect(signalOf(1)).toBe(signalOf(0));
+    expect(itemFieldsOfRequest(0)).toContain('foodUnit');
+    expect(itemFieldsOfRequest(1)).toEqual([
+      'heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product', 'pack', 'packContent', 'share',
+    ]);
+    expect(response.items).toHaveLength(2);
+  });
+
+  it('should send later photos of the session with the reduced schema at once', async () => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal());
+    const { analysePhotos } = await load();
+    await analysePhotos([jpeg()], CATALOG);
+
+    await analysePhotos([jpeg()], CATALOG);
+
+    expect(mocks.generateContent).toHaveBeenCalledTimes(3);
+    expect(itemFieldsOfRequest(2)).not.toContain('foodUnit');
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['another 400', 400, 'Invalid JSON payload received.'],
+    ['a 500', 500, 'The specified schema produces a constraint that has too many states for serving.'],
+  ])('should not send %s again', async (_name, status, text) => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal(status, text));
+    const { analysePhotos } = await load();
+
+    await expect(analysePhotos([jpeg()], CATALOG)).rejects.toThrow(text);
+    expect(mocks.generateContent).toHaveBeenCalledTimes(1);
   });
 });
 

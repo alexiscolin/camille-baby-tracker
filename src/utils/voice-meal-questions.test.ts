@@ -17,7 +17,7 @@ describe('answerQuestion', () => {
     const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
     const q = foodQuestion({ pick: { kind: 'unknown', choices: [senbei] }, quantity: 2, unit: 'piece', acceptance: undefined });
     expect(answerQuestion(q, { type: 'food', choice: senbei }).done)
-      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 2, unit: 'piece', product });
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 2, unit: 'piece', product, foodUnit: 'piece' });
   });
 
   it('should turn a food answer into a row when the amount is known', () => {
@@ -164,7 +164,7 @@ describe('answerQuestion — Refused', () => {
     expect(answerQuestion(amountQuestion({ ...carrot, seed: true }), { type: 'refused' }))
       .toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', acceptance: 'refused', amountUnknown: true } });
     expect(answerQuestion(amountQuestion(formula, { unit: 'ml' }), { type: 'refused' }).done)
-      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 0, unit: 'ml', acceptance: 'refused', amountUnknown: true });
+      .toEqual({ foodId: 'formula', name: 'Formula', quantity: 0, unit: 'ml', acceptance: 'refused', amountUnknown: true, foodUnit: 'ml' });
   });
 
   it('should save a refused food with no invented amount', () => {
@@ -180,7 +180,7 @@ describe('answerQuestion — Refused', () => {
     const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, unit: 'piece', gramsPerPiece: 1.7 };
     const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
     expect(answerQuestion(amountQuestion(senbei, { unit: 'piece' }), { type: 'refused' }).done)
-      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 0, unit: 'piece', acceptance: 'refused', amountUnknown: true, product });
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 0, unit: 'piece', acceptance: 'refused', amountUnknown: true, product, foodUnit: 'piece' });
   });
 
   it.each([
@@ -203,6 +203,76 @@ describe('answerQuestion — Refused', () => {
   });
 });
 
+// What the row tells the catalog about the food at Save, never written on the meal.
+describe('answerQuestion — how a family food is given, kept on its row', () => {
+  const BISCUIT = { one: 'biscuit', other: 'biscuits' };
+  const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Add “Oat biscuits”', isNew: true, unit: 'piece', pieceName: BISCUIT };
+  const asked = (food: FoodChoice): VoiceQuestion => ({ id: 'qb', heard: 'biscuits', food, amountOpen: true, ...(food.unit ? { unit: food.unit } : {}) });
+
+  it('should copy the unit and noun of a family food onto its row', () => {
+    expect(answerQuestion(asked(biscuits), { type: 'amount', quantity: 2 }).done).toEqual({
+      foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all', foodUnit: 'piece', pieceName: BISCUIT,
+    });
+  });
+
+  it.each(['refused', 'unknown'] as const)('should copy them onto a %s row, which has no amount', (type) => {
+    expect(answerQuestion(asked(biscuits), { type }).done).toMatchObject({ amountUnknown: true, foodUnit: 'piece', pieceName: BISCUIT });
+  });
+
+  it('should copy them when the food is picked with its amount kept', () => {
+    const q: VoiceQuestion = { id: 'qp', heard: 'biscuits', amountOpen: false, quantity: 2, unit: 'piece', pick: { kind: 'unknown', choices: [biscuits] } };
+    expect(answerQuestion(q, { type: 'food', choice: biscuits }).done).toMatchObject({ quantity: 2, foodUnit: 'piece', pieceName: BISCUIT });
+  });
+
+  it('should copy no noun for a food that is not counted', () => {
+    const done = answerQuestion(asked({ ...biscuits, unit: 'tsp' }), { type: 'amount', quantity: 1 }).done;
+    expect(done).toMatchObject({ foodUnit: 'tsp' });
+    expect(done).not.toHaveProperty('pieceName');
+  });
+
+  it('should copy nothing for a food of unknown unit', () => {
+    const done = answerQuestion(asked({ foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' }), { type: 'unknown' }).done;
+    expect(done).not.toHaveProperty('foodUnit');
+    expect(done).not.toHaveProperty('pieceName');
+  });
+
+  // The parent's unit overrides the model's, as on a row whose unit is switched: the model's is never taught.
+  describe('when the parent answers in another unit than the model gave', () => {
+    const cakes: FoodChoice = { ...biscuits, foodId: 'rice-cakes', name: 'Rice cakes', label: 'Add “Rice cakes”', unit: 'tsp', unitFromModel: true };
+
+    it('should drop the model unit from a row with an amount', () => {
+      expect(answerQuestion(asked(cakes), { type: 'amount', quantity: 2, unit: 'piece' }).done).toEqual({
+        foodId: 'rice-cakes', name: 'Rice cakes', quantity: 2, unit: 'piece', acceptance: 'all',
+      });
+    });
+
+    it('should drop the model noun with it', () => {
+      expect(answerQuestion(asked(biscuits), { type: 'amount', quantity: 1, unit: 'tsp' }).done).toEqual({
+        foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 1, unit: 'tsp', acceptance: 'all',
+      });
+    });
+
+    it.each([
+      ['unknown', {}],
+      ['refused', { acceptance: 'refused' as const }],
+    ] as const)('should keep the unit picked on a %s row, and teach nothing from the model', (type, extra) => {
+      expect(answerQuestion(asked(cakes), { type, unit: 'piece' }).done).toEqual({
+        foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', ...extra, amountUnknown: true,
+      });
+    });
+
+    it('should keep the model unit when the parent picks it back', () => {
+      expect(answerQuestion(asked(cakes), { type: 'unknown', unit: 'tsp' }).done).toMatchObject({ unit: 'tsp', foodUnit: 'tsp' });
+    });
+  });
+
+  it('should copy nothing from a seed food: the seed is its single source', () => {
+    const egg: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg', label: 'Whole egg', unit: 'piece', gramsPerPiece: 59.3, pieceName: { one: 'egg', other: 'eggs' }, seed: true };
+    const done = answerQuestion(asked(egg), { type: 'amount', quantity: 1 / 3 }).done;
+    expect(done).toEqual({ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1 / 3, unit: 'piece', acceptance: 'all' });
+  });
+});
+
 describe('answerQuestion — a pick that joins a photo line', () => {
   const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
   const line: MealScale = { one: 12, steps: 'fraction', estimated: true, pack: PACK };
@@ -215,6 +285,14 @@ describe('answerQuestion — a pick that joins a photo line', () => {
     });
   });
 
+  it('should keep a spooned seed choice with a photo scale in grams', () => {
+    const portion: MealScale = { one: 12, steps: 'fraction', estimated: true };
+    const q = foodQuestion({ ...open, pick: { kind: 'variant', choices: [{ ...carrot, unit: 'tsp', scale: portion }, pea] } });
+    const done = answerQuestion(q, { type: 'food', choice: { ...carrot, unit: 'tsp', scale: portion } }).done;
+    expect(done?.unit).toBe('g');
+    expect(done?.quantity).toBe(12);
+  });
+
   it('should start a new product at one bag, counted in pieces', () => {
     const product: ProductLabel = {
       nameJa: '鉄分りんごせんべい', group: 'grain', allergens: [], nutrients: null, unit: 'piece', gramsPerPiece: 1.7, piecesPerPack: 2,
@@ -223,7 +301,7 @@ describe('answerQuestion — a pick that joins a photo line', () => {
     const choice: FoodChoice = { foodId: 'senbei-iron', name: 'Senbei', label: 'Add “Senbei”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product, scale: bag, factor: 2 };
     const q = foodQuestion({ ...open, pick: { kind: 'unknown', choices: [choice] } });
     expect(answerQuestion(q, { type: 'food', choice }).done).toEqual({
-      foodId: 'senbei-iron', name: 'Senbei', quantity: 2, unit: 'piece', acceptance: 'all', product, scale: bag,
+      foodId: 'senbei-iron', name: 'Senbei', quantity: 2, unit: 'piece', acceptance: 'all', product, scale: bag, foodUnit: 'piece',
     });
   });
 

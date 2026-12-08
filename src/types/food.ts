@@ -145,6 +145,14 @@ export interface MealItem {
   remembered?: true;
   /** In memory only: the weight of one piece this row was sized with. Never saved on the meal. */
   pieceGrams?: number;
+  /**
+   * In memory only: how a family food (never a seed food) is given, as its choice said it (the
+   * model's judgment, or its label's): taught to a food with no unit yet at Save, whatever the
+   * amount. Never saved on the meal.
+   */
+  foodUnit?: NaturalUnit;
+  /** In memory only: the noun one piece of it is called, with `foodUnit` piece. Never saved on the meal. */
+  pieceName?: PieceName;
 }
 
 /**
@@ -155,7 +163,7 @@ export interface MealItem {
 export type PortionFood = Pick<SeedFood, 'id' | 'group' | 'allergens' | 'gramsPerPiece'> & {
   gramsPerTsp?: number;
   energyKcal?: number;
-  unit?: SeedUnit;
+  unit?: NaturalUnit;
   ceilingGrams?: number;
 };
 
@@ -170,7 +178,8 @@ export const ACCEPTANCE_LABELS: Record<Acceptance, string> = {
 
 /**
  * A photo line: `quantity = one × factor`, its chips setting the factor, as fractions of the whole
- * (¼ … ×2) or as a count (1 … 4). `estimated`: printed nowhere, shown « ≈ » until a chip is tapped.
+ * (¼ … ×2) or as a count (1 … 4); a counted food on its own, as its own pieces (½ is half an egg).
+ * `estimated`: printed nowhere, shown « ≈ » until a chip is tapped.
  * `pack`: the product the row was read from (`key`: its name's nameKey; `grams`: one container),
  * whose rows move together; `guessed`: its weight was not on the photos.
  */
@@ -245,8 +254,8 @@ export interface SeedFood {
   note?: string;
   /** `false` keeps the food loggable but never suggested (drinks, seasonings, oils, textures). */
   suggest?: false;
-  /** Counted (piece) or poured (ml). Absent: spooned, in tsp. */
-  unit?: SeedUnit;
+  /** How the food is measured: spooned (tsp), counted (piece) or poured (ml). */
+  unit: NaturalUnit;
   /** What one piece is called, singular and plural: "egg" / "eggs". Only a counted food has one. */
   pieceName?: PieceName;
   /**

@@ -8,7 +8,7 @@ import { PhotoLines } from './PhotoLines';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
-import { fitsFood, type AmountFood } from '../../utils/voice-meal-amount';
+import { fittingUnits, type AmountFood } from '../../utils/voice-meal-amount';
 import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
@@ -18,7 +18,6 @@ import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEM
 import type {
   Acceptance,
   Food,
-  FoodUnit,
   MealItem,
   MealSlot,
   Reaction,
@@ -27,8 +26,6 @@ import type {
 } from '../../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../../types/voice-meal';
 import styles from '../EventModal.module.css';
-
-const UNITS = ['tsp', 'g', 'ml', 'piece'] as const satisfies readonly FoodUnit[];
 
 /** What she ate, short enough for one row of a phone: the full labels show on the row itself. */
 const ACCEPTANCES = ['all', 'most', 'half', 'taste', 'refused'] as const satisfies readonly Acceptance[];
@@ -257,7 +254,8 @@ export function MealFields({
             const hintId = `${baseId}-hint-${index}`;
             const food = foodById.get(item.foodId);
             const seed = seedById.get(item.foodId);
-            const pieceName = food?.pieceName ?? seed?.pieceName;
+            // A dictated food not saved yet has no catalog row: the noun its question was asked in.
+            const pieceName = food?.pieceName ?? seed?.pieceName ?? item.pieceName;
             const unanswered = isUnanswered(item);
             // Every unit that fits the food (an egg is never poured), from the catalog, else the seed,
             // else a photo or pack product's own label; and always the row's own unit, so an old row shows it.
@@ -266,7 +264,7 @@ export function MealFields({
               gramsPerPiece: food?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.product?.gramsPerPiece ?? undefined,
               ...(seed ? { seed: true as const } : {}),
             };
-            const units = UNITS.filter((unit) => unit === item.unit || fitsFood(unit, fitFood));
+            const units = fittingUnits(fitFood, item.unit);
             const gramsPerPiece = food?.gramsPerPiece ?? item.product?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.pieceGrams;
             const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
             const askWeight = item.unit === 'piece' && !seed && !weightKnown;
@@ -287,7 +285,10 @@ export function MealFields({
                   {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
                   {...(pieceName ? { pieceName } : {})}
                   onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
-                  onUnit={(unit) => patchItem(index, { unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined })}
+                  // The parent's unit overrides the one the model gave: it is never taught to the food after this.
+                  onUnit={(unit) => patchItem(index, {
+                    unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
+                  })}
                   // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
                   onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
                 />
@@ -345,6 +346,8 @@ export function MealFields({
       <PhotoLines
         items={items}
         hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
+        pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
+        gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
         onChange={(next) => {
           setExpandedItem(null);
           onItemsChange(next);

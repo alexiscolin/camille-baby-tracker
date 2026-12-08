@@ -1,5 +1,6 @@
 import { useId } from 'react';
-import { ACCEPTANCE_LABELS, type MealItem } from '../../types/food';
+import { ACCEPTANCE_LABELS, type MealItem, type PieceName } from '../../types/food';
+import { chipsFor, formatAmount, formatQuantity, sameQuantity } from '../../utils/amount-format';
 import { photoLines, removeLine, setLine, type LineFactor, type PhotoLine } from '../../utils/photo-lines';
 import styles from './PhotoLines.module.css';
 
@@ -10,9 +11,16 @@ export const LINES_LEGEND = '≈ estimated · tap to correct · Save confirms';
 
 const same = (a: LineFactor, b: LineFactor) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
 
-function amount(row: MealItem): string {
+type PieceNameOf = (foodId: string) => PieceName | undefined;
+type GramsPerPieceOf = (foodId: string) => number | undefined;
+
+/** A counted food on its own (an egg, strawberries), sized in its own pieces: not a pack's row, nor a bag. */
+const countedAlone = (row: MealItem) => row.unit === 'piece' && !row.scale?.pack && row.scale?.steps === 'fraction';
+
+function amount(row: MealItem, pieceNameOf?: PieceNameOf): string {
   const approx = row.scale?.estimated ? '≈' : '';
   if (row.unit === 'g') return `${approx}${Math.round(row.quantity)} g`;
+  if (countedAlone(row)) return `${approx}${formatAmount(row, pieceNameOf?.(row.foodId))}`;
   const n = Math.round(row.quantity * 10) / 10;
   const unit = row.unit === 'piece' ? (n === 1 ? 'piece' : 'pieces') : row.unit;
   return `${approx}${n} ${unit}`;
@@ -30,17 +38,33 @@ function heard(row: MealItem): string {
 }
 
 /** What she ate, food by food; a lone estimate says where it comes from. */
-function amounts(line: PhotoLine): string {
+function amounts(line: PhotoLine, pieceNameOf?: PieceNameOf): string {
   const [first] = line.rows;
-  if (first.scale!.pack) return `${line.rows.map((row) => `${row.name} ${amount(row)}`).join(' · ')}${heard(first)}`;
+  if (first.scale!.pack) return `${line.rows.map((row) => `${row.name} ${amount(row, pieceNameOf)}`).join(' · ')}${heard(first)}`;
   const source = first.scale!.estimated ? (first.product?.piecesPerPack ? ', one bag' : ', a portion at her stage') : '';
-  return `${amount(first)}${source}${heard(first)}`;
+  return `${amount(first, pieceNameOf)}${source}${heard(first)}`;
 }
 
-function chipsOf(line: PhotoLine): number[] {
-  if (line.rows[0].scale!.steps === 'fraction') return FRACTIONS;
+/** A chip: what it reads, the line factor it sets, and whether the line stands at it. */
+interface Chip { label: string; factor: number; pressed: boolean }
+
+/**
+ * A line's chips. A counted food on its own offers its own pieces, as a row typed by hand does
+ * (½ is half an egg, never half the estimate), each setting the factor that makes that many. A
+ * pack or a portion in grams offers parts of its whole (¼ … ×2); a bag, counts of its pieces.
+ */
+function chipsOf(line: PhotoLine, gramsPerPieceOf?: GramsPerPieceOf): Chip[] {
+  const [row] = line.rows;
+  const { one, steps } = row.scale!;
+  if (countedAlone(row)) {
+    return chipsFor('piece', gramsPerPieceOf?.(row.foodId)).map((pieces) => ({
+      label: formatQuantity(pieces), factor: pieces / one, pressed: line.factor !== 'refused' && sameQuantity(row.quantity, pieces),
+    }));
+  }
+  const factorChip = (factor: number, label: string): Chip => ({ label, factor, pressed: same(line.factor, factor) });
+  if (steps === 'fraction') return FRACTIONS.map((f) => factorChip(f, FRACTION_LABELS[f]));
   const extra = typeof line.factor === 'number' && !COUNTS.some((n) => same(n, line.factor)) ? [line.factor] : [];
-  return [...COUNTS, ...extra].sort((a, b) => a - b);
+  return [...COUNTS, ...extra].sort((a, b) => a - b).map((n) => factorChip(n, String(n)));
 }
 
 interface Props {
@@ -48,13 +72,17 @@ interface Props {
   onChange: (items: MealItem[]) => void;
   /** A food's advice (age floor, how to serve it), as under a row typed by hand. */
   hintOf?: (item: MealItem) => string | null;
+  /** A counted food's noun (egg, mikan), as under a row typed by hand. */
+  pieceNameOf?: PieceNameOf;
+  /** A counted food's piece weight, which its chips are chosen by (parts of an egg, counts of strawberries). */
+  gramsPerPieceOf?: GramsPerPieceOf;
 }
 
 /**
  * The photo's foods, one line per thing eaten — a pouch with its foods, a food, a bag — its amount
  * already chosen. One tap rescales the whole line; Save confirms what is left as it is.
  */
-export function PhotoLines({ items, onChange, hintOf }: Props) {
+export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPieceOf }: Props) {
   const headingId = useId();
   const lines = photoLines(items);
   if (lines.length === 0) return null;
@@ -77,7 +105,7 @@ export function PhotoLines({ items, onChange, hintOf }: Props) {
                 <button type="button" className={styles.remove} onClick={() => onChange(removeLine(items, line.id))}>
                   Remove
                 </button>
-                <p className={styles.amounts}>{amounts(line)}</p>
+                <p className={styles.amounts}>{amounts(line, pieceNameOf)}</p>
                 {line.rows.map((row) => {
                   const hint = hintOf?.(row);
                   if (!hint) return null;
@@ -88,15 +116,15 @@ export function PhotoLines({ items, onChange, hintOf }: Props) {
                   );
                 })}
                 <div className={styles.chips}>
-                  {chipsOf(line).map((factor) => (
+                  {chipsOf(line, gramsPerPieceOf).map((chip) => (
                     <button
-                      key={factor}
+                      key={chip.label}
                       type="button"
                       className={styles.chip}
-                      aria-pressed={same(line.factor, factor)}
-                      onClick={() => tap(factor)}
+                      aria-pressed={chip.pressed}
+                      onClick={() => tap(chip.factor)}
                     >
-                      {line.rows[0].scale!.steps === 'fraction' ? FRACTION_LABELS[factor] : String(factor)}
+                      {chip.label}
                     </button>
                   ))}
                   <button

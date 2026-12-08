@@ -74,6 +74,69 @@ describe('ownFieldUpdates', () => {
     });
   });
 
+  // The model's foodUnit is a statement about the food, not about an amount: it teaches a family
+  // food with no unit its unit even when the parent is not sure how much was eaten.
+  describe('how the model said the food is given (foodUnit)', () => {
+    const BISCUIT = { one: 'biscuit', other: 'biscuits' };
+    const told = (over: Partial<MealItem> = {}) => row({ foodUnit: 'piece', pieceName: BISCUIT, ...over });
+
+    it('should give a new food its unit and noun', () => {
+      expect(ownFieldUpdates([told()], new Map()).get('oat-biscuit')).toEqual({ unit: 'piece', pieceName: BISCUIT });
+    });
+
+    it.each([
+      ['a Not sure row', { quantity: 0, amountUnknown: true as const }],
+      ['a refused row', { quantity: 0, amountUnknown: true as const, acceptance: 'refused' as const }],
+      ['a photo line', { quantity: 30, unit: 'g' as const, scale: { one: 30, steps: 'fraction' as const, estimated: true } }],
+    ])('should teach them from %s, which says no amount', (_name, over) => {
+      expect(ownFieldUpdates([told(over)], new Map()).get('oat-biscuit')).toEqual({ unit: 'piece', pieceName: BISCUIT });
+    });
+
+    it('should teach them to an existing family food with no unit', () => {
+      const catalog = catalogOf({ id: 'oat-biscuit' });
+      expect(ownFieldUpdates([told({ quantity: 0, amountUnknown: true })], catalog).get('oat-biscuit'))
+        .toEqual({ unit: 'piece', pieceName: BISCUIT });
+    });
+
+    it('should teach a spooned or poured food its unit and no noun', () => {
+      expect(ownFieldUpdates([row({ quantity: 0, amountUnknown: true, foodUnit: 'tsp' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'tsp' });
+      expect(ownFieldUpdates([row({ quantity: 0, amountUnknown: true, foodUnit: 'ml' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'ml' });
+    });
+
+    it('should teach the unit alone when the model gave no noun', () => {
+      expect(ownFieldUpdates([row({ quantity: 0, amountUnknown: true, foodUnit: 'piece' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'piece' });
+    });
+
+    it('should never teach a seed food', () => {
+      expect(ownFieldUpdates([told({ foodId: 'egg-whole-boiled', foodUnit: 'ml', pieceName: { one: 'cup', other: 'cups' } })], new Map()).size).toBe(0);
+    });
+
+    it('should never change a family food that already has a unit', () => {
+      const catalog = catalogOf({ id: 'oat-biscuit', unit: 'tsp' });
+      expect(ownFieldUpdates([told({ quantity: 0, amountUnknown: true })], catalog).size).toBe(0);
+    });
+
+    // The parent's own amount is what was said or typed: it wins over the model's guess.
+    it('should keep the unit of a real amount over the model unit', () => {
+      expect(ownFieldUpdates([told({ quantity: 2, unit: 'tsp' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'tsp' });
+    });
+
+    it('should take the model unit when the amount is in grams, which is no natural unit', () => {
+      expect(ownFieldUpdates([told({ quantity: 12, unit: 'g' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'piece', pieceName: BISCUIT });
+    });
+
+    it('should learn the weight typed beside it', () => {
+      expect(ownFieldUpdates([told({ quantity: 2, pieceGrams: 6 })], new Map()).get('oat-biscuit'))
+        .toEqual({ unit: 'piece', pieceName: BISCUIT, gramsPerPiece: 6 });
+    });
+
+    // A meal read back from storage carries no foodUnit: an edit teaches nothing new from it.
+    it('should learn nothing from a stored row kept as it was', () => {
+      const stored = [row({ quantity: 0, unit: 'tsp', amountUnknown: true })];
+      expect(ownFieldUpdates([row({ quantity: 0, unit: 'tsp', amountUnknown: true })], new Map(), stored).size).toBe(0);
+    });
+  });
+
   it('should learn nothing from a photo line row', () => {
     const scale = { one: 1, steps: 'fraction' as const, estimated: false };
     expect(ownFieldUpdates([row({ unit: 'piece', pieceGrams: 6, scale })], new Map()).size).toBe(0);

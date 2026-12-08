@@ -55,12 +55,18 @@ export function buildCatalog(foods: Food[], seed: readonly SeedFood[]): CatalogE
 const cleanName = (name: string) => name.replace(/[\r\n]+/g, ' ').replace(/\|/g, '/').replace(/[<>]/g, '').trim();
 
 /**
- * One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name), then
- * `| unit: piece` or `| unit: ml` for a counted or poured food. A spooned food says nothing, a learned teaspoon included.
+ * How a line ends: `| unit: piece` or `| unit: ml` for a counted or poured food; nothing for a
+ * spooned one, a learned teaspoon included; `| unit: unknown` for a family food (no seed row) with
+ * no unit yet, whose `foodUnit` the model then gives. Seed lines never change: the token cost stays flat.
  */
+function unitSuffix(e: CatalogEntry): string {
+  if (!e.unit) return e.seed ? '' : ' | unit: unknown';
+  return e.unit === 'tsp' ? '' : ` | unit: ${e.unit}`;
+}
+
+/** One line per food: `id | name | nameJa | family uses: N` (`—` when no Japanese name), then its unit (unitSuffix). */
 export function formatCatalogLines(entries: CatalogEntry[]): string {
   return entries
-    .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}`
-      + (e.unit && e.unit !== 'tsp' ? ` | unit: ${e.unit}` : ''))
+    .map((e) => `${e.id} | ${cleanName(e.name)} | ${e.nameJa ? cleanName(e.nameJa) : '—'} | family uses: ${e.usageCount}${unitSuffix(e)}`)
     .join('\n');
 }

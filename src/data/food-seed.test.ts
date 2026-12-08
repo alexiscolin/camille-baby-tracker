@@ -6,6 +6,7 @@ import { foodFromSeed } from '../services/food-catalog';
 import { MILK_FOOD_ID } from '../utils/nutrient-weather';
 import { rankSuggestions } from '../utils/food-search';
 import { LADDERS } from '../utils/weaning-rules';
+import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../utils/product-label';
 
 const VALID_GROUPS = new Set<string>(FOOD_GROUPS);
 const VALID_ALLERGENS = new Set<string>(ALLERGENS);
@@ -162,11 +163,41 @@ describe('food seed table', () => {
 describe('food seed natural units', () => {
   const unitOf = (id: string) => FOOD_SEED.find((f) => f.id === id)?.unit;
 
-  it('should write only piece or ml as a unit, tsp being the default', () => {
-    for (const food of FOOD_SEED) {
-      if (food.unit === undefined) continue;
-      expect(['piece', 'ml'], food.id).toContain(food.unit);
+  it('should give every seed food a unit', () => {
+    for (const food of FOOD_SEED) expect(['tsp', 'piece', 'ml'], food.id).toContain(food.unit);
+  });
+
+  it('should weigh and name every counted seed food', () => {
+    const counted = FOOD_SEED.filter((f) => f.unit === 'piece');
+    expect(counted).toHaveLength(19);
+    for (const food of counted) {
+      expect(food.gramsPerPiece, food.id).toBeGreaterThanOrEqual(MIN_PIECE_GRAMS);
+      expect(food.gramsPerPiece, food.id).toBeLessThanOrEqual(MAX_PIECE_GRAMS);
+      expect(food.pieceName?.one, food.id).toBeTruthy();
+      expect(food.pieceName?.other, food.id).toBeTruthy();
     }
+  });
+
+  it.each([
+    ['roll-bread', 30, 'roll', 'rolls', '101034'],
+    ['wiener-sausage', 18, 'sausage', 'sausages', '111186'],
+    ['kamaboko', 9, 'slice', 'slices', '110379'],
+  ])('should count %s at %s g a piece, with its source', (id, grams, one, other, code) => {
+    const food = FOOD_SEED.find((f) => f.id === id);
+    expect(food?.unit).toBe('piece');
+    expect(food?.gramsPerPiece).toBe(grams);
+    expect(food?.pieceName).toEqual({ one, other });
+    expect(food?.sourceRef).toContain(code);
+    expect(food?.sourceRef).toContain(`${grams}g`);
+  });
+
+  it('should pour only drinks', () => {
+    const poured = FOOD_SEED.filter((f) => f.unit === 'ml').map((f) => f.id).sort();
+    expect(poured).toEqual([
+      'human-milk', 'formula-prepared', 'milk-whole', 'milk-low-fat', 'goat-milk', 'soymilk-unsweetened',
+      'water', 'barley-tea', 'apple-juice', 'orange-juice', 'vegetable-juice', 'oral-rehydration-solution',
+      'drinking-yoghurt', 'rooibos-tea', 'hojicha', 'sencha',
+    ].sort());
   });
 
   it('should give every counted food a piece weight', () => {
@@ -209,7 +240,7 @@ describe('food seed natural units', () => {
 
   it('should leave porridge, seasonings and kombu dashi spooned in tsp', () => {
     for (const id of ['okayu-10x', 'soy-sauce-koikuchi', 'kombu-dashi', 'sesame-oil']) {
-      expect(unitOf(id), id).toBeUndefined();
+      expect(unitOf(id), id).toBe('tsp');
     }
   });
 });

@@ -29,6 +29,7 @@ const seed: SeedFood = {
   group: 'vegetable',
   allergens: [],
   gramsPerTsp: 5,
+  unit: 'tsp',
   minStage: 1,
   sourceRef: 'pumpkin, western, boiled',
   nutrients: {
@@ -112,6 +113,12 @@ describe('updateFood', () => {
 describe('updateOwnFields', () => {
   beforeEach(() => updateDoc.mockReset());
 
+  it('should write a piece noun with the own fields', async () => {
+    const pieceName = { one: 'biscuit', other: 'biscuits' };
+    await updateOwnFields('fam-1', 'oat-biscuit', { unit: 'piece', pieceName });
+    expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { unit: 'piece', pieceName });
+  });
+
   it('should write the unit and the weight of a family food', async () => {
     await updateOwnFields('fam-1', 'oat-biscuit', { unit: 'piece', gramsPerPiece: 6 });
     expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { unit: 'piece', gramsPerPiece: 6 });
@@ -161,7 +168,7 @@ describe('subscribeToFoods', () => {
     ]);
     expect(haihain.gramsPerPiece).toBe(seedRow('yasai-haihain').gramsPerPiece);
     expect(haihain).not.toHaveProperty('nameJa');
-    expect(okayu).not.toHaveProperty('unit');
+    expect(okayu).toHaveProperty('unit', 'tsp');
     expect(okayu).not.toHaveProperty('gramsPerPiece');
   });
 
@@ -183,6 +190,25 @@ describe('subscribeToFoods', () => {
       { nutrientSource: 'manual', ...(over as Partial<Food>) })]);
     const key = Object.keys(over).at(-1)!;
     expect(product).not.toHaveProperty(key);
+  });
+
+  it('should keep the piece noun of a family food counted in pieces', () => {
+    const [product] = read([stored({ ...seed, id: 'oat-biscuit', name: 'Oat biscuit' },
+      { nutrientSource: 'manual', unit: 'piece', pieceName: { one: 'biscuit', other: 'biscuits' } })]);
+    expect(product.pieceName).toEqual({ one: 'biscuit', other: 'biscuits' });
+  });
+
+  it.each([
+    ['a tsp food', { unit: 'tsp', pieceName: { one: 'biscuit', other: 'biscuits' } }],
+    ['a food with no unit', { pieceName: { one: 'biscuit', other: 'biscuits' } }],
+    ['an empty noun', { unit: 'piece', pieceName: { one: '', other: 'biscuits' } }],
+    ['a noun over 30 characters', { unit: 'piece', pieceName: { one: 'a'.repeat(31), other: 'biscuits' } }],
+    ['a noun that is not text', { unit: 'piece', pieceName: { one: 1, other: 'biscuits' } }],
+    ['a noun that is not an object', { unit: 'piece', pieceName: 'biscuit' }],
+  ])('should drop the piece noun of %s', (_name, over) => {
+    const [product] = read([stored({ ...seed, id: 'oat-biscuit', name: 'Oat biscuit' },
+      { nutrientSource: 'manual', ...(over as Partial<Food>) })]);
+    expect(product).not.toHaveProperty('pieceName');
   });
 
   it('should keep the piece weight of a tiny piece, such as a bolo', () => {

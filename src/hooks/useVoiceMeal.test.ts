@@ -27,7 +27,7 @@ const response = (heard: string): VoiceMealResponse => ({
   dayVague: false, multipleMeals: false, mentionsReaction: false,
   items: [{
     heard, foodId: 'okayu-10x', newFoodName: null, alternatives: [],
-    quantity: 2, unit: 'tsp', acceptance: null,
+    quantity: 2, unit: 'tsp', acceptance: null, foodUnit: null, pieceName: null,
   }],
 });
 const draftOf = (res: VoiceMealResponse): VoiceDraft => toVoiceDraft(res, { ...CONTEXT, catalog: CATALOG, now: NOW, saidAt: NOW });
