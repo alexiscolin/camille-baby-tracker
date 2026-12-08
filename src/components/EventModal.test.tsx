@@ -1183,8 +1183,53 @@ describe('EventModal — dictating a meal', () => {
       expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).toHaveTextContent('2 biscuits');
     });
 
-    // The question offers no unit switch: the row is where the parent corrects a wrong model unit.
-    // That correction must win, even when the parent then is not sure how much.
+    // « des galettes de riz », spooned by the model: the question offers every unit, and the parent's wins.
+    describe('a model unit the parent corrects on the question', () => {
+      const CAKES = "« des galettes de riz » — not in your list";
+
+      async function addRiceCakesInPieces(user: ReturnType<typeof userEvent.setup>) {
+        dictate(draftOf([said({ heard: 'des galettes de riz', newFoodName: 'Rice cakes', foodUnit: 'tsp', pieceName: null })]));
+        await user.click(within(screen.getByRole('group', { name: CAKES })).getByRole('button', { name: 'Add “Rice cakes”' }));
+        const unit = within(amountQuestion()).getByRole('combobox', { name: 'Unit' });
+        expect(unit).toHaveValue('tsp');
+        await user.selectOptions(unit, 'piece');
+      }
+
+      it('should count them in pieces, and teach the food pieces from that amount', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        await addRiceCakesInPieces(user);
+        await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 2, unit: 'piece', acceptance: 'all' }]);
+        expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cakes', unit: 'piece' }));
+        expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
+      });
+
+      it('should teach nothing from the model when the parent then is not sure', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        await addRiceCakesInPieces(user);
+        await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', amountUnknown: true }]);
+        expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cakes' }));
+        expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
+        expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
+      });
+
+      it('should offer no unit menu for a seed food', () => {
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate(draftOf([said({ heard: 'des fraises', foodId: 'strawberry', newFoodName: 'Strawberry', foodUnit: 'ml', pieceName: 'cup' })]));
+        expect(within(amountQuestion()).getByText('strawberries')).toBeInTheDocument();
+        expect(within(amountQuestion()).queryByRole('combobox')).not.toBeInTheDocument();
+      });
+    });
+
+    // Once answered, the row is where the parent corrects the unit too. That correction must win,
+    // even when the parent then is not sure how much.
     it('should drop the model unit once the parent switches the row to another unit', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);

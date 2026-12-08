@@ -8,7 +8,7 @@ import { PhotoLines } from './PhotoLines';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
-import { fitsFood, type AmountFood } from '../../utils/voice-meal-amount';
+import { fittingUnits, type AmountFood } from '../../utils/voice-meal-amount';
 import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
@@ -18,7 +18,6 @@ import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEM
 import type {
   Acceptance,
   Food,
-  FoodUnit,
   MealItem,
   MealSlot,
   Reaction,
@@ -27,8 +26,6 @@ import type {
 } from '../../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../../types/voice-meal';
 import styles from '../EventModal.module.css';
-
-const UNITS = ['tsp', 'g', 'ml', 'piece'] as const satisfies readonly FoodUnit[];
 
 /** What she ate, short enough for one row of a phone: the full labels show on the row itself. */
 const ACCEPTANCES = ['all', 'most', 'half', 'taste', 'refused'] as const satisfies readonly Acceptance[];
@@ -267,7 +264,7 @@ export function MealFields({
               gramsPerPiece: food?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.product?.gramsPerPiece ?? undefined,
               ...(seed ? { seed: true as const } : {}),
             };
-            const units = UNITS.filter((unit) => unit === item.unit || fitsFood(unit, fitFood));
+            const units = fittingUnits(fitFood, item.unit);
             const gramsPerPiece = food?.gramsPerPiece ?? item.product?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.pieceGrams;
             const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
             const askWeight = item.unit === 'piece' && !seed && !weightKnown;

@@ -35,6 +35,13 @@ export function fitsFood(unit: FoodUnit, food: AmountFood | undefined): boolean 
   return true;
 }
 
+const FOOD_UNITS = ['tsp', 'g', 'ml', 'piece'] as const satisfies readonly FoodUnit[];
+
+/** The units the amount of a food can be switched to, in the switch's order, and always `own`: an old row shows its unit. */
+export function fittingUnits(food: AmountFood | undefined, own?: FoodUnit): FoodUnit[] {
+  return FOOD_UNITS.filter((unit) => unit === own || fitsFood(unit, food));
+}
+
 /** The amount when it is usable for the food, null when it must be asked. */
 export function validAmount(quantity: number | null, unit: FoodUnit | null, food: AmountFood | undefined): Amount | null {
   if (quantity === null || unit === null || !fitsFood(unit, food)) return null;

@@ -1296,7 +1296,7 @@ describe('toVoiceDraft', () => {
       it('should carry the unit and noun on its Add choice', () => {
         const d = toVoiceDraft(res({ items: [newBiscuits()] }), fresh);
         expect(addOf(d)).toEqual({
-          isNew: true, foodId: 'oat-biscuits', name: 'oat biscuits', label: 'Add “oat biscuits”', unit: 'piece', pieceName: BISCUIT,
+          isNew: true, foodId: 'oat-biscuits', name: 'oat biscuits', label: 'Add “oat biscuits”', unit: 'piece', pieceName: BISCUIT, unitFromModel: true,
         });
       });
 
@@ -1399,6 +1399,30 @@ describe('toVoiceDraft', () => {
       }), ctx({ catalog: [learned] }));
       expect(d.questions[0]).toMatchObject({ unit: 'tsp', food: { unit: 'tsp' } });
       expect(d.questions[0].food).not.toHaveProperty('pieceName');
+      expect(d.questions[0].food).not.toHaveProperty('unitFromModel');
+    });
+
+    // The question offers the parent a unit switch only over the model's judgment, never over the food's own unit.
+    describe('which unit is the model judgment', () => {
+      const asked = (items: VoiceMealResponseItem[], c = told) => toVoiceDraft(res({ items }), c).questions[0];
+
+      it('should mark the unit the model gave a new food', () => {
+        expect(addOf(toVoiceDraft(res({ items: [newBiscuits({ foodUnit: 'tsp', pieceName: null })] }), ctx()))).toMatchObject({ unit: 'tsp', unitFromModel: true });
+      });
+
+      it('should mark the unit the model gave a family food with no unit yet', () => {
+        const q = asked([item({ heard: 'des biscuits', foodId: 'oat-biscuits', foodUnit: 'tsp', pieceName: null, quantity: null, unit: null })]);
+        expect(q.food).toMatchObject({ unit: 'tsp', unitFromModel: true });
+      });
+
+      it('should not mark a seed food unit', () => {
+        const q = asked([item({ heard: 'du senbei', foodId: 'yasai-haihain', foodUnit: 'ml', pieceName: null, quantity: null, unit: null })]);
+        expect(q.food).not.toHaveProperty('unitFromModel');
+      });
+
+      it('should not mark a food the model gave no unit', () => {
+        expect(addOf(toVoiceDraft(res({ items: [newBiscuits({ foodUnit: null, pieceName: null })] }), ctx()))).not.toHaveProperty('unitFromModel');
+      });
     });
 
     // The seed is the single source of a seed food's unit and noun.
@@ -1637,18 +1661,20 @@ describe('toVoiceDraft for photos', () => {
         const d = toVoiceDraft(res({ items: [told(drink)] }), photo());
         expect(addChoice(d)).toMatchObject({ unit: 'ml' });
         expect(addChoice(d)).not.toHaveProperty('pieceName');
+        expect(addChoice(d)).not.toHaveProperty('unitFromModel');
       });
 
       it("should name the pieces of a product its label counts, with the label's weight", () => {
         const d = toVoiceDraft(res({ items: [told(product())] }), photo());
         expect(addChoice(d)).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7, pieceName: { one: 'cracker', other: 'crackers' } });
+        expect(addChoice(d)).not.toHaveProperty('unitFromModel');
       });
 
       // The reported biscuits, read from their pack: a label per 100 g gives no piece weight.
       it('should count a product whose label gives no piece weight in the unit the model gave', () => {
         const unweighed = product({ unit: undefined, gramsPerPiece: null });
         const d = toVoiceDraft(res({ items: [told(unweighed)] }), photo());
-        expect(addChoice(d)).toMatchObject({ unit: 'piece', pieceName: { one: 'cracker', other: 'crackers' }, fromLabel: true });
+        expect(addChoice(d)).toMatchObject({ unit: 'piece', pieceName: { one: 'cracker', other: 'crackers' }, fromLabel: true, unitFromModel: true });
         expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
         const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
         expect(amountUnit(asked)).toBe('piece');

@@ -236,6 +236,36 @@ describe('answerQuestion — how a family food is given, kept on its row', () =>
     expect(done).not.toHaveProperty('pieceName');
   });
 
+  // The parent's unit overrides the model's, as on a row whose unit is switched: the model's is never taught.
+  describe('when the parent answers in another unit than the model gave', () => {
+    const cakes: FoodChoice = { ...biscuits, foodId: 'rice-cakes', name: 'Rice cakes', label: 'Add “Rice cakes”', unit: 'tsp', unitFromModel: true };
+
+    it('should drop the model unit from a row with an amount', () => {
+      expect(answerQuestion(asked(cakes), { type: 'amount', quantity: 2, unit: 'piece' }).done).toEqual({
+        foodId: 'rice-cakes', name: 'Rice cakes', quantity: 2, unit: 'piece', acceptance: 'all',
+      });
+    });
+
+    it('should drop the model noun with it', () => {
+      expect(answerQuestion(asked(biscuits), { type: 'amount', quantity: 1, unit: 'tsp' }).done).toEqual({
+        foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 1, unit: 'tsp', acceptance: 'all',
+      });
+    });
+
+    it.each([
+      ['unknown', {}],
+      ['refused', { acceptance: 'refused' as const }],
+    ] as const)('should keep the unit picked on a %s row, and teach nothing from the model', (type, extra) => {
+      expect(answerQuestion(asked(cakes), { type, unit: 'piece' }).done).toEqual({
+        foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', ...extra, amountUnknown: true,
+      });
+    });
+
+    it('should keep the model unit when the parent picks it back', () => {
+      expect(answerQuestion(asked(cakes), { type: 'unknown', unit: 'tsp' }).done).toMatchObject({ unit: 'tsp', foodUnit: 'tsp' });
+    });
+  });
+
   it('should copy nothing from a seed food: the seed is its single source', () => {
     const egg: FoodChoice = { foodId: 'egg-whole-boiled', name: 'Whole egg', label: 'Whole egg', unit: 'piece', gramsPerPiece: 59.3, pieceName: { one: 'egg', other: 'eggs' }, seed: true };
     const done = answerQuestion(asked(egg), { type: 'amount', quantity: 1 / 3 }).done;

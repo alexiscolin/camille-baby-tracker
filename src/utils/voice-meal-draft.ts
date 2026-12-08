@@ -22,13 +22,13 @@ const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 const byUsageThenName = (a: CatalogEntry, b: CatalogEntry) =>
   b.usageCount - a.usageCount || a.name.localeCompare(b.name);
 
-type ToldFields = Pick<FoodChoice, 'unit' | 'pieceName'>;
+type ToldFields = Pick<FoodChoice, 'unit' | 'pieceName' | 'unitFromModel'>;
 
 /** How the model says the food is given (`foodUnit`), as choice fields: its noun only when counted. */
 function toldUnit(item: VoiceMealResponseItem): ToldFields {
   if (!item.foodUnit) return {};
   const pieceName = item.foodUnit === 'piece' && item.pieceName !== null ? pieceNameFrom(item.pieceName) : null;
-  return { unit: item.foodUnit, ...(pieceName ? { pieceName } : {}) };
+  return { unit: item.foodUnit, unitFromModel: true, ...(pieceName ? { pieceName } : {}) };
 }
 
 /** The model's unit for the catalog food it named (`food`), only for that food. */
@@ -257,6 +257,7 @@ function newFoodFields(item: VoiceMealResponseItem): Partial<FoodChoice> {
   return {
     ...fromLabel,
     ...(unit ? { unit } : {}),
+    ...(!fromLabel.unit && told.unitFromModel ? { unitFromModel: true } : {}),
     ...(unit === 'piece' && told.pieceName ? { pieceName: told.pieceName } : {}),
   };
 }

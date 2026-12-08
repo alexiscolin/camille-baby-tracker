@@ -31,8 +31,10 @@ export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | nu
  * `product`: a new food read from its pack (photos), created with its label on Save. `fromLabel`:
  * counted from a pack label, so never in pieces without a piece weight.
  * `scale`: photos only, the line its row joins once picked, at `factor` (default 1) times its `one`.
+ * `unitFromModel`: `unit` is the model's judgment (a new food, or a family food with no unit yet),
+ * not the seed's, its label's or one the family gave: the parent may switch it, and the switch wins.
  */
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: NaturalUnit; gramsPerPiece?: number; pieceName?: PieceName; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number }
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: NaturalUnit; gramsPerPiece?: number; pieceName?: PieceName; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number; unitFromModel?: true }
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;
@@ -47,8 +49,11 @@ export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: 
 /** `saidAt`: when the words were complete (recording stopped, Analyse tapped), the anchor of a relative day; `now`: when the answer came, for the "later than now" check. */
 /** `stage`: photos only, her weaning stage at the meal, which plausible amounts are sized for. */
 export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date; stage?: WeaningStage }
-/** `amount`: what she ate, in `unit` when the question did not know it. `refused`: served, not eaten. `unknown`: eaten, no amount known. */
-export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number; unit?: FoodUnit } | { type: 'refused' } | { type: 'unknown' } | { type: 'remove' };
+/**
+ * `amount`: what she ate, in `unit` when the question did not know it or the parent picked another.
+ * `refused`: served, not eaten. `unknown`: eaten, no amount known. Their `unit`: one the parent picked.
+ */
+export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'amount'; quantity: number; unit?: FoodUnit } | { type: 'refused'; unit?: FoodUnit } | { type: 'unknown'; unit?: FoodUnit } | { type: 'remove' };
 export type VoiceInput = { kind: 'audio'; blob: Blob; mimeType: string } | { kind: 'text'; text: string };
 /** Photos already re-encoded (JPEG, no metadata), in the order picked. */
 export type PhotoInput = { kind: 'images'; images: Blob[] };

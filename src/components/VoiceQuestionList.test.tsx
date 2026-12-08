@@ -194,6 +194,54 @@ describe('VoiceQuestionList', () => {
     });
   });
 
+  // « des galettes de riz », spooned by the model: the parent corrects it on the question itself.
+  describe('a unit the model judged', () => {
+    const cakes: FoodChoice = { foodId: 'rice-cakes', name: 'Rice cakes', label: 'Add “Rice cakes”', isNew: true, unit: 'tsp', unitFromModel: true };
+    const riceCakes: VoiceQuestion = { id: 'q-cakes', heard: 'des galettes de riz', food: cakes, amountOpen: true, unit: 'tsp' };
+    const CAKES_LINE = '« des galettes de riz » · Rice cakes — how much did she eat?';
+    const cakesGroup = () => within(screen.getByRole('group', { name: CAKES_LINE }));
+
+    it('should offer every unit that fits, the model one chosen', () => {
+      render(<VoiceQuestionList questions={[riceCakes]} onAnswer={vi.fn()} />);
+      const unit = cakesGroup().getByRole('combobox', { name: 'Unit' });
+      expect(unit).toHaveValue('tsp');
+      expect(within(unit).getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['tsp', 'g', 'ml', 'piece']);
+    });
+
+    it('should answer in the unit the parent picks over it', async () => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      render(<VoiceQuestionList questions={[riceCakes]} onAnswer={onAnswer} />);
+      await user.selectOptions(cakesGroup().getByRole('combobox', { name: 'Unit' }), 'piece');
+      expect(cakesGroup().getAllByRole('button').map((b) => b.textContent)).toEqual(['½', '1', '2', '3', '4', '5', 'Not sure', 'Refused', 'Remove']);
+      await user.click(cakesGroup().getByRole('button', { name: '2' }));
+      expect(onAnswer).toHaveBeenCalledWith('q-cakes', { type: 'amount', quantity: 2, unit: 'piece' });
+    });
+
+    it.each([
+      ['Not sure', 'unknown'],
+      ['Refused', 'refused'],
+    ] as const)('should say the unit picked with %s', async (button, type) => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      render(<VoiceQuestionList questions={[riceCakes]} onAnswer={onAnswer} />);
+      await user.selectOptions(cakesGroup().getByRole('combobox', { name: 'Unit' }), 'piece');
+      await user.click(cakesGroup().getByRole('button', { name: button }));
+      expect(onAnswer).toHaveBeenCalledWith('q-cakes', { type, unit: 'piece' });
+    });
+
+    // The seed's unit, a label's and one the family already gave are the food's own: shown alone, as before.
+    it.each([
+      ['a seed food', { ...whole, unit: 'piece', gramsPerPiece: 59.3, pieceName: { one: 'egg', other: 'eggs' } }],
+      ['a label product', { ...cakes, unit: 'piece', gramsPerPiece: 1.7, fromLabel: true, unitFromModel: undefined }],
+      ['a family food with its unit', { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits', unit: 'piece' }],
+    ] as const)('should offer no unit menu for %s', (_name, food: FoodChoice) => {
+      render(<VoiceQuestionList questions={[{ ...riceCakes, food, unit: 'piece' }]} onAnswer={vi.fn()} />);
+      const group = screen.getByRole('group', { name: /how much did she eat\?$/ });
+      expect(within(group).queryByRole('combobox')).not.toBeInTheDocument();
+    });
+  });
+
   it('should not carry a chosen unit over to another question', async () => {
     const user = userEvent.setup();
     const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
