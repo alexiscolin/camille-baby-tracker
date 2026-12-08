@@ -1173,6 +1173,35 @@ describe('EventModal — dictating a meal', () => {
       expect(Object.keys(savedMeal().items[0]).sort()).toEqual(['amountUnknown', 'firstTry', 'foodId', 'name', 'quantity', 'unit']);
     });
 
+    // The question asked « biscuits »: the row it becomes says it too, before the food is saved.
+    it('should name the pieces of the new food on its row', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      await addOatBiscuits(user);
+      await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
+
+      expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).toHaveTextContent('2 biscuits');
+    });
+
+    // The question offers no unit switch: the row is where the parent corrects a wrong model unit.
+    // That correction must win, even when the parent then is not sure how much.
+    it('should drop the model unit once the parent switches the row to another unit', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      await addOatBiscuits(user);
+      await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
+
+      await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+      await user.selectOptions(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('combobox', { name: 'Unit' }), 'tsp');
+      await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Not sure' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
+      // Not sure teaches no unit (PR A): neither the model's pieces nor the spoons switched to.
+      expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
+      expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
+    });
+
     it('should teach a family food with no unit yet its unit and noun, even when not sure how much', async () => {
       mockFoods.list = [familyFood('oat-biscuits')];
       try {

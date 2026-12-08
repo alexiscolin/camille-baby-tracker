@@ -285,8 +285,9 @@ function newFoodId(
 }
 
 /**
- * A product read from its pack is counted in pieces of its label's weight, in millilitres for a
- * drink, else spooned. Counted from its label, it is never counted in pieces without a weight.
+ * A product read from its pack is counted in pieces of its label's weight, or in millilitres for a
+ * drink. Otherwise its label gives it no unit: it takes the one the model judged, else the parent
+ * is asked; counted in pieces without a weight, its piece weight is then asked on its row.
  */
 function productFields(product: ProductLabel | undefined): Pick<FoodChoice, 'unit' | 'gramsPerPiece' | 'fromLabel' | 'product'> {
   if (!product) return {};

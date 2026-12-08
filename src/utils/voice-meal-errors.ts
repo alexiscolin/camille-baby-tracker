@@ -106,6 +106,20 @@ const REQUEST_FAILED = 'Error fetching from';
  */
 const APP_CHECK_REFUSED = /\b40[34] error\. Attempts allowed|HTTP status: 40[34]\./;
 
+/** The API's own words for a response schema it cannot serve (#60). */
+const SCHEMA_TOO_LARGE = /too many states/i;
+
+/**
+ * The API refused the response schema itself: a 400 whose message says « …has too many states for
+ * serving » (#60). Every request with that schema fails the same way, Retry included. @firebase/ai
+ * 2.13 throws it as code 'fetch-error' with the status in customErrorData and the API's message in its own.
+ */
+export function isSchemaTooLarge(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const message = (err as { message?: unknown }).message;
+  return httpStatus(err) === 400 && typeof message === 'string' && SCHEMA_TOO_LARGE.test(message);
+}
+
 /**
  * Built from what @firebase/ai 2.13 throws (makeRequest, dist/esm/index.esm.js): an HTTP error
  * carries its status (code 'fetch-error'); anything that fails before a response, App Check

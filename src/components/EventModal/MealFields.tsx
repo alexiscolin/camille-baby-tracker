@@ -257,7 +257,8 @@ export function MealFields({
             const hintId = `${baseId}-hint-${index}`;
             const food = foodById.get(item.foodId);
             const seed = seedById.get(item.foodId);
-            const pieceName = food?.pieceName ?? seed?.pieceName;
+            // A dictated food not saved yet has no catalog row: the noun its question was asked in.
+            const pieceName = food?.pieceName ?? seed?.pieceName ?? item.pieceName;
             const unanswered = isUnanswered(item);
             // Every unit that fits the food (an egg is never poured), from the catalog, else the seed,
             // else a photo or pack product's own label; and always the row's own unit, so an old row shows it.
@@ -287,7 +288,10 @@ export function MealFields({
                   {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
                   {...(pieceName ? { pieceName } : {})}
                   onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
-                  onUnit={(unit) => patchItem(index, { unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined })}
+                  // The parent's unit overrides the one the model gave: it is never taught to the food after this.
+                  onUnit={(unit) => patchItem(index, {
+                    unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
+                  })}
                   // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
                   onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
                 />

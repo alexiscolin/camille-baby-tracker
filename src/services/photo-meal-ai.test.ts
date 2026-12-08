@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
     model,
     generateContent,
     getVoiceAI: vi.fn(async () => ai),
-    getGenerativeModel: vi.fn(() => model),
+    getGenerativeModel: vi.fn<(...args: unknown[]) => typeof model>(() => model),
   };
 });
 
@@ -321,6 +321,76 @@ describe('analysePhotos', () => {
 
     expect(json.properties.items.items.properties).not.toHaveProperty('product');
     expect(json.properties.items.maxItems).toBe(20);
+  });
+});
+
+// As for dictation (#60): a schema the API refuses as too large would fail every photo request.
+describe('analysePhotos when the API refuses its schema as too large', () => {
+  const url = 'https://firebasevertexai.googleapis.com/v1beta/projects/p/models/m:generateContent';
+  const refusal = async (status = 400, text = 'The specified schema produces a constraint that has too many states for serving.') => {
+    const { AIError } = await import('firebase/ai');
+    return new AIError('fetch-error', `Error fetching from ${url}: [${status} Bad Request] ${text}`, { status, statusText: 'Bad Request' });
+  };
+  const itemFieldsOfRequest = (n: number): string[] => {
+    const model = mocks.generateContent.mock.contexts[n];
+    const built = mocks.getGenerativeModel.mock.results.findIndex((r) => r.value === model);
+    const params = mocks.getGenerativeModel.mock.calls[built][1] as { generationConfig: { responseSchema: unknown } };
+    const json = JSON.parse(JSON.stringify(params.generationConfig.responseSchema)) as {
+      properties: { items: { items: { properties: Record<string, unknown> } } };
+    };
+    return Object.keys(json.properties.items.items.properties);
+  };
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    mocks.getGenerativeModel.mockImplementation(() => ({ generateContent: mocks.generateContent }));
+    mocks.generateContent.mockResolvedValue(reply(VALID));
+  });
+
+  afterEach(() => {
+    // No queued answer may reach another test, and later tests get the one shared model again.
+    mocks.generateContent.mockReset();
+    mocks.getGenerativeModel.mockImplementation(() => mocks.model);
+  });
+
+  it('should send the same photos once more without foodUnit and pieceName, keeping the rest of its schema', async () => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal());
+    const { analysePhotos } = await load();
+
+    const { response } = await analysePhotos([jpeg()], CATALOG);
+
+    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+    expect(requestOf(1)).toEqual(requestOf(0));
+    expect(signalOf(1)).toBe(signalOf(0));
+    expect(itemFieldsOfRequest(0)).toContain('foodUnit');
+    expect(itemFieldsOfRequest(1)).toEqual([
+      'heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product', 'pack', 'packContent', 'share',
+    ]);
+    expect(response.items).toHaveLength(2);
+  });
+
+  it('should send later photos of the session with the reduced schema at once', async () => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal());
+    const { analysePhotos } = await load();
+    await analysePhotos([jpeg()], CATALOG);
+
+    await analysePhotos([jpeg()], CATALOG);
+
+    expect(mocks.generateContent).toHaveBeenCalledTimes(3);
+    expect(itemFieldsOfRequest(2)).not.toContain('foodUnit');
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['another 400', 400, 'Invalid JSON payload received.'],
+    ['a 500', 500, 'The specified schema produces a constraint that has too many states for serving.'],
+  ])('should not send %s again', async (_name, status, text) => {
+    mocks.generateContent.mockRejectedValueOnce(await refusal(status, text));
+    const { analysePhotos } = await load();
+
+    await expect(analysePhotos([jpeg()], CATALOG)).rejects.toThrow(text);
+    expect(mocks.generateContent).toHaveBeenCalledTimes(1);
   });
 });
 

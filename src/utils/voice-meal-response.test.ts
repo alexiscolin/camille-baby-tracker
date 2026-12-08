@@ -136,7 +136,7 @@ describe('parseVoiceMealResponse', () => {
   // « un tiers d'œuf » arrives as 0.33: it must print ⅓ and press the ⅓ chip, which compare exactly.
   describe('a spoken fraction of a piece', () => {
     it.each([
-      [0.33, 1 / 3], [0.333, 1 / 3], [0.5, 1 / 2], [0.25, 1 / 4], [0.67, 2 / 3], [0.66, 2 / 3], [0.75, 3 / 4],
+      [0.33, 1 / 3], [0.333, 1 / 3], [0.5, 1 / 2], [0.25, 1 / 4], [0.67, 2 / 3], [0.66, 2 / 3], [0.75, 3 / 4], [1.33, 1 + 1 / 3],
     ])('should land %s piece on the exact fraction', (quantity, exact) => {
       const r = parseVoiceMealResponse({ ...base, items: [{ ...item, quantity, unit: 'piece' }] });
       expect(r?.items[0].quantity).toBe(exact);

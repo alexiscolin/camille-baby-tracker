@@ -37,12 +37,14 @@ export function sameQuantity(a: number, b: number): boolean {
 const SNAP_TOLERANCE = 0.02;
 
 /**
- * A fraction written as a decimal (« un tiers d'œuf » → 0.33), as the exact one it names: it then
- * prints ⅓ and its chip is pressed, both of which compare exactly. Any other quantity as it is.
+ * A fraction written as a decimal (« un tiers d'œuf » → 0.33, « un œuf et un tiers » → 1.33), as the
+ * exact one it names: the whole part plus the exact fraction. It then prints ⅓ and its chip is
+ * pressed, both of which compare exactly. Any other quantity as it is.
  */
 export function snapFraction(quantity: number): number {
-  const fraction = FRACTIONS.find((f) => Math.abs(quantity - f.value) <= SNAP_TOLERANCE);
-  return fraction ? fraction.value : quantity;
+  const whole = Math.floor(quantity);
+  const fraction = FRACTIONS.find((f) => Math.abs(quantity - whole - f.value) <= SNAP_TOLERANCE);
+  return fraction ? whole + fraction.value : quantity;
 }
 
 /** A quantity as a parent writes it: « 1½ », « ⅓ », « 0.4 », « 12.35 ». */

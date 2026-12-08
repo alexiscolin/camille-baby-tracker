@@ -1,6 +1,5 @@
-import { getGenerativeModel, Schema, ThinkingLevel, type GenerativeModel, type InlineDataPart } from 'firebase/ai';
-import { getVoiceAI } from './ai-client';
-import { mealItemsSchema, toBase64, VOICE_MAX_OUTPUT_TOKENS, VOICE_MODEL } from './voice-meal-ai';
+import { getGenerativeModel, Schema, ThinkingLevel, type InlineDataPart } from 'firebase/ai';
+import { mealItemsSchema, toBase64, VOICE_MAX_OUTPUT_TOKENS, VOICE_MODEL, withSchemaFallback } from './voice-meal-ai';
 import { FOOD_GROUPS } from '../types/food';
 import type { PhotoAnalysis } from '../types/voice-meal';
 import { ALLERGENS } from '../utils/allergens';
@@ -101,42 +100,40 @@ const PRODUCT_LABEL_SCHEMA = Schema.object({
   },
 });
 
-export const PHOTO_MEAL_SCHEMA = Schema.object({
-  properties: {
-    transcript: Schema.string(),
-    items: mealItemsSchema({
-      product: PRODUCT_LABEL_SCHEMA,
-      pack: Schema.string({ nullable: true }),
-      packContent: Schema.string({ nullable: true }),
-      share: Schema.number({ nullable: true }),
-    }, false),
-    labelAllergens: allergenList(),
-  },
-});
-
-let photoModel: GenerativeModel | undefined;
-
-/** The model once App Check is up; a failed start is not kept, so the next call starts over. */
-async function getPhotoModel(): Promise<GenerativeModel> {
-  if (photoModel) return photoModel;
-  const ai = await getVoiceAI();
-  photoModel ??= getGenerativeModel(ai, {
-    model: PHOTO_MODEL,
-    systemInstruction: PHOTO_MEAL_INSTRUCTIONS,
-    generationConfig: {
-      responseMimeType: 'application/json',
-      responseSchema: PHOTO_MEAL_SCHEMA,
-      maxOutputTokens: VOICE_MAX_OUTPUT_TOKENS,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+/** `foodUnit`: false leaves out how a food is given and its noun (the fallback schema). */
+function photoMealSchema(foodUnit: boolean) {
+  return Schema.object({
+    properties: {
+      transcript: Schema.string(),
+      items: mealItemsSchema({
+        product: PRODUCT_LABEL_SCHEMA,
+        pack: Schema.string({ nullable: true }),
+        packContent: Schema.string({ nullable: true }),
+        share: Schema.number({ nullable: true }),
+      }, { capped: false, foodUnit }),
+      labelAllergens: allergenList(),
     },
-  }, { timeout: PHOTO_REQUEST_TIMEOUT_MS });
-  return photoModel;
+  });
 }
+
+export const PHOTO_MEAL_SCHEMA = photoMealSchema(true);
+
+/** Built once App Check is up; with the reduced schema for the session once the full one is refused. */
+const photoModels = withSchemaFallback((ai, kind) => getGenerativeModel(ai, {
+  model: PHOTO_MODEL,
+  systemInstruction: PHOTO_MEAL_INSTRUCTIONS,
+  generationConfig: {
+    responseMimeType: 'application/json',
+    responseSchema: kind === 'full' ? PHOTO_MEAL_SCHEMA : photoMealSchema(false),
+    maxOutputTokens: VOICE_MAX_OUTPUT_TOKENS,
+    thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+  },
+}, { timeout: PHOTO_REQUEST_TIMEOUT_MS }));
 
 /** Loads reCAPTCHA and starts App Check early, so the first real call is faster. Never throws. */
 export function preparePhotoMeal(): void {
   // The real call reports the error when the parent actually sends something.
-  getPhotoModel().catch(() => {});
+  photoModels.model().catch(() => {});
 }
 
 /** The only text sent with the photos: the food list. */
@@ -154,8 +151,7 @@ async function toRequest(images: Blob[], catalogLines: string): Promise<[string,
 
 async function analyse(images: Blob[], catalogLines: string, signal: AbortSignal): Promise<PhotoAnalysis> {
   const request = await toRequest(images, catalogLines);
-  const model = await getPhotoModel();
-  const result = await model.generateContent(request, { signal });
+  const result = await photoModels.generate((model) => model.generateContent(request, { signal }));
   const response = parsePhotoMealResponse(result.response.text());
   if (!response) throw new BadResponseError();
   const usage = result.response.usageMetadata;
