@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { FoodUnit, PieceName } from '../types/food';
 import { chipsFor, formatQuantity, parseQuantity, sameQuantity } from '../utils/amount-format';
 import { keepFocus } from '../utils/keep-focus';
+import { SegmentedControl } from './SegmentedControl';
 import styles from './AmountPicker.module.css';
 
 export interface AmountPickerProps {
@@ -11,7 +12,7 @@ export interface AmountPickerProps {
   unit: FoodUnit | null;
   /** null: nothing chosen yet. */
   quantity: number | null;
-  /** Units offered in the switch; a single unit shows no switch. */
+  /** Units offered in the switch, one tap each; a single unit shows no switch. */
   units: readonly FoodUnit[];
   gramsPerPiece?: number;
   pieceName?: PieceName;
@@ -68,8 +69,9 @@ export function AmountPicker({
       aria-label={`${name} amount`}
       className={styles.picker}
       onBlur={(e) => {
-        // Moving within the picker is not leaving it: the unit select, or Not sure reached by keyboard.
-        // Chips and Not sure never take focus when pressed (keepFocus), so their tap decides alone.
+        // Moving within the picker is not leaving it: a unit, a chip or Not sure reached by keyboard.
+        // Units, chips and Not sure never take focus when pressed (keepFocus), so their tap decides
+        // alone: « 20 » typed, then g tapped, never records 20 tsp on the way.
         if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
         commit();
       }}
@@ -89,6 +91,17 @@ export function AmountPicker({
         </div>
       ) : (
         <>
+          {/* How before how much: the chips below are this unit's. Tapping the chosen unit again keeps the amount. */}
+          {units.length > 1 && (
+            <SegmentedControl<FoodUnit>
+              label="Unit"
+              keepFocus
+              options={units}
+              value={unit}
+              onChange={(next) => next !== unit && onUnit(next)}
+              labels={Object.fromEntries(units.map((u) => [u, unitLabel(u)]))}
+            />
+          )}
           <div className={styles.chips}>
             {chipsFor(unit, gramsPerPiece).map((chip) => (
               <button
@@ -123,22 +136,7 @@ export function AmountPicker({
                 commit();
               }}
             />
-            {units.length > 1 ? (
-              <select
-                aria-label="Unit"
-                className={styles.select}
-                value={unit}
-                onChange={(e) => onUnit(e.target.value as FoodUnit)}
-              >
-                {units.map((u) => (
-                  <option key={u} value={u}>
-                    {unitLabel(u)}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className={styles.unit}>{unitLabel(unit)}</span>
-            )}
+            <span className={styles.unit}>{unitLabel(unit)}</span>
           </div>
           {invalid && (
             <p id={hintId} className={styles.hint}>

@@ -95,8 +95,9 @@ function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
   const unit = chosen ?? amountUnit(q);
   const units = q.food.unitFromModel ? fittingUnits({ ...q.food, unit: undefined }) : unit ? [unit] : [];
   const picked = chosen ? { unit: chosen } : {};
+  // One block under the question, spanning it: left to the grid, the picker fell into the Remove column.
   return (
-    <>
+    <div className={styles.answer}>
       <AmountPicker
         name={foodName(q.food)}
         unit={unit}
@@ -114,7 +115,7 @@ function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
           Refused
         </button>
       </div>
-    </>
+    </div>
   );
 }
 

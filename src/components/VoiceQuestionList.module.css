@@ -74,6 +74,20 @@
  * answers, set off by a rule on its left like a note on the pack. A line that must not be missed
  * (it won't count, its allergens are unknown) is in the text colour, not the quiet one.
  */
+/* An amount question's picker and Refused, on the row a choice question gives its options. */
+.answer {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+
+.answer .options {
+  padding-right: 0;
+}
+
 .card {
   grid-column: 1 / -1;
   grid-row: 3;

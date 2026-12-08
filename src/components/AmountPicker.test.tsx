@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { AmountPicker, type AmountPickerProps } from './AmountPicker';
@@ -132,15 +132,57 @@ describe('AmountPicker', () => {
     expect(props.onUnit).toHaveBeenCalledWith('piece');
   });
 
-  it('should switch units from the select', async () => {
+  // One tap, never a menu: a menu takes two, and its width crushed the amount field to nothing.
+  it('should switch units with one tap on a button, never a menu', async () => {
     const props = setup();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'tsp');
+    const units = screen.getByRole('group', { name: 'Unit' });
+    expect(within(units).getAllByRole('button').map((b) => b.textContent)).toEqual(['pieces', 'tsp']);
+    expect(within(units).getByRole('button', { name: 'pieces' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    await userEvent.click(within(units).getByRole('button', { name: 'tsp' }));
+    expect(props.onUnit).toHaveBeenCalledTimes(1);
     expect(props.onUnit).toHaveBeenCalledWith('tsp');
+  });
+
+  it('should ask how before how much: the unit buttons come before the amount chips', () => {
+    setup();
+    const tsp = within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'tsp' });
+    expect(tsp.compareDocumentPosition(screen.getByRole('button', { name: '½' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('should leave the amount alone when the chosen unit is tapped again', async () => {
+    const props = setup({ quantity: 0.5 });
+    await userEvent.click(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'pieces' }));
+    expect(props.onUnit).not.toHaveBeenCalled();
+  });
+
+  // « 20 », then the parent sees tsp and taps g: 20 tsp must never be recorded on the way.
+  it('should not record the typed number in the old unit when another unit is tapped', async () => {
+    const user = userEvent.setup();
+    const props = setup({ unit: 'tsp', units: ['tsp', 'g'], gramsPerPiece: undefined });
+    await user.type(screen.getByRole('textbox'), '20');
+    await user.click(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'g' }));
+    expect(props.onUnit).toHaveBeenCalledWith('g');
+    expect(props.onAmount).not.toHaveBeenCalled();
+  });
+
+  it('should not take focus from the field when a unit is pressed', () => {
+    setup();
+    for (const name of ['pieces', 'tsp']) {
+      const button = within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name });
+      expect(fireEvent.mouseDown(button), name).toBe(false);
+    }
   });
 
   it('should not show a switch for a single unit', () => {
     setup({ units: ['piece'] });
+    expect(screen.queryByRole('group', { name: 'Unit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('should name the unit beside the field, so a typed number reads as an amount', () => {
+    setup({ unit: 'g', units: ['tsp', 'g'], gramsPerPiece: undefined });
+    expect(screen.getByRole('textbox').parentElement).toHaveTextContent(/^g$/);
   });
 
   it('should answer not sure', async () => {
@@ -175,7 +217,7 @@ describe('AmountPicker', () => {
   it('should name the unit when there is no switch', () => {
     setup({ units: ['ml'], unit: 'ml', gramsPerPiece: undefined });
     expect(screen.getByText('ml')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Unit' })).not.toBeInTheDocument();
   });
 
   it('should clear typed text when a chip is tapped, and record the chip alone', async () => {

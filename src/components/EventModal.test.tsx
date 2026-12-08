@@ -1143,7 +1143,10 @@ describe('EventModal — dictating a meal', () => {
         .getByRole('button', { name: 'Add “Oat biscuits”' }));
       // Asked in biscuits at once: never « Pieces / Spoons / ml » first.
       expect(within(amountQuestion()).queryByRole('button', { name: 'Pieces' })).not.toBeInTheDocument();
-      expect(within(amountQuestion()).getByText('biscuits')).toBeInTheDocument();
+      // The field reads « __ biscuits », and biscuits is the unit lit among the model's.
+      expect(within(amountQuestion()).getByRole('textbox').parentElement).toHaveTextContent(/^biscuits$/);
+      expect(within(within(amountQuestion()).getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'biscuits' }))
+        .toHaveAttribute('aria-pressed', 'true');
     }
 
     it('should create a new food counted in its own noun, and save none of it on the meal', async () => {
@@ -1190,9 +1193,9 @@ describe('EventModal — dictating a meal', () => {
       async function addRiceCakesInPieces(user: ReturnType<typeof userEvent.setup>) {
         dictate(draftOf([said({ heard: 'des galettes de riz', newFoodName: 'Rice cakes', foodUnit: 'tsp', pieceName: null })]));
         await user.click(within(screen.getByRole('group', { name: CAKES })).getByRole('button', { name: 'Add “Rice cakes”' }));
-        const unit = within(amountQuestion()).getByRole('combobox', { name: 'Unit' });
-        expect(unit).toHaveValue('tsp');
-        await user.selectOptions(unit, 'piece');
+        const units = within(within(amountQuestion()).getByRole('group', { name: 'Unit' }));
+        expect(units.getByRole('button', { name: 'tsp' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(units.getByRole('button', { name: 'pieces' }));
       }
 
       it('should count them in pieces, and teach the food pieces from that amount', async () => {
@@ -1224,7 +1227,7 @@ describe('EventModal — dictating a meal', () => {
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
         dictate(draftOf([said({ heard: 'des fraises', foodId: 'strawberry', newFoodName: 'Strawberry', foodUnit: 'ml', pieceName: 'cup' })]));
         expect(within(amountQuestion()).getByText('strawberries')).toBeInTheDocument();
-        expect(within(amountQuestion()).queryByRole('combobox')).not.toBeInTheDocument();
+        expect(within(amountQuestion()).queryByRole('group', { name: 'Unit' })).not.toBeInTheDocument();
       });
     });
 
@@ -1237,7 +1240,7 @@ describe('EventModal — dictating a meal', () => {
       await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
 
       await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-      await user.selectOptions(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('combobox', { name: 'Unit' }), 'tsp');
+      await user.click(within(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'tsp' }));
       await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Not sure' }));
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1753,7 +1756,7 @@ describe('EventModal — dictating a meal', () => {
         const user = userEvent.setup();
         render(<EventModal {...baseProps} mode="edit" event={oldBiscuits()} />);
         await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'piece');
+        await user.click(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'pieces' }));
         await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
         await user.click(screen.getByRole('button', { name: /^update$/i }));
 
