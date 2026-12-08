@@ -3,7 +3,7 @@ import { parsePhotoMealResponse, parseVoiceMealResponse, shortLabels } from './v
 
 const item = {
   heard: 'okayu', foodId: 'f1', newFoodName: null, alternatives: ['a', 'b'],
-  quantity: 2, unit: 'tsp', acceptance: 'most',
+  quantity: 2, unit: 'tsp', acceptance: 'most', foodUnit: null, pieceName: null,
 };
 const base = {
   transcript: 'she ate okayu', mealSlot: 'lunch', time: '12:30', daysAgo: 0, weekday: 'monday',
@@ -84,6 +84,73 @@ describe('parseVoiceMealResponse', () => {
   it('should drop non-string alternatives', () => {
     const r = parseVoiceMealResponse({ ...base, items: [{ ...item, alternatives: ['a', 1, null, 'b', {}] }] });
     expect(r?.items[0].alternatives).toEqual(['a', 'b']);
+  });
+
+  describe('how a food is given and its noun', () => {
+    const biscuits = { ...item, foodId: null, newFoodName: 'Oat biscuits', quantity: null, unit: null };
+
+    it('should read foodUnit and pieceName', () => {
+      const r = parseVoiceMealResponse({ ...base, items: [{ ...biscuits, foodUnit: 'piece', pieceName: 'biscuit' }] });
+      expect(r?.items[0]).toMatchObject({ foodUnit: 'piece', pieceName: 'biscuit' });
+    });
+
+    it.each(['piece', 'tsp', 'ml'] as const)('should read foodUnit %s', (foodUnit) => {
+      expect(parseVoiceMealResponse({ ...base, items: [{ ...biscuits, foodUnit }] })?.items[0].foodUnit).toBe(foodUnit);
+    });
+
+    // An answer from before these fields, or a model that left them out, is still a meal.
+    it('should read an answer without them as null', () => {
+      const old: Record<string, unknown> = { ...item };
+      delete old.foodUnit;
+      delete old.pieceName;
+      const r = parseVoiceMealResponse({ ...base, items: [old] });
+      expect(r?.items[0]).toEqual({ ...item, foodUnit: null, pieceName: null });
+    });
+
+    it('should drop a foodUnit that is not a natural unit, never the meal', () => {
+      for (const foodUnit of ['g', 'cup', 1, true]) {
+        const r = parseVoiceMealResponse({ ...base, items: [{ ...biscuits, foodUnit, pieceName: 'biscuit' }] });
+        expect(r?.items[0].foodUnit, String(foodUnit)).toBeNull();
+      }
+    });
+
+    it('should keep a noun as written once trimmed and lower-cased', () => {
+      const r = parseVoiceMealResponse({ ...base, items: [{ ...biscuits, foodUnit: 'piece', pieceName: '  Biscuit ' }] });
+      expect(r?.items[0].pieceName).toBe('biscuit');
+    });
+
+    it('should drop a junk noun, never the meal', () => {
+      for (const pieceName of ['', '   ', '2 biscuits', 'a very long noun that keeps on going', 'one two three four', 3, {}]) {
+        const r = parseVoiceMealResponse({ ...base, items: [{ ...biscuits, foodUnit: 'piece', pieceName }] });
+        expect(r?.items[0].pieceName, JSON.stringify(pieceName)).toBeNull();
+        expect(r?.items[0].foodUnit).toBe('piece');
+      }
+    });
+
+    it('should read them on a photo answer too', () => {
+      const r = parsePhotoMealResponse({ transcript: 't', items: [{ ...biscuits, foodUnit: 'piece', pieceName: 'cracker' }], labelAllergens: [] });
+      expect(r?.items[0]).toMatchObject({ foodUnit: 'piece', pieceName: 'cracker' });
+    });
+  });
+
+  // « un tiers d'œuf » arrives as 0.33: it must print ⅓ and press the ⅓ chip, which compare exactly.
+  describe('a spoken fraction of a piece', () => {
+    it.each([
+      [0.33, 1 / 3], [0.333, 1 / 3], [0.5, 1 / 2], [0.25, 1 / 4], [0.67, 2 / 3], [0.66, 2 / 3], [0.75, 3 / 4],
+    ])('should land %s piece on the exact fraction', (quantity, exact) => {
+      const r = parseVoiceMealResponse({ ...base, items: [{ ...item, quantity, unit: 'piece' }] });
+      expect(r?.items[0].quantity).toBe(exact);
+    });
+
+    it.each([0.4, 1.5, 2])('should keep %s piece as said', (quantity) => {
+      const r = parseVoiceMealResponse({ ...base, items: [{ ...item, quantity, unit: 'piece' }] });
+      expect(r?.items[0].quantity).toBe(quantity);
+    });
+
+    it('should leave an amount in another unit as said', () => {
+      const r = parseVoiceMealResponse({ ...base, items: [{ ...item, quantity: 0.33, unit: 'tsp' }] });
+      expect(r?.items[0].quantity).toBe(0.33);
+    });
   });
 
   it('should not leak unknown keys', () => {

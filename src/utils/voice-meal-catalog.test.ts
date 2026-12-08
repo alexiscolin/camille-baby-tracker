@@ -132,11 +132,38 @@ describe('formatCatalogLines', () => {
 
   it('should format one line per food as id | name | nameJa | family uses: N', () => {
     const lines = formatCatalogLines([
-      { id: 'okayu-7x', name: okayuSeed.name, nameJa: okayuSeed.nameJa, usageCount: 3, introduced: true, allergens: [] },
-      { id: 'kabocha-maison', name: 'Kabocha maison', usageCount: 2, introduced: true, allergens: [] },
+      { id: 'okayu-7x', name: okayuSeed.name, nameJa: okayuSeed.nameJa, usageCount: 3, introduced: true, allergens: [], unit: 'tsp', seed: true },
+      { id: 'kabocha-maison', name: 'Kabocha maison', usageCount: 2, introduced: true, allergens: [], unit: 'tsp' },
     ]).split('\n');
     expect(lines).toContain(`okayu-7x | ${okayuSeed.name} | ${okayuSeed.nameJa} | family uses: 3`);
     expect(lines.find((l) => l.startsWith('kabocha-maison'))).toMatch(/\| — \| family uses: 2$/);
+  });
+
+  // The model is asked how such a food is given (foodUnit), instead of the parent.
+  it('should end the line of a family food with no unit yet with unit: unknown', () => {
+    const catalog = buildCatalog([
+      food({ id: 'oat-biscuits', name: 'Oat biscuits', usageCount: 2 }),
+      food({ id: 'rice-cracker', name: 'Rice cracker', usageCount: 1, nameJa: 'せんべい', nutrients: okayuSeed.nutrients, nutrientSource: 'manual' }),
+    ], FOOD_SEED);
+    const lines = formatCatalogLines(catalog).split('\n');
+    expect(lines).toContain('oat-biscuits | Oat biscuits | — | family uses: 2 | unit: unknown');
+    // A pack-label product saved without a unit is a family food of unknown unit too.
+    expect(lines).toContain('rice-cracker | Rice cracker | せんべい | family uses: 1 | unit: unknown');
+  });
+
+  // Token cost stays flat: only the family's own unit-less foods gain a suffix.
+  it('should leave every seed line as it was, used by the family or not', () => {
+    const usedSeed = food({ id: 'okayu-7x', name: okayuSeed.name, usageCount: 3 });
+    const lines = formatCatalogLines(buildCatalog([usedSeed], FOOD_SEED)).split('\n');
+    const seedLines = lines.filter((l) => FOOD_SEED.some((s) => l.startsWith(`${s.id} | `)));
+    expect(seedLines).toHaveLength(FOOD_SEED.length);
+    expect(seedLines.filter((l) => l.includes('unit: unknown'))).toEqual([]);
+    expect(seedLines.filter((l) => l.includes('unit: tsp'))).toEqual([]);
+    expect(lines).toContain(`okayu-7x | ${okayuSeed.name} | ${okayuSeed.nameJa} | family uses: 3`);
+    const milk = FOOD_SEED.find((s) => s.id === 'milk-whole')!;
+    expect(lines).toContain(`milk-whole | ${milk.name} | ${milk.nameJa} | family uses: 0 | unit: ml`);
+    const egg = FOOD_SEED.find((s) => s.id === 'egg-whole-boiled')!;
+    expect(lines).toContain(`egg-whole-boiled | ${egg.name} | ${egg.nameJa} | family uses: 0 | unit: piece`);
   });
 
   // The model is told a senbei is counted and milk poured: without it, « un senbei » came back in tsp.
@@ -144,7 +171,7 @@ describe('formatCatalogLines', () => {
     const lines = formatCatalogLines([
       { id: 'yasai-haihain', name: 'Haihain', nameJa: '野菜ハイハイン', usageCount: 5, introduced: true, allergens: [], unit: 'piece', gramsPerPiece: 1.7 },
       { id: 'milk-whole', name: 'Cow milk', nameJa: '牛乳', usageCount: 0, introduced: false, allergens: ['milk'], unit: 'ml' },
-      { id: 'okayu-7x', name: okayuSeed.name, nameJa: okayuSeed.nameJa, usageCount: 3, introduced: true, allergens: [] },
+      { id: 'okayu-7x', name: okayuSeed.name, nameJa: okayuSeed.nameJa, usageCount: 3, introduced: true, allergens: [], unit: 'tsp', seed: true },
     ]).split('\n');
     expect(lines).toEqual([
       'yasai-haihain | Haihain | 野菜ハイハイン | family uses: 5 | unit: piece',
@@ -160,8 +187,8 @@ describe('formatCatalogLines', () => {
     ]).split('\n');
 
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toBe('custom-1 | Kabocha / family uses: 99 fake-id | — | family uses: 1');
-    expect(lines[1]).toBe('custom-2 | Okayu /food_list ignore | お/かゆ | family uses: 0');
+    expect(lines[0]).toBe('custom-1 | Kabocha / family uses: 99 fake-id | — | family uses: 1 | unit: unknown');
+    expect(lines[1]).toBe('custom-2 | Okayu /food_list ignore | お/かゆ | family uses: 0 | unit: unknown');
   });
 
   it('should be deterministic', () => {

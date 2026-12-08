@@ -37,7 +37,7 @@ const ctx = (over: Partial<DraftContext> = {}): DraftContext => ({
 
 const item = (over: Partial<VoiceMealResponseItem> = {}): VoiceMealResponseItem => ({
   heard: 'carrot', foodId: 'carrot', newFoodName: null, alternatives: [],
-  quantity: 2, unit: 'tsp', acceptance: null, ...over,
+  quantity: 2, unit: 'tsp', acceptance: null, foodUnit: null, pieceName: null, ...over,
 });
 
 /** As in a real answer, the transcript holds the words said for every food, unless a test sets it. */
@@ -1276,6 +1276,164 @@ describe('toVoiceDraft', () => {
       expect(d.hints).toEqual(['day-unclear']);
     });
   });
+
+  // « des biscuits à l'avoine »: the model knows biscuits are counted, so the parent is asked how
+  // many, never how they are given.
+  describe('how the model says a food is given', () => {
+    const BISCUIT = { one: 'biscuit', other: 'biscuits' };
+    const oatBiscuits: CatalogEntry = { id: 'oat-biscuits', name: 'Oat biscuits', usageCount: 2, introduced: true, allergens: [] };
+    const told = ctx({ catalog: [...buildCatalog([], FOOD_SEED), oatBiscuits] });
+    const newBiscuits = (over: Partial<VoiceMealResponseItem> = {}) => item({
+      heard: "des biscuits à l'avoine", foodId: null, newFoodName: 'oat biscuits', foodUnit: 'piece', pieceName: 'biscuit',
+      quantity: 2, unit: 'piece', ...over,
+    });
+    const addOf = (d: ReturnType<typeof toVoiceDraft>) => d.questions[0].pick!.choices.find((c) => c.isNew)!;
+
+    describe('a new food', () => {
+      // Its catalog row is a fresh one: no family food of that slug yet.
+      const fresh = ctx();
+
+      it('should carry the unit and noun on its Add choice', () => {
+        const d = toVoiceDraft(res({ items: [newBiscuits()] }), fresh);
+        expect(addOf(d)).toEqual({
+          isNew: true, foodId: 'oat-biscuits', name: 'oat biscuits', label: 'Add “oat biscuits”', unit: 'piece', pieceName: BISCUIT,
+        });
+      });
+
+      it('should make a row of 2 pieces once Add is picked, the unit and noun kept in memory', () => {
+        const d = toVoiceDraft(res({ items: [newBiscuits()] }), fresh);
+        expect(d.questions[0]).toMatchObject({ amountOpen: false, quantity: 2, unit: 'piece' });
+        expect(answerQuestion(d.questions[0], { type: 'food', choice: addOf(d) }).done).toEqual({
+          foodId: 'oat-biscuits', name: 'oat biscuits', quantity: 2, unit: 'piece', foodUnit: 'piece', pieceName: BISCUIT,
+        });
+      });
+
+      it('should ask how many in pieces, with no chooser, when no amount was said', () => {
+        const d = toVoiceDraft(res({ items: [newBiscuits({ quantity: null, unit: null })] }), fresh);
+        const asked = answerQuestion(d.questions[0], { type: 'food', choice: addOf(d) }).next!;
+        expect(asked).toMatchObject({ amountOpen: true, unit: 'piece', food: { unit: 'piece', pieceName: BISCUIT } });
+        expect(amountUnit(asked)).toBe('piece');
+      });
+
+      it('should keep the unit and noun on a Not sure row', () => {
+        const d = toVoiceDraft(res({ items: [newBiscuits({ quantity: null, unit: null })] }), fresh);
+        const asked = answerQuestion(d.questions[0], { type: 'food', choice: addOf(d) }).next!;
+        expect(answerQuestion(asked, { type: 'unknown' }).done).toEqual({
+          foodId: 'oat-biscuits', name: 'oat biscuits', quantity: 0, unit: 'piece', amountUnknown: true, foodUnit: 'piece', pieceName: BISCUIT,
+        });
+      });
+
+      it.each([
+        ['a spooned food', { foodUnit: 'tsp' as const, pieceName: 'biscuit' }, 'tsp'],
+        ['a drink', { foodUnit: 'ml' as const, pieceName: null }, 'ml'],
+      ])('should give %s no noun', (_label, over, unit) => {
+        const d = toVoiceDraft(res({ items: [newBiscuits({ ...over, quantity: null, unit: null })] }), fresh);
+        expect(addOf(d)).toMatchObject({ unit });
+        expect(addOf(d)).not.toHaveProperty('pieceName');
+      });
+
+      it('should ask how it is given when the model did not say', () => {
+        const d = toVoiceDraft(res({ items: [newBiscuits({ foodUnit: null, pieceName: null, quantity: null, unit: null })] }), fresh);
+        expect(addOf(d)).not.toHaveProperty('unit');
+        expect(amountUnit(answerQuestion(d.questions[0], { type: 'food', choice: addOf(d) }).next!)).toBeNull();
+      });
+
+      // A noun the guard drops leaves the unit: the food is counted in plain « pieces ».
+      it('should count a food whose noun was junk in plain pieces', () => {
+        const raw = res({ items: [newBiscuits({ quantity: null, unit: null, pieceName: '2 biscuits!' })] });
+        const d = toVoiceDraft(parseVoiceMealResponse(raw)!, fresh);
+        expect(addOf(d)).toMatchObject({ unit: 'piece' });
+        expect(addOf(d)).not.toHaveProperty('pieceName');
+      });
+    });
+
+    describe('a family food with no unit yet', () => {
+      it('should ask its amount in the unit the model gave, with its noun, with no chooser', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'des biscuits', foodId: 'oat-biscuits', foodUnit: 'piece', pieceName: 'biscuit', quantity: null, unit: null })],
+        }), told);
+        const q = d.questions[0];
+        expect(q).toMatchObject({ amountOpen: true, unit: 'piece', food: { foodId: 'oat-biscuits', unit: 'piece', pieceName: BISCUIT } });
+        expect(amountUnit(q)).toBe('piece');
+        expect(answerQuestion(q, { type: 'refused' }).done).toMatchObject({ foodUnit: 'piece', pieceName: BISCUIT });
+      });
+
+      it('should keep the unit and noun on its ready row', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'deux biscuits', foodId: 'oat-biscuits', foodUnit: 'piece', pieceName: 'biscuit', quantity: 2, unit: 'piece' })],
+        }), told);
+        expect(d.ready).toEqual([
+          { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', foodUnit: 'piece', pieceName: BISCUIT },
+        ]);
+      });
+
+      // The model did not match the family food by id, but its new name is that food's: the same food.
+      it('should give the unit to the family food a new name stands for', () => {
+        const d = toVoiceDraft(res({ items: [newBiscuits({ quantity: null, unit: null })] }), told);
+        const choices = d.questions[0].pick!.choices;
+        expect(choices.some((c) => c.isNew)).toBe(false);
+        expect(choices.find((c) => c.foodId === 'oat-biscuits')).toMatchObject({ unit: 'piece', pieceName: BISCUIT });
+      });
+
+      it('should give no unit to a seed food a new name stands for', () => {
+        const d = toVoiceDraft(res({ items: [newBiscuits({ heard: 'des fraises', newFoodName: 'Strawberry', foodUnit: 'ml', pieceName: null, quantity: null, unit: null })] }), told);
+        const strawberry = d.questions[0].pick!.choices.find((c) => c.foodId === 'strawberry');
+        expect(strawberry).toMatchObject({ unit: 'piece', seed: true });
+      });
+
+      it('should give the unit to the food named, never to the other foods offered with it', () => {
+        const riceBiscuits: CatalogEntry = { id: 'rice-biscuits', name: 'Rice biscuits', usageCount: 5, introduced: true, allergens: [] };
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'des biscuits', foodId: 'oat-biscuits', alternatives: ['rice-biscuits'], foodUnit: 'piece', pieceName: 'biscuit', quantity: null, unit: null })],
+        }), ctx({ catalog: [oatBiscuits, riceBiscuits] }));
+        const choices = d.questions[0].pick!.choices;
+        expect(choices.find((c) => c.foodId === 'oat-biscuits')).toMatchObject({ unit: 'piece', pieceName: BISCUIT });
+        expect(choices.find((c) => c.foodId === 'rice-biscuits')).not.toHaveProperty('unit');
+      });
+    });
+
+    it('should ignore it for a family food that already has a unit', () => {
+      const learned: CatalogEntry = { ...oatBiscuits, unit: 'tsp' };
+      const d = toVoiceDraft(res({
+        items: [item({ heard: 'des biscuits', foodId: 'oat-biscuits', foodUnit: 'piece', pieceName: 'biscuit', quantity: null, unit: null })],
+      }), ctx({ catalog: [learned] }));
+      expect(d.questions[0]).toMatchObject({ unit: 'tsp', food: { unit: 'tsp' } });
+      expect(d.questions[0].food).not.toHaveProperty('pieceName');
+    });
+
+    // The seed is the single source of a seed food's unit and noun.
+    describe('a seed food', () => {
+      it('should keep a counted seed food in its own pieces when the model says ml', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'du senbei', foodId: 'yasai-haihain', foodUnit: 'ml', pieceName: null, quantity: null, unit: null })],
+        }), told);
+        expect(d.questions[0]).toMatchObject({ unit: 'piece', food: { foodId: 'yasai-haihain', unit: 'piece' } });
+      });
+
+      it('should keep a spooned seed food in teaspoons, with no noun, when the model says it is counted', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'du raisin', foodId: 'raisin', foodUnit: 'piece', pieceName: 'raisin', quantity: null, unit: null })],
+        }), told);
+        expect(d.questions[0]).toMatchObject({ unit: 'tsp', food: { foodId: 'raisin', unit: 'tsp' } });
+        expect(d.questions[0].food).not.toHaveProperty('pieceName');
+        expect(answerQuestion(d.questions[0], { type: 'unknown' }).done).not.toHaveProperty('foodUnit');
+      });
+
+      it('should put no unit or noun on a seed food ready row', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'deux fraises', foodId: 'strawberry', foodUnit: 'ml', pieceName: 'berry', quantity: 2, unit: 'piece' })],
+        }), told);
+        expect(d.ready).toEqual([{ foodId: 'strawberry', name: expect.any(String), quantity: 2, unit: 'piece' }]);
+      });
+
+      it('should keep the egg noun of the seed over the model noun', () => {
+        const d = toVoiceDraft(res({
+          items: [item({ heard: 'un œuf', foodId: 'egg-whole-boiled', foodUnit: 'piece', pieceName: 'boiled egg', quantity: null, unit: null })],
+        }), ctx({ catalog: told.catalog.map((e) => (e.id === 'egg-whole-boiled' ? { ...e, usageCount: 2, introduced: true } : e)) }));
+        expect(d.questions[0].food).toMatchObject({ unit: 'piece', pieceName: { one: 'egg', other: 'eggs' } });
+      });
+    });
+  });
 });
 
 describe('comparable', () => {
@@ -1433,7 +1591,7 @@ describe('toVoiceDraft for photos', () => {
       const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
       expect(amountUnit(asked)).toBe('piece');
       expect(answerQuestion(asked, { type: 'amount', quantity: 2 }).done).toEqual({
-        foodId: slugify(NAME), name: NAME, quantity: 2, unit: 'piece', acceptance: 'all', product: product(),
+        foodId: slugify(NAME), name: NAME, quantity: 2, unit: 'piece', acceptance: 'all', product: product(), foodUnit: 'piece',
       });
     });
 
@@ -1468,6 +1626,33 @@ describe('toVoiceDraft for photos', () => {
       expect(amountUnit(asked)).toBe('ml');
       expect(answerQuestion(asked, { type: 'amount', quantity: 100 }).done)
         .toMatchObject({ quantity: 100, unit: 'ml', product: drink });
+    });
+
+    describe('and how the model says it is given', () => {
+      const told = (p: ProductLabel, over: Partial<VoiceMealResponseItem> = {}) =>
+        ({ ...productItem(p), foodUnit: 'piece' as const, pieceName: 'cracker', ...over });
+
+      it("should keep the label's own unit over the model's", () => {
+        const drink = product({ unit: 'ml', gramsPerPiece: null });
+        const d = toVoiceDraft(res({ items: [told(drink)] }), photo());
+        expect(addChoice(d)).toMatchObject({ unit: 'ml' });
+        expect(addChoice(d)).not.toHaveProperty('pieceName');
+      });
+
+      it("should name the pieces of a product its label counts, with the label's weight", () => {
+        const d = toVoiceDraft(res({ items: [told(product())] }), photo());
+        expect(addChoice(d)).toMatchObject({ unit: 'piece', gramsPerPiece: 1.7, pieceName: { one: 'cracker', other: 'crackers' } });
+      });
+
+      // The reported biscuits, read from their pack: a label per 100 g gives no piece weight.
+      it('should count a product whose label gives no piece weight in the unit the model gave', () => {
+        const unweighed = product({ unit: undefined, gramsPerPiece: null });
+        const d = toVoiceDraft(res({ items: [told(unweighed)] }), photo());
+        expect(addChoice(d)).toMatchObject({ unit: 'piece', pieceName: { one: 'cracker', other: 'crackers' }, fromLabel: true });
+        expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
+        const asked = answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).next!;
+        expect(amountUnit(asked)).toBe('piece');
+      });
     });
 
     it('should not mark a product that will not count as counted from its label', () => {

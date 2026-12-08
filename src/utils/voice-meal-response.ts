@@ -1,9 +1,11 @@
 import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import { nameKey } from './custom-food';
-import type { Acceptance, FoodUnit, MealSlot } from '../types/food';
+import type { Acceptance, FoodUnit, MealSlot, NaturalUnit } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
 import { isAllergen, type Allergen } from './allergens';
 import { parseProductLabel } from './product-label';
+import { snapFraction } from './amount-format';
+import { pieceNameFrom } from './piece-name';
 
 const MAX_TRANSCRIPT = 500;
 const MAX_HEARD = 80;
@@ -21,6 +23,8 @@ export const MAX_RESPONSE_ITEMS = 20;
 
 export const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 export const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
+/** How a food is given (`foodUnit`): never grams. */
+export const NATURAL_UNITS: readonly NaturalUnit[] = ['piece', 'tsp', 'ml'];
 export const ACCEPTANCES: readonly Acceptance[] = ['all', 'most', 'half', 'taste', 'refused'];
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -41,6 +45,17 @@ function nullable<T>(v: unknown, guard: (x: unknown) => x is T): T | null | unde
   return guard(v) ? v : undefined;
 }
 
+/**
+ * What the model says of how the food is given and what one piece is called: each kept only when
+ * well-formed, else null, never fatal. An answer without them (older, or a model that left them
+ * out) reads as null too.
+ */
+function foodUnitFields(raw: Record<string, unknown>): Pick<VoiceMealResponseItem, 'foodUnit' | 'pieceName'> {
+  const foodUnit = isOneOf(NATURAL_UNITS, raw.foodUnit) ? raw.foodUnit : null;
+  const noun = typeof raw.pieceName === 'string' ? pieceNameFrom(raw.pieceName) : null;
+  return { foodUnit, pieceName: noun ? noun.one : null };
+}
+
 function parseItem(raw: unknown): VoiceMealResponseItem | null {
   if (!isRecord(raw)) return null;
   const { heard, alternatives } = raw;
@@ -57,9 +72,11 @@ function parseItem(raw: unknown): VoiceMealResponseItem | null {
     foodId,
     newFoodName: newFoodName === null ? null : newFoodName.slice(0, MAX_FOOD_NAME_LENGTH),
     alternatives: alternatives.filter(isString),
-    quantity,
+    // A spoken fraction of a piece (« un tiers d'œuf » → 0.33) lands on the exact one.
+    quantity: quantity !== null && unit === 'piece' ? snapFraction(quantity) : quantity,
     unit,
     acceptance,
+    ...foodUnitFields(raw),
   };
 }
 

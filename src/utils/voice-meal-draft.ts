@@ -9,9 +9,10 @@ import type {
 } from '../types/voice-meal';
 import { MAX_ALTERNATIVES, shortLabels } from './voice-meal-response';
 import { resolveSpokenDay } from './spoken-day';
-import { askedUnit } from './voice-meal-questions';
-import { validAmount, type Amount } from './voice-meal-amount';
+import { askedUnit, givenFields } from './voice-meal-questions';
+import { validAmount, type Amount, type AmountFood } from './voice-meal-amount';
 import { unitFields } from './natural-unit';
+import { pieceNameFrom } from './piece-name';
 import type { Allergen } from './allergens';
 import { sizePhotoItems } from './photo-draft';
 import { foodIdOf, lineKey } from './photo-lines';
@@ -21,12 +22,38 @@ const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 const byUsageThenName = (a: CatalogEntry, b: CatalogEntry) =>
   b.usageCount - a.usageCount || a.name.localeCompare(b.name);
 
-/** `siblings`: the entries offered only because their name holds the words heard. */
-function toChoices(entries: CatalogEntry[], siblings: readonly CatalogEntry[] = []): FoodChoice[] {
+type ToldFields = Pick<FoodChoice, 'unit' | 'pieceName'>;
+
+/** How the model says the food is given (`foodUnit`), as choice fields: its noun only when counted. */
+function toldUnit(item: VoiceMealResponseItem): ToldFields {
+  if (!item.foodUnit) return {};
+  const pieceName = item.foodUnit === 'piece' && item.pieceName !== null ? pieceNameFrom(item.pieceName) : null;
+  return { unit: item.foodUnit, ...(pieceName ? { pieceName } : {}) };
+}
+
+/** The model's unit for the catalog food it named (`food`), only for that food. */
+interface Told { food: CatalogEntry; fields: ToldFields }
+
+/**
+ * The model's unit applies to the food it named only when that food is the family's own with no
+ * unit yet (« unit: unknown » in its line). Never to a seed food: the seed is the single source of
+ * its unit and noun. Never over a unit the family already gave.
+ */
+function toldFor(food: CatalogEntry | undefined, item: VoiceMealResponseItem): Told | undefined {
+  const fields = toldUnit(item);
+  return food && !food.seed && !food.unit && fields.unit ? { food, fields } : undefined;
+}
+
+/**
+ * `siblings`: the entries offered only because their name holds the words heard. `told`: the
+ * model's unit for the one food it named, never for the others offered with it.
+ */
+function toChoices(entries: CatalogEntry[], siblings: readonly CatalogEntry[] = [], told?: Told): FoodChoice[] {
   const labels = shortLabels(entries.map((e) => e.name));
   return entries.map((e, i) => ({
     foodId: e.id, name: e.name, label: labels[i],
     ...unitFields(e),
+    ...(e === told?.food ? told.fields : {}),
     ...(e.seed ? { seed: e.seed } : {}),
     ...(e.fromLabel ? { fromLabel: e.fromLabel } : {}),
     ...(siblings.includes(e) ? { sibling: true } : {}),
@@ -197,7 +224,7 @@ const escapeLabel = (name: string) => `Something else: add “${name}”`;
  */
 function withNewFood(
   item: VoiceMealResponseItem, entries: CatalogEntry[], siblings: CatalogEntry[], catalog: Map<string, CatalogEntry>,
-  label: (name: string) => string, claimed: Map<string, string | undefined>,
+  label: (name: string) => string, claimed: Map<string, string | undefined>, told?: Told,
 ): FoodChoice[] {
   const name = (item.newFoodName?.trim() || item.heard.trim().replace(LEADING_ARTICLE, ''))
     .slice(0, MAX_FOOD_NAME_LENGTH).trim();
@@ -205,16 +232,33 @@ function withNewFood(
   const sameId = name ? newFoodId(slugify(name), printed, catalog, claimed) : '';
   // A product already saved is found by its printed name, whatever English name it was given.
   const existing = (printed ? byPrintedName(printed, catalog) : undefined) ?? catalog.get(sameId);
-  // The food the new name would collide with stands for the new food, never for a sibling.
+  // The food the new name would collide with stands for the new food, never for a sibling: it is
+  // given as the model says the new food is, when the family has not said yet.
   const choices = toChoices(
     existing && !entries.includes(existing) ? [...entries, existing] : entries,
     siblings.filter((food) => food !== existing),
+    told ?? toldFor(existing, item),
   );
   if (name && !existing) {
     claimed.set(sameId, printed);
-    choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...productFields(item.product) });
+    choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...newFoodFields(item) });
   }
   return choices;
+}
+
+/**
+ * A new food is given in its label's own unit when the label gives one (productFields), else in
+ * the one the model judged; it is named by the model's noun only when it ends up counted.
+ */
+function newFoodFields(item: VoiceMealResponseItem): Partial<FoodChoice> {
+  const fromLabel = productFields(item.product);
+  const told = toldUnit(item);
+  const unit = fromLabel.unit ?? told.unit;
+  return {
+    ...fromLabel,
+    ...(unit ? { unit } : {}),
+    ...(unit === 'piece' && told.pieceName ? { pieceName: told.pieceName } : {}),
+  };
 }
 
 /** The catalog food whose printed name is this one (`printed`: its nameKey). */
@@ -258,7 +302,7 @@ function productFields(product: ProductLabel | undefined): Pick<FoodChoice, 'uni
  * `food`: the settled food. An open amount is asked in the unit said with its number when it fits
  * that food (only the number was off: « 400 ml »), else in the food's natural unit.
  */
-function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?: CatalogEntry): VoiceQuestion {
+function baseQuestion(item: VoiceMealResponseItem, amount: Amount | null, food?: AmountFood): VoiceQuestion {
   const question: VoiceQuestion = { id: crypto.randomUUID(), heard: item.heard, amountOpen: amount === null };
   if (amount) {
     question.quantity = amount.quantity;
@@ -287,14 +331,16 @@ function settleItem(
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
   const named = item.foodId === null ? undefined : resolveId(item.foodId, catalog);
-  const amount = validAmount(item.quantity, item.unit, named);
+  // A family food of unknown unit is given as the model says: its amount is checked and asked in that unit.
+  const told = toldFor(named, item);
+  const amount = validAmount(item.quantity, item.unit, told ? { ...told.food, ...told.fields } : named);
   const { known: alternatives, unknown } = readAlternatives(item, catalog);
   if (!chosen) {
     const question = baseQuestion(item, amount);
     const offered = offeredWith(item.heard, named, alternatives, catalog);
     const siblings = offered.filter((food) => !alternatives.includes(food));
     const entries = (named ? [named, ...offered] : offered).sort(byUsage);
-    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, siblings, catalog, addLabel, claimed) };
+    question.pick = { kind: 'unknown', choices: withNewFood(item, entries, siblings, catalog, addLabel, claimed, told) };
     return { kind: 'question', settles: null, question };
   }
   // This family's first time eating an allergen food (a refused one was served, not eaten): a wrong row there records a false first
@@ -308,16 +354,18 @@ function settleItem(
     const siblings = offered.filter((food) => !alternatives.includes(food));
     const entries = [chosen, ...offered].sort(byUsageThenName);
     const choices = firstIntroduction
-      ? withNewFood(item, entries, siblings, catalog, escapeLabel, claimed) : toChoices(entries, siblings);
+      ? withNewFood(item, entries, siblings, catalog, escapeLabel, claimed, told) : toChoices(entries, siblings, told);
     question.pick = { kind: 'variant', choices };
     return { kind: 'question', settles: null, question };
   }
   if (!amount) {
-    const question = baseQuestion(item, null, chosen);
-    question.food = toChoices([chosen])[0];
+    const food = toChoices([chosen], [], told)[0];
+    const question = baseQuestion(item, null, food);
+    question.food = food;
     return { kind: 'question', settles: chosen.id, question };
   }
-  const row: MealItem = { foodId: chosen.id, name: chosen.name, ...amount };
+  // In memory, for Save to teach the family food the unit and noun the model gave it.
+  const row: MealItem = { foodId: chosen.id, name: chosen.name, ...amount, ...(told ? givenFields(told.fields) : {}) };
   if (item.acceptance) row.acceptance = item.acceptance;
   return { kind: 'row', settles: chosen.id, row };
 }

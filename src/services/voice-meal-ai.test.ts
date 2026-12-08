@@ -32,7 +32,7 @@ const VALID = {
   dayVague: false, multipleMeals: false, mentionsReaction: false,
   items: [{
     heard: 'okayu', foodId: 'okayu-10x', newFoodName: null, alternatives: [],
-    quantity: 2, unit: 'tsp', acceptance: null,
+    quantity: 2, unit: 'tsp', acceptance: null, foodUnit: null, pieceName: null,
   }],
 };
 
@@ -332,7 +332,7 @@ describe('VOICE_MEAL_SCHEMA', () => {
           items: {
             type: 'object',
             nullable: false,
-            required: ['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance'],
+            required: ['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'foodUnit', 'pieceName'],
             properties: {
               heard: { type: 'string', nullable: false },
               foodId: { type: 'string', nullable: true },
@@ -341,6 +341,9 @@ describe('VOICE_MEAL_SCHEMA', () => {
               quantity: { type: 'number', nullable: true },
               unit: { type: 'string', nullable: true, enum: ['tsp', 'g', 'ml', 'piece'] },
               acceptance: { type: 'string', nullable: true, enum: ['all', 'most', 'half', 'taste', 'refused'] },
+              // How the food is given, never grams; and the noun of one piece.
+              foodUnit: { type: 'string', nullable: true, enum: ['piece', 'tsp', 'ml'] },
+              pieceName: { type: 'string', nullable: true },
             },
           },
         },
@@ -451,6 +454,52 @@ describe('VOICE_MEAL_INSTRUCTIONS', () => {
     expect(text).toMatch(/foodId is null, newFoodName is set, and the closest list foods go in alternatives/);
     // Alternatives stay allowed, and wanted, for a food the list does not have.
     expect(text).not.toMatch(/Alternatives are only for/);
+  });
+
+  // « un tiers d'œuf » came back as a vague amount, then the question offered no ⅓.
+  it('should read a spoken fraction of a counted food as an amount in pieces, as a decimal', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/A spoken fraction of a counted food is an amount in pieces, as a decimal:/);
+    for (const example of [
+      "« un tiers d'œuf » → 0.33 piece",
+      "« la moitié d'une banane » or « une demi banane » → 0.5 piece",
+      '「卵半分」 → 0.5 piece',
+      '「1/3個」 → 0.33 piece',
+    ]) {
+      expect(text).toContain(example);
+    }
+  });
+
+  // « la moitié » is either how much of the food was given or how much of it she ate: never both,
+  // or half a banana, half eaten, would count a quarter.
+  it('should tell half of a food, an amount, from half eaten, an acceptance', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/« la moitié » is an amount only when it is a share of the food given: « la moitié d'une banane » → quantity 0\.5, unit piece, acceptance null\./);
+    expect(text).toMatch(/Said of what she ate \(« elle en a mangé la moitié », « la moitié »\), it is acceptance half, and quantity and unit stay null\./);
+    expect(text).toMatch(/half \(« elle en a mangé la moitié »\)/);
+  });
+
+  it('should keep a vague amount null, so it is asked', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/Vague amounts \(« un peu de », « de l' », « une bouchée », « quelques morceaux »\) → quantity and unit null\./);
+  });
+
+  it('should say a family food whose unit is not known yet ends with "unit: unknown"', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/or with "unit: unknown" \(a family food not yet known to be counted, spooned or poured\)/);
+  });
+
+  // A new food or a family food of unknown unit would ask the parent how it is given: the model knows biscuits are counted.
+  it('should have the model say how a new or unit-unknown food is given, and its noun', async () => {
+    const { VOICE_MEAL_INSTRUCTIONS: text } = await load();
+
+    expect(text).toMatch(/foodUnit: how the food is given: piece \(counted\), tsp \(spooned\) or ml \(a drink\)\. Set it only when its line says "unit: unknown" or the food is new \(foodId null\); otherwise null\./);
+    expect(text).toMatch(/Judge it from what the food is, not from the amount said: biscuits, crackers, bread, eggs and sausages are counted; purées, yoghurt, porridge and powders are spooned; drinks are ml\./);
+    expect(text).toMatch(/pieceName: when foodUnit is piece, the English singular noun for one piece \("biscuit", "cracker", "slice"\); otherwise null\./);
   });
 
   it('should ask for a short English name for every food, even one with a foodId', async () => {

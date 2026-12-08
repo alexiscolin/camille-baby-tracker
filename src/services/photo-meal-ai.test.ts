@@ -30,8 +30,8 @@ const CATALOG = [
 const VALID = {
   transcript: 'ベビーうどん: うどん, にんじん',
   items: [
-    { heard: 'うどん', foodId: 'udon-boiled', newFoodName: 'Udon', alternatives: [], quantity: null, unit: null, acceptance: null },
-    { heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null },
+    { heard: 'うどん', foodId: 'udon-boiled', newFoodName: 'Udon', alternatives: [], quantity: null, unit: null, acceptance: null, foodUnit: null, pieceName: null },
+    { heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null, foodUnit: null, pieceName: null },
   ],
   labelAllergens: ['wheat', 'soy'],
 };
@@ -239,7 +239,10 @@ describe('analysePhotos', () => {
     const item = json.properties.items.items.properties;
     const product = item.product;
 
-    expect(Object.keys(item)).toEqual(['heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product', 'pack', 'packContent', 'share']);
+    expect(Object.keys(item)).toEqual([
+      'heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'foodUnit', 'pieceName',
+      'product', 'pack', 'packContent', 'share',
+    ]);
     expect(product.nullable).toBe(true);
     expect(Object.keys(product.properties)).toEqual([
       'nameJa', 'group', 'allergens', 'basis', 'content', 'needsPreparing', 'prepared',
@@ -261,6 +264,28 @@ describe('analysePhotos', () => {
     expect(item.pack).toMatchObject({ type: 'string', nullable: true });
     expect(item.packContent).toMatchObject({ type: 'string', nullable: true });
     expect(item.share).toMatchObject({ type: 'number', nullable: true });
+  });
+
+  // A new biscuit read from its pack, its label giving no piece weight, would ask how it is given.
+  it('should have the model say how a new or unit-unknown food is given, and its noun, after the label', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+    for (const rule of [
+      'or with "unit: unknown" (a family food not yet known to be counted, spooned or poured)',
+      'foodUnit: how the food is given: piece (counted), tsp (spooned) or ml (a drink). Set it only when its line says "unit: unknown" or the food is new (foodId null); otherwise null.',
+      'Judge it from what the food is: biscuits, crackers, bread, eggs and sausages are counted; purées, yoghurt, porridge and powders are spooned; drinks are ml.',
+      "A product's own label still decides how it is counted: give foodUnit all the same.",
+      'pieceName: when foodUnit is piece, the English singular noun for one piece ("biscuit", "cracker", "slice"); otherwise null.',
+    ]) expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
+  });
+
+  it('should give each photo item how it is given and its noun, both nullable', async () => {
+    const { PHOTO_MEAL_SCHEMA } = await load();
+    const json = JSON.parse(JSON.stringify(PHOTO_MEAL_SCHEMA)) as {
+      properties: { items: { items: { properties: Record<string, { type?: string; nullable?: boolean; enum?: string[] }> } } };
+    };
+    const item = json.properties.items.items.properties;
+    expect(item.foodUnit).toEqual({ type: 'string', nullable: true, enum: ['piece', 'tsp', 'ml'] });
+    expect(item.pieceName).toEqual({ type: 'string', nullable: true });
   });
 
   it('should have the foods of a pack named by it, its contents copied and only a printed % taken', async () => {

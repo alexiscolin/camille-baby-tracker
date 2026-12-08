@@ -29,7 +29,7 @@ const CATALOG_LINES = formatCatalogLines(CATALOG);
 const RESPONSE: VoiceMealResponse = {
   transcript: 'にんじん', mealSlot: null, time: null, daysAgo: null, weekday: null, dayOfMonth: null, month: null,
   dayVague: false, multipleMeals: false, mentionsReaction: false, labelAllergens: [],
-  items: [{ heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null }],
+  items: [{ heard: 'にんじん', foodId: 'carrot', newFoodName: 'Carrot', alternatives: [], quantity: null, unit: null, acceptance: null, foodUnit: null, pieceName: null }],
 };
 const ANALYSIS: PhotoAnalysis = { response: RESPONSE, usage: null };
 

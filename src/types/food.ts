@@ -145,6 +145,14 @@ export interface MealItem {
   remembered?: true;
   /** In memory only: the weight of one piece this row was sized with. Never saved on the meal. */
   pieceGrams?: number;
+  /**
+   * In memory only: how a family food (never a seed food) is given, as its choice said it (the
+   * model's judgment, or its label's): taught to a food with no unit yet at Save, whatever the
+   * amount. Never saved on the meal.
+   */
+  foodUnit?: NaturalUnit;
+  /** In memory only: the noun one piece of it is called, with `foodUnit` piece. Never saved on the meal. */
+  pieceName?: PieceName;
 }
 
 /**

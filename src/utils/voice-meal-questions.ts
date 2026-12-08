@@ -25,8 +25,18 @@ export const amountUnit = (q: VoiceQuestion): AmountUnit | null => {
   return q.food?.seed ? 'tsp' : null;
 };
 
+/**
+ * How a row's food is given, kept on the row in memory for Save to teach a family food with no
+ * unit yet: its choice's unit (the model's judgment, or a label's), and its noun when counted.
+ * Nothing for a seed food: the seed is the single source of its unit and noun.
+ */
+export function givenFields(food: Pick<FoodChoice, 'unit' | 'pieceName' | 'seed'>): Pick<MealItem, 'foodUnit' | 'pieceName'> {
+  if (food.seed || !food.unit) return {};
+  return { foodUnit: food.unit, ...(food.unit === 'piece' && food.pieceName ? { pieceName: food.pieceName } : {}) };
+}
+
 function toRow(food: FoodChoice, q: VoiceQuestion, quantity: number, unit: MealItem['unit']): MealItem {
-  const row: MealItem = { foodId: food.foodId, name: food.name, quantity, unit };
+  const row: MealItem = { foodId: food.foodId, name: food.name, quantity, unit, ...givenFields(food) };
   if (q.acceptance) row.acceptance = q.acceptance;
   if (food.product) row.product = food.product;
   return row;
