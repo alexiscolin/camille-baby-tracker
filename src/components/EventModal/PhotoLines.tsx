@@ -1,5 +1,6 @@
 import { useId } from 'react';
-import { ACCEPTANCE_LABELS, type MealItem } from '../../types/food';
+import { ACCEPTANCE_LABELS, type MealItem, type PieceName } from '../../types/food';
+import { formatAmount } from '../../utils/amount-format';
 import { photoLines, removeLine, setLine, type LineFactor, type PhotoLine } from '../../utils/photo-lines';
 import styles from './PhotoLines.module.css';
 
@@ -10,9 +11,14 @@ export const LINES_LEGEND = '≈ estimated · tap to correct · Save confirms';
 
 const same = (a: LineFactor, b: LineFactor) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
 
-function amount(row: MealItem): string {
+type PieceNameOf = (foodId: string) => PieceName | undefined;
+
+function amount(row: MealItem, pieceNameOf?: PieceNameOf): string {
   const approx = row.scale?.estimated ? '≈' : '';
   if (row.unit === 'g') return `${approx}${Math.round(row.quantity)} g`;
+  if (row.unit === 'piece' && !row.scale?.pack && row.scale?.steps === 'fraction') {
+    return `${approx}${formatAmount(row, pieceNameOf?.(row.foodId))}`;
+  }
   const n = Math.round(row.quantity * 10) / 10;
   const unit = row.unit === 'piece' ? (n === 1 ? 'piece' : 'pieces') : row.unit;
   return `${approx}${n} ${unit}`;
@@ -30,11 +36,11 @@ function heard(row: MealItem): string {
 }
 
 /** What she ate, food by food; a lone estimate says where it comes from. */
-function amounts(line: PhotoLine): string {
+function amounts(line: PhotoLine, pieceNameOf?: PieceNameOf): string {
   const [first] = line.rows;
-  if (first.scale!.pack) return `${line.rows.map((row) => `${row.name} ${amount(row)}`).join(' · ')}${heard(first)}`;
+  if (first.scale!.pack) return `${line.rows.map((row) => `${row.name} ${amount(row, pieceNameOf)}`).join(' · ')}${heard(first)}`;
   const source = first.scale!.estimated ? (first.product?.piecesPerPack ? ', one bag' : ', a portion at her stage') : '';
-  return `${amount(first)}${source}${heard(first)}`;
+  return `${amount(first, pieceNameOf)}${source}${heard(first)}`;
 }
 
 function chipsOf(line: PhotoLine): number[] {
@@ -48,13 +54,15 @@ interface Props {
   onChange: (items: MealItem[]) => void;
   /** A food's advice (age floor, how to serve it), as under a row typed by hand. */
   hintOf?: (item: MealItem) => string | null;
+  /** A counted food's noun (egg, mikan), as under a row typed by hand. */
+  pieceNameOf?: PieceNameOf;
 }
 
 /**
  * The photo's foods, one line per thing eaten — a pouch with its foods, a food, a bag — its amount
  * already chosen. One tap rescales the whole line; Save confirms what is left as it is.
  */
-export function PhotoLines({ items, onChange, hintOf }: Props) {
+export function PhotoLines({ items, onChange, hintOf, pieceNameOf }: Props) {
   const headingId = useId();
   const lines = photoLines(items);
   if (lines.length === 0) return null;
@@ -77,7 +85,7 @@ export function PhotoLines({ items, onChange, hintOf }: Props) {
                 <button type="button" className={styles.remove} onClick={() => onChange(removeLine(items, line.id))}>
                   Remove
                 </button>
-                <p className={styles.amounts}>{amounts(line)}</p>
+                <p className={styles.amounts}>{amounts(line, pieceNameOf)}</p>
                 {line.rows.map((row) => {
                   const hint = hintOf?.(row);
                   if (!hint) return null;

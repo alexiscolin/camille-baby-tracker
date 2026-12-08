@@ -106,13 +106,32 @@ export function packOneGrams(
   return { grams: meal, units: false, guessed: true };
 }
 
+/** A food counted in pieces that has a weight per piece: its portion in grams can be turned into pieces. */
+export const isWeighedPiece = (food: PortionFood): food is PortionFood & { gramsPerPiece: number } =>
+  food.unit === 'piece' && food.gramsPerPiece !== undefined;
+
+/** The heaviest piece still given in parts; a lighter one is counted. */
+const PART_STEPS = [1 / 4, 1 / 3, 1 / 2, 3 / 4, 1] as const;
+const PARTS_FROM_GRAMS = 18;
+
 /**
- * A lone food's guide portion, or null when it is asked instead: pinch, dense, counted, poured or
- * unknown foods, a food with no portion at her stage (dairy at 5–6 months), and a portion past a
+ * Grams as a count of the food's own pieces. A piece of 18 g or more is given in parts (¼ ⅓ ½ ¾ 1,
+ * then whole numbers); a lighter one in whole pieces, at least 1.
+ */
+export function piecesFromGrams(grams: number, gramsPerPiece: number): number {
+  const pieces = grams / gramsPerPiece;
+  if (gramsPerPiece < PARTS_FROM_GRAMS) return Math.max(1, Math.round(pieces));
+  if (pieces > 1) return Math.round(pieces);
+  return PART_STEPS.reduce((best, step) => (Math.abs(step - pieces) < Math.abs(best - pieces) ? step : best));
+}
+
+/**
+ * A lone food's guide portion, or null when it is asked instead: pinch, dense, poured, unweighed
+ * counted or unknown foods, a food with no portion at her stage (dairy at 5–6 months), and a portion past a
  * daily upper limit (liver).
  */
 function lonePortion(food: PortionFood, stage: WeaningStage): number | null {
-  if (isCountedOrPoured(food.unit) || food.gramsPerTsp === undefined) return null;
+  if (food.unit === 'ml' || (food.unit === 'piece' && !isWeighedPiece(food)) || food.gramsPerTsp === undefined) return null;
   if (isPinchFood({ group: food.group, gramsPerTsp: food.gramsPerTsp })) return null;
   if ((food.energyKcal ?? 0) > MAX_ESTIMATED_KCAL) return null;
   const portion = portionOf(food, stage);

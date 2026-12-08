@@ -2,7 +2,7 @@ import type { Acceptance, MealItem, MealScale, WeaningStage } from '../types/foo
 import type { CatalogEntry, FoodChoice, VoiceMealResponseItem } from '../types/voice-meal';
 import type { Settled } from './voice-meal-draft';
 import { nameKey, productAllergens } from './custom-food';
-import { lonePortions, packOneGrams, packShares, splitPack, type PortionFood } from './photo-amounts';
+import { isWeighedPiece, lonePortions, packOneGrams, packShares, piecesFromGrams, splitPack, type PortionFood } from './photo-amounts';
 import { lineKey } from './photo-lines';
 
 /** One item of the answer and what it became. */
@@ -18,8 +18,8 @@ function estimable(foodId: string, catalog: Map<string, CatalogEntry>): CatalogE
 }
 
 /** A note on the photos is taken as is: what it says she ate (a refusal included) stays on the row. */
-function lineRow(food: FoodChoice, scale: MealScale, heard: Acceptance | null): Settled {
-  const row: MealItem = { foodId: food.foodId, name: food.name, quantity: scale.one, unit: 'g', acceptance: heard ?? 'all', scale };
+function lineRow(food: FoodChoice, scale: MealScale, heard: Acceptance | null, unit: 'g' | 'piece' = 'g'): Settled {
+  const row: MealItem = { foodId: food.foodId, name: food.name, quantity: scale.one, unit, acceptance: heard ?? 'all', scale };
   return { kind: 'row', settles: lineKey(food.foodId, scale), row };
 }
 
@@ -60,6 +60,8 @@ function sizeLone(reads: ReadItem[], catalog: Map<string, CatalogEntry>, stage: 
     (result.kind === 'question' ? result.question.pick?.choices.map((c) => (c.isNew ? undefined : portionOf(c.foodId))) ?? [] : []));
   const firsts = choiceFoods.map((foods) => foods.find((f) => f !== undefined));
   const among = (food: PortionFood, others: PortionFood[]) => lonePortions([...others, food], stage).at(-1) ?? null;
+  // Shared in grams, then a counted food is turned into its own pieces.
+  const sized = (food: PortionFood, grams: number) => (isWeighedPiece(food) ? piecesFromGrams(grams, food.gramsPerPiece) : grams);
   const scale = (one: number): MealScale => ({ one, steps: 'fraction', estimated: true });
 
   return reads.map(({ item, result }, i) => {
@@ -68,14 +70,15 @@ function sizeLone(reads: ReadItem[], catalog: Map<string, CatalogEntry>, stage: 
     const food = settled[i];
     if (food && question.food) {
       const one = among(food, present([...settled.filter((_, k) => k !== i), ...firsts]));
-      return one === null ? result : lineRow(question.food, scale(one), item.acceptance);
+      return one === null ? result
+        : lineRow(question.food, scale(sized(food, one)), item.acceptance, isWeighedPiece(food) ? 'piece' : 'g');
     }
     if (!question.pick) return result;
     const others = present([...settled, ...firsts.filter((_, k) => k !== i)]);
     const choices = question.pick.choices.map((c, k) => {
       const f = choiceFoods[i][k];
       const one = f ? among(f, others) : null;
-      return one === null ? c : { ...c, scale: scale(one) };
+      return f && one !== null ? { ...c, scale: scale(sized(f, one)) } : c;
     });
     return { ...result, question: { ...question, pick: { ...question.pick, choices } } };
   });

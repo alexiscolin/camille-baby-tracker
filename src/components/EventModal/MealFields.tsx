@@ -345,6 +345,7 @@ export function MealFields({
       <PhotoLines
         items={items}
         hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
+        pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         onChange={(next) => {
           setExpandedItem(null);
           onItemsChange(next);

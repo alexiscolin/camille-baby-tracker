@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_SEED } from '../data/food-seed';
-import { lonePortions, packOneGrams, packShares, splitPack, toPortionFood } from './photo-amounts';
+import { lonePortions, packOneGrams, piecesFromGrams, packShares, splitPack, toPortionFood } from './photo-amounts';
 
 const seed = (id: string) => toPortionFood(FOOD_SEED.find((s) => s.id === id)!);
 const [apple, banana, carrot, kabocha] = ['apple', 'banana', 'carrot', 'kabocha'].map(seed);
@@ -75,7 +75,7 @@ describe('lonePortions', () => {
   it.each([
     ['a pinch food', seed('shokupan')],
     ['a cheese, over 250 kcal per 100 g', seed('processed-cheese')],
-    ['a food counted in pieces', { ...kabocha, unit: 'piece' as const }],
+    ['a food counted in pieces with no weight', { ...kabocha, unit: 'piece' as const }],
     ['a drink', { ...kabocha, unit: 'ml' as const }],
     ['a family food without a seed row', { ...kabocha, gramsPerTsp: undefined }],
   ])('should not estimate %s', (_name, food) => {
@@ -84,9 +84,35 @@ describe('lonePortions', () => {
 });
 
 describe('a counted food', () => {
-  it('should ask a lone banana in pieces, never estimate it in grams', () => {
+  it('should size a lone banana in grams first, to be turned into pieces', () => {
     expect(banana.unit).toBe('piece');
-    expect(lonePortions([banana], 2)).toEqual([null]);
+    expect(lonePortions([banana], 2)[0]).not.toBeNull();
+  });
+
+  it('should size a lone egg at her stage portion', () => {
+    expect(lonePortions([seed('egg-whole-boiled')], 2)[0]).toBeCloseTo(19.8, 0);
+  });
+
+  it('should share the fruit portion between two fruits, each then counted', () => {
+    const [a, b] = lonePortions([apple, banana], 2);
+    expect(a).toBe(b);
+  });
+});
+
+describe('piecesFromGrams', () => {
+  it.each([
+    [19.8, 59.3, 1 / 3],
+    [29.7, 59.3, 1 / 2],
+    [39.5, 59.3, 3 / 4],
+    [25, 16.7, 1],
+    [40, 2.1, 19],
+    [150, 59.3, 3],
+  ])('should turn %f g of a %f g piece into %f pieces', (grams, perPiece, pieces) => {
+    expect(piecesFromGrams(grams, perPiece)).toBeCloseTo(pieces, 9);
+  });
+
+  it('should never go below one for a light piece', () => {
+    expect(piecesFromGrams(0.5, 2.1)).toBe(1);
   });
 });
 

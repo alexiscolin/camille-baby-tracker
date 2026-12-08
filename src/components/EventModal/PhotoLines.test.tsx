@@ -22,6 +22,14 @@ const chips = (line: HTMLElement) => within(line).getAllByRole('button').filter(
 const pressed = (line: HTMLElement) => chips(line).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
 
 describe('PhotoLines', () => {
+  it('should read a counted food in its own noun', () => {
+    const egg: MealItem = {
+      foodId: 'egg', name: 'Egg', quantity: 1 / 3, unit: 'piece', acceptance: 'all', scale: { one: 1 / 3, steps: 'fraction', estimated: true },
+    };
+    render(<PhotoLines items={[egg]} onChange={vi.fn()} pieceNameOf={() => ({ one: 'egg', other: 'eggs' })} />);
+    expect(screen.getByRole('group', { name: 'Egg' })).toHaveTextContent('≈⅓ egg, a portion at her stage');
+  });
+
   it('should draw a pouch as one line of its foods and their amounts, its whole pouch chosen', () => {
     render(<PhotoLines items={pouch()} onChange={vi.fn()} />);
     const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });

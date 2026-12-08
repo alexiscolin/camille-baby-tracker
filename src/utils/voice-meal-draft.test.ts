@@ -1676,12 +1676,44 @@ describe('toVoiceDraft for photos', () => {
       for (const c of choices) expect(c.scale).toEqual({ one: 30, steps: 'fraction', estimated: true });
     });
 
-    it('should ask the amount of a pinch food or a counted food', () => {
+    it('should ask the amount of a pinch food or a drink', () => {
       const d = toVoiceDraft(res({ items: [
-        item({ heard: 'しらす', foodId: 'shirasu', ...noAmount }), item({ heard: 'いちご', foodId: 'strawberry', ...noAmount }),
+        item({ heard: 'しらす', foodId: 'shirasu', ...noAmount }), item({ heard: '牛乳', foodId: 'milk-whole', ...noAmount }),
       ] }), lines());
       expect(d.ready).toEqual([]);
-      expect(d.questions.map((q) => [q.food?.foodId, q.amountOpen])).toEqual([['shirasu', true], ['strawberry', true]]);
+      expect(d.questions).toHaveLength(2);
+      expect(d.questions[0]).toMatchObject({ food: { foodId: 'shirasu' }, amountOpen: true });
+      // The milk is still a food question: none of its choices carries an estimate.
+      expect(d.questions[1].pick!.choices.some((c) => c.scale)).toBe(false);
+    });
+
+    describe('a food counted in pieces', () => {
+      const withEgg = (eaten: boolean) => lines({
+        catalog: SEED_CATALOG.map((e) => (e.id === 'egg-whole-boiled' && eaten ? { ...e, usageCount: 3, introduced: true } : e)),
+      });
+      const egg = () => item({ heard: 'ゆで卵', foodId: 'egg-whole-boiled', ...noAmount });
+
+      it('should arrive as an estimated count of its own pieces, an egg at a third at stage 2', () => {
+        const d = toVoiceDraft(res({ items: [egg()] }), withEgg(true));
+        expect(d.ready).toHaveLength(1);
+        expect(d.ready[0]).toMatchObject({ foodId: 'egg-whole-boiled', unit: 'piece', acceptance: 'all' });
+        expect(d.ready[0].quantity).toBeCloseTo(1 / 3, 9);
+        expect(d.ready[0].scale).toMatchObject({ steps: 'fraction', estimated: true });
+        expect(d.ready[0].scale!.one).toBeCloseTo(1 / 3, 9);
+      });
+
+      it('should turn a banana into pieces too', () => {
+        const d = toVoiceDraft(res({ items: [item({ heard: 'バナナ', foodId: 'banana', ...noAmount })] }), lines());
+        expect(d.ready[0]).toMatchObject({ foodId: 'banana', unit: 'piece' });
+        expect(d.ready[0].scale?.estimated).toBe(true);
+      });
+
+      it('should still ask an egg never eaten, whatever its weight', () => {
+        const d = toVoiceDraft(res({ items: [egg()] }), withEgg(false));
+        expect(d.ready).toEqual([]);
+        expect(d.questions).toHaveLength(1);
+        expect(d.questions[0].pick!.choices.some((c) => c.scale)).toBe(false);
+      });
     });
 
     it('should keep an amount written on the photos, with no line', () => {
