@@ -20,6 +20,7 @@ const HINT_MESSAGES: Record<Exclude<VoiceHint, 'day-changed' | 'label-allergens'
   'time-rejected': 'Time not applied — check it above.',
   duplicate: 'Already in this meal — skipped.',
   overflow: '12 foods max — the rest was skipped.',
+  full: '12 foods max — this meal is full, nothing was added.',
   empty: 'No food recognised. Try again, or add foods by hand.',
 };
 

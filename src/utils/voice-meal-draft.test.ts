@@ -1067,10 +1067,11 @@ describe('toVoiceDraft', () => {
       expect(d.questions.map((q) => q.heard)).toEqual(['x']);
       expect(d.hints).toEqual(['overflow']);
     });
-    it('should count rows already in the form through the capacity the caller gives', () => {
+    // Nothing added at all must not read « the rest was skipped ».
+    it('should say the meal is full when no food fits, the form already holding 12', () => {
       const d = toVoiceDraft(res(), ctx({ capacity: 0 }));
       expect(d.ready).toEqual([]);
-      expect(d.hints).toEqual(['overflow']);
+      expect(d.hints).toEqual(['full']);
     });
     it('should not let a variant question that is already a duplicate take the last slot', () => {
       const d = toVoiceDraft(res({
@@ -1211,7 +1212,7 @@ describe('toVoiceDraft', () => {
     });
     it('should not hint empty when everything was skipped as duplicate or overflow', () => {
       expect(toVoiceDraft(res(), ctx({ existingFoodIds: ['carrot'] })).hints).toEqual(['duplicate']);
-      expect(toVoiceDraft(res(), ctx({ capacity: 0 })).hints).toEqual(['overflow']);
+      expect(toVoiceDraft(res(), ctx({ capacity: 0 })).hints).toEqual(['full']);
     });
     it.each(['24:00', '9:30', '12:60', '', '19:30:00', '119:30', ' 19:30'])('should reject the time %j', (time) => {
       const d = toVoiceDraft(res({ time, daysAgo: 1 }), ctx());
@@ -1838,10 +1839,42 @@ describe('toVoiceDraft for photos', () => {
       for (const c of choices) expect(c.scale).toEqual({ one: 12, steps: 'fraction', estimated: true, pack: pack(70) });
     });
 
-    it('should admit a pack whole or not at all', () => {
+    // A pack too big for what is left used to be dropped whole: 13 foods under one name added nothing at all.
+    it('should fill the meal with a pack that does not fit whole, each food sized from the whole pack', () => {
       const d = toVoiceDraft(res({ items: [...pouch(), item({ heard: 'かぼちゃ', foodId: 'kabocha', ...noAmount })] }), lines({ capacity: 2 }));
-      expect(d.ready.map((r) => r.foodId)).toEqual(['kabocha']);
-      expect(d.hints).toContain('overflow');
+      const scale = (one: number) => ({ one, steps: 'fraction', estimated: true, pack: pack(70) });
+      expect(rows(d)).toEqual([['apple', 35, 'g', 'all', scale(35)], ['banana', 23, 'g', 'all', scale(23)]]);
+      expect(d.questions).toEqual([]);
+      expect(d.hints).toEqual(['overflow']);
+    });
+
+    // The prompt asks for a product's main ingredients, at most four; the model once gave thirteen.
+    it('should take at most four foods of one product, the first of its label', () => {
+      const ids = ['apple', 'banana', 'carrot', 'kabocha', 'spinach', 'sweet-potato', 'silken-tofu', 'shirasu', 'cod', 'broccoli-boiled', 'onion-boiled', 'potato-boiled', 'daikon-boiled'];
+      const d = toVoiceDraft(res({ items: ids.map((id) => inPouch(id, id)) }), lines({ capacity: 12 }));
+      const taken = [...d.ready.map((r) => r.foodId), ...d.questions.map((q) => q.food?.foodId ?? q.pick?.choices[0]?.foodId)];
+      expect(taken.sort()).toEqual(['apple', 'banana', 'carrot', 'kabocha']);
+      // The tofu left out is soy all the same: named, not added.
+      expect(d.labelAllergens).toEqual(['soy']);
+      expect(d.hints).toEqual(['label-allergens']);
+    });
+
+    // Japanese labels declare their allergens, but a model answer may not carry them: an allergen
+    // left past the fourth ingredient is still named, never dropped in silence.
+    it('should still name the allergen of an ingredient past the fourth', () => {
+      const items = [...pouch(), inPouch('かぼちゃ', 'kabocha'), inPouch('卵', 'egg-whole-boiled')];
+      const d = toVoiceDraft(res({ items }), lines({ capacity: 12 }));
+      expect(d.labelAllergens).toEqual(['egg']);
+      expect(d.hints).toContain('label-allergens');
+    });
+
+    it('should keep four foods each of two products under their own names', () => {
+      const other = (heard: string, foodId: string) => item({ heard, foodId, ...noAmount, pack: 'やさいごはん', packContent: '80g' });
+      const second = ['spinach', 'sweet-potato', 'silken-tofu', 'shirasu', 'cod'].map((id) => other(id, id));
+      const d = toVoiceDraft(res({ items: [...pouch(), inPouch('かぼちゃ', 'kabocha'), inPouch('daikon', 'daikon-boiled'), ...second] }), lines({ capacity: 12 }));
+      // A food never eaten may be asked rather than filled: which foods were taken is what counts here.
+      const taken = [...d.ready.map((r) => r.foodId), ...d.questions.map((q) => q.food?.foodId ?? q.pick?.choices[0]?.foodId)];
+      expect(taken.sort()).toEqual(['apple', 'banana', 'carrot', 'kabocha', 'shirasu', 'silken-tofu', 'spinach', 'sweet-potato']);
     });
 
     it('should keep a pouch carrot beside a carrot already in the meal or said on its own', () => {

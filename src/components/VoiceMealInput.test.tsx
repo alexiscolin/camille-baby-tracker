@@ -137,7 +137,7 @@ describe('VoiceMealInput', () => {
     const lastDraft = draft({
       transcript: 'ce midi trois cuillères de bouillie',
       day: '2026-12-02',
-      hints: ['reaction', 'multiple-meals', 'day-unclear', 'day-changed', 'time-rejected', 'duplicate', 'overflow', 'empty'],
+      hints: ['reaction', 'multiple-meals', 'day-unclear', 'day-changed', 'time-rejected', 'duplicate', 'overflow', 'full', 'empty'],
     });
     renderInput(voiceState({ phase: 'done', lastDraft }));
 
@@ -152,6 +152,7 @@ describe('VoiceMealInput', () => {
       'Time not applied — check it above.',
       'Already in this meal — skipped.',
       '12 foods max — the rest was skipped.',
+      '12 foods max — this meal is full, nothing was added.',
       'No food recognised. Try again, or add foods by hand.',
     ]) {
       expect(visibleText(text)).toBeInTheDocument();
