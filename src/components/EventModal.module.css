@@ -459,13 +459,18 @@
   font-size: var(--font-size-sm);
 }
 
-.newFoodHint {
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
+/* A food she has never had, said on its own row, after its name; the open card's advice says what
+   to do. The strong green: --color-meal on --color-meal-bg is 2.1:1. */
+.firstTimeTag {
+  display: inline-block;
+  margin-left: var(--space-xs);
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-full);
   background: var(--color-meal-bg);
-  color: var(--color-meal);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
+  color: var(--color-meal-strong);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .itemList {
@@ -633,7 +638,7 @@
 
 .chipBtnActive {
   background: var(--color-meal-bg);
-  color: var(--color-meal);
+  color: var(--color-meal-strong);
 }
 
 .emergencyNote {

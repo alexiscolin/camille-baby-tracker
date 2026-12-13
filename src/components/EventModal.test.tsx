@@ -2540,6 +2540,33 @@ describe('EventModal — food age hint', () => {
   });
 });
 
+// Advice for a first taste is for a meal still to be given: a meal being edited was already eaten.
+describe('EventModal — a food she has never had', () => {
+  const ADVICE = 'First time: best in the morning, alone, then wait 3 days.';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockFoods.list = [];
+    mockUseVoiceMeal.mockImplementation(() => voiceState());
+  });
+
+  it('should advise on it while a meal is logged', () => {
+    const carrot: MealItem = { foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' };
+    render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" initialItems={[carrot]} />);
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).getByText('First time')).toBeInTheDocument();
+    expect(screen.getByText(ADVICE)).toBeInTheDocument();
+  });
+
+  it('should tag it, and advise nothing, on a meal being edited', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    await user.click(screen.getByRole('button', { name: 'Edit Carrot' }));
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).getByText('First time')).toBeInTheDocument();
+    expect(screen.queryByText(ADVICE)).not.toBeInTheDocument();
+  });
+});
+
 describe('EventModal — deleting a meal', () => {
   const stored: MealEvent = { ...makeMealEvent(), id: 'meal-1' };
 

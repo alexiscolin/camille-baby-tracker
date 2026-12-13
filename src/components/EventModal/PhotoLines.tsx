@@ -123,7 +123,8 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
                   if (!hint) return null;
                   return (
                     <p key={row.foodId} className={styles.hint}>
-                      {line.rows[0].scale!.pack ? `${row.name}: ${hint}` : hint}
+                      {/* A pack's food named first, set off as on a title: « Cabbage · First time: … ». */}
+                      {line.rows[0].scale!.pack ? `${row.name} · ${hint}` : hint}
                     </p>
                   );
                 })}

@@ -115,7 +115,7 @@ describe('PhotoLines', () => {
   it('should show each food\'s advice on its line', () => {
     const hintOf = (item: MealItem) => (item.foodId === 'banana' ? 'Mash it well.' : null);
     render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} hintOf={hintOf} />);
-    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).toHaveTextContent('Banana: Mash it well.');
+    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).toHaveTextContent('Banana · Mash it well.');
     expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('Mash');
   });
 

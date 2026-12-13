@@ -127,7 +127,8 @@ function rowKeys(rows: MealItem[]): string[] {
   });
 }
 
-const NEW_FOOD_HINT = 'New food. Best in the morning, alone, then wait 3 days.';
+/** A first taste's advice, said on the food it is about. */
+const FIRST_TIME_HINT = 'First time: best in the morning, alone, then wait 3 days.';
 
 interface MealFieldsProps {
   mealSlot: MealSlot;
@@ -148,6 +149,8 @@ interface MealFieldsProps {
   ageMonths?: number;
   /** `disabled`: the catalog is loading or the meal is saving. */
   voice: { allowSlotTime: boolean; formDay: string; formTime: string; disabled: boolean };
+  /** A meal already eaten is being edited: a first taste's advice has nothing left to advise. */
+  editing: boolean;
 }
 
 export function MealFields({
@@ -164,6 +167,7 @@ export function MealFields({
   onVoiceBusyChange,
   ageMonths,
   voice,
+  editing,
 }: MealFieldsProps) {
   const baseId = useId();
   /**
@@ -203,7 +207,6 @@ export function MealFields({
     [mandatorySuspects, draft],
   );
 
-  const hasNewFood = items.some((item) => item.firstTry);
   const isSystemic = (draft?.symptoms ?? []).some((s) => SYSTEMIC_SYMPTOMS.includes(s));
   const widenable = items.filter((item) => !mandatorySuspects.includes(item.foodId));
 
@@ -240,6 +243,9 @@ export function MealFields({
     formTime: voice.formTime,
     ...(stage ? { stage } : {}),
   };
+
+  /** What to do with a food she has never had, while the meal is still to be given. */
+  const firstTimeHint = (item: MealItem) => (item.firstTry && !editing ? FIRST_TIME_HINT : null);
 
   function patchItem(index: number, patch: Partial<MealItem>) {
     // A key set to undefined means "remove it": an item never holds `key: undefined`.
@@ -336,8 +342,6 @@ export function MealFields({
         />
       </div>
 
-      {hasNewFood && <p className={styles.newFoodHint}>{NEW_FOOD_HINT}</p>}
-
       {typedItems.length > 0 && (
         <div className={styles.itemList}>
           {typedItems.map((item, row) => {
@@ -345,6 +349,8 @@ export function MealFields({
             const index = items.indexOf(item);
             const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
             const hintId = `${baseId}-hint-${index}`;
+            const tagId = `${baseId}-first-${index}`;
+            const adviceId = `${baseId}-advice-${index}`;
             const food = foodById.get(item.foodId);
             const seed = seedById.get(item.foodId);
             // A dictated food not saved yet has no catalog row: the noun its question was asked in.
@@ -369,6 +375,14 @@ export function MealFields({
               item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
             ].filter((part) => part !== undefined).join(' · ');
             const expanded = openKeys.has(key);
+            // The advice is the open card's first line; a bar says « First time » and no more.
+            const advice = unanswered || expanded ? firstTimeHint(item) : null;
+            // The tag sits inside the header, whose label (its name) would leave it unsaid: said with it,
+            // or the advice in its place, which says it too.
+            const describedBy = [
+              advice ? adviceId : item.firstTry ? tagId : null,
+              hint ? hintId : null,
+            ].filter((id) => id !== null).join(' ');
             // An answer keeps its row open, a row still asking included: what she ate is the next thing
             // to say, and a row closing under the thumb hides it. It scrolls nothing.
             const answer = (patch: Partial<MealItem>) => {
@@ -396,7 +410,7 @@ export function MealFields({
               <button
                 type="button"
                 className={styles.itemToggle}
-                aria-describedby={hint ? hintId : undefined}
+                aria-describedby={describedBy || undefined}
                 aria-label={`Edit ${item.name}`}
                 // Still asking, its panel shows whatever its header says: open, with nothing to close.
                 aria-expanded={expanded || unanswered}
@@ -406,12 +420,16 @@ export function MealFields({
                   setOpenKeys((open) => toggled(open, key));
                 }}
               >
-                <span>{item.name}</span>
+                <span>
+                  {item.name}
+                  {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
+                </span>
                 <span className={styles.itemAmount}>
                   {summary}
                 </span>
               </button>
 
+              {advice && <p id={adviceId} className={styles.foodHint}>{advice}</p>}
               {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
 
               {askWeight && (
@@ -472,7 +490,9 @@ export function MealFields({
 
       <PhotoLines
         items={items}
-        hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
+        // The same words as a typed card's, first time first, on a line always open.
+        hintOf={(item) => [firstTimeHint(item), foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)]
+          .filter((part) => part !== null).join(' ') || null}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
         onChange={onItemsChange}

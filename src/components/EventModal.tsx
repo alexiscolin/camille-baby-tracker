@@ -949,6 +949,7 @@ export function EventModal(props: EventModalProps) {
                   ageMonths={mealAgeMonths}
                   // A dictation started during a save would be lost when the form closes.
                   voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading || saving }}
+                  editing={mode === 'edit'}
                 />
               )}
 
