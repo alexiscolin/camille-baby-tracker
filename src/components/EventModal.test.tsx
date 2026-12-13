@@ -2034,6 +2034,68 @@ describe('EventModal — dictating a meal', () => {
       }
     });
 
+    // A stored meal keeps no « unit asked »: on edit, a row with no amount of a food of unknown unit
+    // holds a placeholder teaspoon, which the first amount given would teach the food.
+    describe('an old row with no amount of a food of unknown unit', () => {
+      const biscuits = (row: Partial<MealItem>) => ({
+        ...makeMealEvent(), items: [{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp' as const, ...row }],
+      });
+      afterEach(() => {
+        mockFoods.list = [];
+        mockFoods.loading = false;
+      });
+
+      it.each([
+        ['not sure', { amountUnknown: true as const, acceptance: 'all' as const }],
+        ['refused', { acceptance: 'refused' as const }],
+      ])('should ask how it is given before any amount on a %s row, and never teach the placeholder', async (_name, row) => {
+        mockFoods.list = [familyFood('oat-biscuits')];
+        const user = userEvent.setup();
+        render(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+
+        // She ate it after all (a refused row's amount teaches nothing), and how much.
+        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(picker().getByRole('button', { name: 'Pieces' }));
+        await user.click(picker().getByRole('button', { name: '2' }));
+        await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
+        expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', expect.objectContaining({ unit: 'tsp' }));
+      });
+
+      // The catalog arrives after the form opens: whether the food has a unit is known only then.
+      it('should ask once the catalog has arrived', async () => {
+        mockFoods.loading = true;
+        const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        mockFoods.loading = false;
+        mockFoods.list = [familyFood('oat-biscuits')];
+        rerender(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Pieces' })).toBeInTheDocument();
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+      });
+
+      it('should offer the amount at once for a food whose unit is known', async () => {
+        mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'piece' }];
+        render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+      });
+
+      it('should save it unchanged when it is left as it was', async () => {
+        mockFoods.list = [familyFood('oat-biscuits')];
+        render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true, acceptance: 'all' })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: /^update$/i }));
+        const [saved] = mockUpdateEvent.mock.calls[0][2].items as MealItem[];
+        expect(saved).toMatchObject({ foodId: 'oat-biscuits', quantity: 0, unit: 'tsp', amountUnknown: true, acceptance: 'all' });
+        expect(saved).not.toHaveProperty('unitOpen');
+        expect(mockUpdateOwnFields).not.toHaveBeenCalled();
+      });
+    });
+
     it('should keep an old teaspoon egg answered on edit', async () => {
       const meal = { ...makeMealEvent(), items: [{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'tsp' as const }] };
       render(<EventModal {...baseProps} mode="edit" event={meal} />);

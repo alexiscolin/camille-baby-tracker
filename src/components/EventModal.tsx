@@ -6,7 +6,7 @@ import { addEvent, updateEvent, deleteEvent, deleteMeal } from '../services/even
 import { upsertFood, updateFood, updateOwnFields, foodFromSeed } from '../services/food-catalog';
 import { inferCustomFood, productAllergens } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
-import { isUnanswered } from '../utils/natural-unit';
+import { isUnanswered, naturalUnit } from '../utils/natural-unit';
 import { changedRows, rememberedAmounts } from '../utils/last-amount';
 import { ownFieldUpdates } from '../utils/family-food-units';
 import { triedDates } from '../utils/tried-dates';
@@ -235,6 +235,20 @@ export function EventModal(props: EventModalProps) {
     selectedType === 'meal' ? familyId : undefined,
   );
   const foodById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
+
+  // A stored meal keeps no « unit asked »: a row of it with no amount (not sure, or refused) of a
+  // food of unknown unit holds a placeholder teaspoon, which the first amount given would then teach
+  // the food. Asked again, once the catalog says which foods have no unit, so the row asks how the
+  // food is given before any amount. Set while rendering, once: the rows are the parent's after that.
+  const [unitsAsked, setUnitsAsked] = useState(source?.type !== 'meal');
+  if (!unitsAsked && !foodsLoading) {
+    setUnitsAsked(true);
+    setMealItems((rows) => rows.map((row) => {
+      const noAmount = row.amountUnknown || (row.acceptance === 'refused' && row.quantity === 0);
+      const unknownUnit = naturalUnit({ id: row.foodId, unit: foodById.get(row.foodId)?.unit }) === null;
+      return noAmount && unknownUnit && !row.unitOpen && !row.scale ? { ...row, unitOpen: true } : row;
+    }));
+  }
 
   /**
    * On edit the stored flag is a historical fact — "her first taste of natto"
