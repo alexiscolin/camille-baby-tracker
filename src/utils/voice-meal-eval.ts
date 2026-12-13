@@ -81,7 +81,7 @@ type ExpectedItem = EvalExpectation['items'][number];
 export interface PhotoEvalExpectation {
   files: string[];
   /**
-   * An optional food may or may not be listed (a minor ingredient, a fourth one): filled, it is
+   * An optional food may or may not be listed (a minor ingredient a model may judge a seasoning): filled, it is
    * neither extra nor correct; not filled, it is not missed.
    */
   items: (ExpectedItem & { optional?: true })[];

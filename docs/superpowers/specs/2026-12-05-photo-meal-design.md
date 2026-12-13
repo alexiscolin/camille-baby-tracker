@@ -107,11 +107,13 @@ user reviews, fixes, taps Save → existing save path, unchanged
     one product: never list its foods twice.
   - A product that is one food (a pack of tofu, nattō, shirasu, a banana):
     one item, matched like a spoken food.
-  - A prepared product with several ingredients: its **main ingredients**,
-    one item each, in label order (a Japanese label lists by weight), at most
-    four per product: the foods in their own right. Never seasonings,
-    sweeteners, oils, starches, thickeners, extracts, stock or additives
-    (食塩, 砂糖, 調味料, 植物油, でん粉, 増粘剤, 酵母エキス, だし…).
+  - A prepared product with several ingredients: **every food of its
+    ingredient list**, one item each, in label order (a Japanese label lists
+    by weight): the foods in their own right. Never seasonings, sweeteners,
+    oils, starches, thickeners, extracts, stock, preservatives or additives
+    (食塩, 砂糖, 調味料, 植物油, でん粉, 増粘剤, 酵母エキス, だし, 保存料…).
+    Amended 2026-12-13: « at most four per product » dropped the chicken a
+    label printed after four vegetables; the meal's 12 foods are the only limit.
     When only the front is visible, the foods its name states
     (鶏ささみと野菜のうどん → chicken, udon; « vegetables » is not a food).
   - `heard`: the words printed for this food, as printed (にんじん, 鶏ささみ).
@@ -280,8 +282,8 @@ TDD per `CLAUDE.md`.
   an ingredient list alone, a shop-page screenshot, two products in one
   batch, a product with a minor allergen (soy sauce), one with an allergen
   not yet introduced, a blurry photo, a photo with no food. Scoring as for
-  voice, with one addition for photos — « main ingredients, at most four »
-  is a judgement, so an expected product may list `optional` foods (real
+  voice, with one addition for photos — which ingredients are foods in their
+  own right is a judgement, so an expected product may list `optional` foods (real
   ingredients of that label that may or may not be taken), which count
   neither as found nor as extra:
   - **ship bar: zero wrong food as a ready row, and zero extra ready row

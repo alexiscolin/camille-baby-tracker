@@ -1848,33 +1848,35 @@ describe('toVoiceDraft for photos', () => {
       expect(d.hints).toEqual(['overflow']);
     });
 
-    // The prompt asks for a product's main ingredients, at most four; the model once gave thirteen.
-    it('should take at most four foods of one product, the first of its label', () => {
+    // A food never eaten may be asked rather than filled: which foods were taken is what counts here.
+    const taken = (d: ReturnType<typeof toVoiceDraft>) =>
+      [...d.ready.map((r) => r.foodId), ...d.questions.map((q) => q.food?.foodId ?? q.pick?.choices[0]?.foodId)].sort();
+
+    // Four foods a product once took at most: a bracketed group of four vegetables filled them, and
+    // the chicken printed after it was never added.
+    it('should take every food of a product, the meat after a bracketed group of vegetables included', () => {
+      const jar = (heard: string, foodId: string) => item({ heard, foodId, ...noAmount, pack: '鶏肉と野菜のおかゆ', packContent: '80g' });
+      const items = [
+        jar('にんじん', 'carrot'), jar('かぼちゃ', 'kabocha'), jar('たまねぎ', 'onion-boiled'), jar('キャベツ', 'cabbage-boiled'),
+        jar('鶏肉', 'chicken-mince-cooked'), jar('米', 'okayu-7x'),
+      ];
+      const d = toVoiceDraft(res({ items }), lines({ capacity: 12 }));
+      expect(taken(d)).toEqual(['cabbage-boiled', 'carrot', 'chicken-mince-cooked', 'kabocha', 'okayu-7x', 'onion-boiled']);
+      expect(d.hints).not.toContain('overflow');
+    });
+
+    it('should fill the meal with a product\'s first twelve foods, and say the rest was skipped', () => {
       const ids = ['apple', 'banana', 'carrot', 'kabocha', 'spinach', 'sweet-potato', 'silken-tofu', 'shirasu', 'cod', 'broccoli-boiled', 'onion-boiled', 'potato-boiled', 'daikon-boiled'];
       const d = toVoiceDraft(res({ items: ids.map((id) => inPouch(id, id)) }), lines({ capacity: 12 }));
-      const taken = [...d.ready.map((r) => r.foodId), ...d.questions.map((q) => q.food?.foodId ?? q.pick?.choices[0]?.foodId)];
-      expect(taken.sort()).toEqual(['apple', 'banana', 'carrot', 'kabocha']);
-      // The tofu left out is soy all the same: named, not added.
-      expect(d.labelAllergens).toEqual(['soy']);
-      expect(d.hints).toEqual(['label-allergens']);
+      expect(taken(d)).toEqual(ids.slice(0, 12).sort());
+      expect(d.hints).toEqual(['overflow']);
     });
 
-    // Japanese labels declare their allergens, but a model answer may not carry them: an allergen
-    // left past the fourth ingredient is still named, never dropped in silence.
-    it('should still name the allergen of an ingredient past the fourth', () => {
-      const items = [...pouch(), inPouch('かぼちゃ', 'kabocha'), inPouch('卵', 'egg-whole-boiled')];
-      const d = toVoiceDraft(res({ items }), lines({ capacity: 12 }));
-      expect(d.labelAllergens).toEqual(['egg']);
-      expect(d.hints).toContain('label-allergens');
-    });
-
-    it('should keep four foods each of two products under their own names', () => {
+    it('should keep every food of two products under their own names', () => {
       const other = (heard: string, foodId: string) => item({ heard, foodId, ...noAmount, pack: 'やさいごはん', packContent: '80g' });
       const second = ['spinach', 'sweet-potato', 'silken-tofu', 'shirasu', 'cod'].map((id) => other(id, id));
       const d = toVoiceDraft(res({ items: [...pouch(), inPouch('かぼちゃ', 'kabocha'), inPouch('daikon', 'daikon-boiled'), ...second] }), lines({ capacity: 12 }));
-      // A food never eaten may be asked rather than filled: which foods were taken is what counts here.
-      const taken = [...d.ready.map((r) => r.foodId), ...d.questions.map((q) => q.food?.foodId ?? q.pick?.choices[0]?.foodId)];
-      expect(taken.sort()).toEqual(['apple', 'banana', 'carrot', 'kabocha', 'shirasu', 'silken-tofu', 'spinach', 'sweet-potato']);
+      expect(taken(d)).toEqual(['apple', 'banana', 'carrot', 'cod', 'daikon-boiled', 'kabocha', 'shirasu', 'silken-tofu', 'spinach', 'sweet-potato']);
     });
 
     it('should keep a pouch carrot beside a carrot already in the meal or said on its own', () => {

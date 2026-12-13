@@ -408,9 +408,9 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   const claimed = new Map<string, string | undefined>();
   // Decided first: a food question whose guess is already in the meal still offers the other variants.
   const reads = res.items.map((item) => ({ item, result: settleItem(item, res.transcript, catalog, claimed) }));
-  const { units, repeated, cappedAllergens } = ctx.stage
+  const { units, repeated } = ctx.stage
     ? sizePhotoItems(reads, catalog, ctx.stage)
-    : { units: reads.map((r) => [r.result]), repeated: false, cappedAllergens: [] };
+    : { units: reads.map((r) => [r.result]), repeated: false };
   if (repeated) hints.add('duplicate');
   const ready: MealItem[] = [];
   let asked: VoiceQuestion[] = [];
@@ -432,7 +432,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
     if (open.length < asked.length) hints.add('duplicate');
     asked = open;
   }
-  return { ready, questions: asked, cappedAllergens };
+  return { ready, questions: asked };
 }
 
 /**
@@ -442,11 +442,9 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
  * picked instead would carry none of them. In the label's order.
  */
 function labelAllergensLeft(
-  res: VoiceMealResponse, ctx: DraftContext, ready: MealItem[], questions: VoiceQuestion[], cappedAllergens: readonly Allergen[],
+  res: VoiceMealResponse, ctx: DraftContext, ready: MealItem[], questions: VoiceQuestion[],
 ): Allergen[] {
-  // What the label declares, and what its ingredients past the fourth carry: on the label too.
-  const declared = [...new Set([...(res.labelAllergens ?? []), ...cappedAllergens])];
-  if (declared.length === 0) return [];
+  if (!res.labelAllergens?.length) return [];
   const catalog = new Map(ctx.catalog.map((e) => [e.id, e]));
   const foodIds = [
     ...ctx.existingFoodIds,
@@ -456,7 +454,7 @@ function labelAllergensLeft(
   const products = questions.flatMap((q) => (q.pick?.choices.length === 1 ? q.pick.choices[0].product?.allergens ?? [] : []));
   // An id already in the form may be a pack's row, keyed within its pack.
   const carried = new Set([...foodIds.flatMap((id) => catalog.get(foodIdOf(id))?.allergens ?? []), ...products]);
-  return declared.filter((a) => !carried.has(a));
+  return res.labelAllergens.filter((a) => !carried.has(a));
 }
 
 /**
@@ -512,7 +510,7 @@ function buildWhen(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceHi
  */
 export function toVoiceDraft(res: VoiceMealResponse, ctx: DraftContext): VoiceDraft {
   const hints = new Set<VoiceHint>();
-  const { ready, questions, cappedAllergens } = buildItems(res, ctx, hints);
+  const { ready, questions } = buildItems(res, ctx, hints);
   const nothingToFill = ready.length === 0 && questions.length === 0;
   // Nothing to fill: the form stays as it is, day, slot and time included.
   const when = ctx.allowSlotTime && !nothingToFill ? buildWhen(res, ctx, hints) : {};
@@ -521,7 +519,7 @@ export function toVoiceDraft(res: VoiceMealResponse, ctx: DraftContext): VoiceDr
   // Nothing fit at all: « the rest was skipped » would read as if some were kept.
   if (nothingToFill && hints.delete('overflow')) hints.add('full');
   if (nothingToFill && !hints.has('duplicate') && !hints.has('full')) hints.add('empty');
-  const labelAllergens = labelAllergensLeft(res, ctx, ready, questions, cappedAllergens);
+  const labelAllergens = labelAllergensLeft(res, ctx, ready, questions);
   if (labelAllergens.length > 0) hints.add('label-allergens');
   return {
     transcript: res.transcript, ready, questions, ...when, hints: [...hints],
