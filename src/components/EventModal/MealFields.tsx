@@ -444,22 +444,24 @@ export function MealFields({
               {(unanswered || expanded) && (
                 <div className={styles.itemPanel}>
                   {/* Served, then what she ate of it: a count is the two together, never the amount alone. */}
-                  <span className={styles.label}>Served</span>
-                  <AmountPicker
-                    name={item.name}
-                    unit={item.unitOpen ? null : item.unit}
-                    quantity={asking || item.amountUnknown ? null : item.quantity}
-                    units={units}
-                    {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
-                    {...(pieceName ? { pieceName } : {})}
-                    onAmount={(quantity) => answer({ quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
-                    // The parent's unit overrides the one the model gave: it is never taught to the food after this.
-                    onUnit={(unit) => answer({
-                      unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
-                    })}
-                    // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
-                    onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
-                  />
+                  <div className={styles.field}>
+                    <span className={styles.label}>Served</span>
+                    <AmountPicker
+                      name={item.name}
+                      unit={item.unitOpen ? null : item.unit}
+                      quantity={asking || item.amountUnknown ? null : item.quantity}
+                      units={units}
+                      {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
+                      {...(pieceName ? { pieceName } : {})}
+                      onAmount={(quantity) => answer({ quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
+                      // The parent's unit overrides the one the model gave: it is never taught to the food after this.
+                      onUnit={(unit) => answer({
+                        unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
+                      })}
+                      // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
+                      onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
+                    />
+                  </div>
                   <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
                     <span id={`${baseId}-acc-${index}`} className={styles.label}>She ate</span>
                     {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
