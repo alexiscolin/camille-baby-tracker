@@ -88,15 +88,27 @@
   font-size: var(--font-size-sm);
 }
 
+/* Equal chips spanning the row; on a narrow phone the ones that wrap keep a chip's width, never
+   stretched across a row of their own. */
 .chips {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
   gap: var(--space-xs);
   padding-right: var(--space-sm);
 }
 
+/* What a pack's chips count, on its own line above them, as the « Served » label of a typed row. */
+.chipsUnit {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--space-xs);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
 .chip,
+.outcome,
 .remove {
   display: inline-flex;
   align-items: center;
@@ -126,6 +138,30 @@
   font-weight: 600;
 }
 
+/* Refused: an answer, not an amount, so outlined and quieter than the chips, right-aligned on its
+   own row under them, as Not sure and Refused are in the amount picker. */
+.outcomes {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+
+.outcome {
+  padding: 0 calc(var(--space-sm) + var(--space-xs));
+  border: 1.5px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+/* Chosen, it is the line's one lit answer: in the meal colour, as a chosen chip. */
+.outcome[aria-pressed='true'] {
+  border-color: var(--color-meal);
+  background: var(--color-meal-bg);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
 .remove {
   grid-column: 2;
   grid-row: 1;
@@ -137,6 +173,11 @@
 @media (hover: hover) {
   .chip:hover {
     background: var(--color-meal-bg);
+  }
+
+  .outcome:hover {
+    background: var(--color-border-light);
+    color: var(--color-text);
   }
 
   .remove:hover {

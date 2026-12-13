@@ -47,6 +47,12 @@
   padding-bottom: var(--space-md);
 }
 
+/* Just moved by script, a pick or a scroll (see holdTaps): what landed under the finger takes no
+   tap for a moment. The area itself still takes a drag, so the form scrolls as ever. */
+.scrollArea[data-settling] > * {
+  pointer-events: none;
+}
+
 /* The card a tap on the waiting Save or a pick went to: a ring that reads in both themes, the border
    left as it is, pulsing once after the scroll has settled. Held still when the system asks for less
    motion. Inside the card: the scroll area clips what lies past a full-width card's sides. Set and
@@ -169,6 +175,16 @@
   font-size: var(--font-size-sm);
   font-weight: 500;
   color: var(--color-text-secondary);
+}
+
+/* Focused from script once the last food is removed on a phone: no ring for a tap; one for a keyboard. */
+.foodsField:focus {
+  outline: none;
+}
+
+.foodsField:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 /* The Foods label and the Dictate control share a row; the control's state
@@ -459,13 +475,16 @@
   font-size: var(--font-size-sm);
 }
 
-.newFoodHint {
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
+/* A food she has never had, said on its own row, after its name; the open card's advice says what
+   to do. The strong green: --color-meal on --color-meal-bg is 2.1:1. */
+.firstTimeTag {
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-full);
   background: var(--color-meal-bg);
-  color: var(--color-meal);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
+  color: var(--color-meal-strong);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .itemList {
@@ -481,6 +500,29 @@
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+/* Not an answer: no fill, on the card's last row, 16 px under what she ate. Never in the header's
+   row: a bar opened by a tap would put it under the second tap of a double tap. 44 px; its text
+   lines up with the labels above. */
+.itemRemove {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: var(--space-sm) 0 0 calc(-1 * var(--space-md));
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: color var(--transition-fast);
+}
+
+@media (hover: hover) {
+  .itemRemove:hover {
+    color: var(--color-text);
+  }
 }
 
 .item[data-state='ask'] {
@@ -503,6 +545,20 @@
   background: transparent;
 }
 
+/* Just opened by its header (see MealFields' settle): the second tap of a double tap, landing on the
+   header again or on what the opening scrolled under the finger, falls through the card to nothing. */
+.item[data-settling] {
+  pointer-events: none;
+}
+
+/* On a card the summary always sits under the name: its line never changes the header's height
+   as the answers change it. */
+.item[data-state] .itemAmount {
+  flex-basis: 100%;
+  margin-left: 0;
+  text-align: left;
+}
+
 /* The one word that blocks Save, in the colour Save's count and the question cards use. */
 .item[data-state='ask'] .itemAmount {
   color: var(--color-primary-dark);
@@ -520,11 +576,14 @@
   }
 }
 
+/* The name, then its summary on the right; a summary that does not fit beside the name goes under
+   it, still on the right, and a long name or summary wraps: never wider than the phone. */
 .itemToggle {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
+  gap: var(--space-2xs) var(--space-sm);
   width: 100%;
   /* 44 px: a target, and the button's own line height would leave it at 33. */
   min-height: 44px;
@@ -538,9 +597,20 @@
 }
 
 .itemAmount {
+  margin-left: auto;
   color: var(--color-text-secondary);
   font-weight: 400;
-  white-space: nowrap;
+  text-align: right;
+}
+
+/* The name and its « First time » tag: the tag wraps under the name's start, never indented. */
+.itemName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .itemPanel {
@@ -593,7 +663,7 @@
 
 .chipBtnActive {
   background: var(--color-meal-bg);
-  color: var(--color-meal);
+  color: var(--color-meal-strong);
 }
 
 .emergencyNote {

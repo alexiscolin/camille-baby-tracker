@@ -19,6 +19,8 @@
   --color-bath-bg: #cffafe;
   --color-meal: #22c55e;
   --color-meal-bg: #dcfce7;
+  /* Green text on --color-meal-bg: 6.5:1, where --color-meal is 2.1:1. */
+  --color-meal-strong: #166534;
   /* Pink. The first value tried was #a855f7, a purple sitting one step from
      --color-poop's #8b5cf6 — and those two icons share the timeline, at 18px,
      where that is not a difference anyone can see. Pink is the one hue the
@@ -275,6 +277,8 @@ a {
     --color-danger-strong: #fca5a5;
     --color-bath-bg: rgba(6, 182, 212, 0.15);
     --color-meal-bg: rgba(34, 197, 94, 0.15);
+    /* --color-meal itself reads on the dark tint (5.8:1). */
+    --color-meal-strong: #22c55e;
     --color-milestone-bg: rgba(236, 72, 153, 0.15);
 
     /* Same seven hues, stepped for the dark surface — a selected set. Fat

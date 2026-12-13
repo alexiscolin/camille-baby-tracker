@@ -48,6 +48,40 @@ describe('scrollIntoArea', () => {
     expect(scrollBy).toHaveBeenCalledWith({ top: 450, behavior: 'smooth' });
   });
 
+  // The content moves under the finger: what lands there is held a moment (see holdTaps).
+  describe('the hold on its taps', () => {
+    /** The area scrolled `top` down its content `height` tall, `client` of it in view. */
+    const scrolled = (top: number, client = 600, height = 2000) => {
+      const el = area();
+      el.scrollTop = top;
+      Object.defineProperty(el, 'clientHeight', { value: client });
+      Object.defineProperty(el, 'scrollHeight', { value: height });
+      return el;
+    };
+
+    it('should hold the area when it moves', () => {
+      const el = scrolled(0);
+      scrollIntoArea(boxed(600, 800), el, 'nearest');
+      expect(el).toHaveAttribute('data-settling');
+    });
+
+    it('should not hold an area left where it is', () => {
+      const el = scrolled(0);
+      scrollIntoArea(boxed(200, 400), el, 'nearest');
+      expect(el).not.toHaveAttribute('data-settling');
+    });
+
+    // Already at its top, or at its end: asked to go further, nothing moves.
+    it('should not hold an area that cannot go further', () => {
+      const top = scrolled(0);
+      scrollIntoArea(boxed(50, 250), top, 'nearest');
+      expect(top).not.toHaveAttribute('data-settling');
+      const end = scrolled(1400);
+      scrollIntoArea(boxed(600, 800), end, 'nearest');
+      expect(end).not.toHaveAttribute('data-settling');
+    });
+  });
+
   it('should jump when the system asks for less motion', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
     scrollIntoArea(boxed(600, 800), area(), 'nearest');

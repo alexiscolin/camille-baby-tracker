@@ -9,6 +9,8 @@ const FRACTIONS = [0.25, 0.5, 0.75, 1, 2];
 const FRACTION_LABELS: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1: '1', 2: '×2' };
 const COUNTS = [1, 2, 3, 4];
 export const LINES_LEGEND = '≈ estimated · tap to correct · Save confirms';
+/** What a pack's chips count: its containers, a jar, a pouch or a box alike. */
+const PACK_UNIT = 'Packs';
 
 const same = (a: LineFactor, b: LineFactor) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
 
@@ -71,6 +73,8 @@ function chipsOf(line: PhotoLine, gramsPerPieceOf?: GramsPerPieceOf): Chip[] {
 interface Props {
   items: MealItem[];
   onChange: (items: MealItem[]) => void;
+  /** A line's Remove was tapped: where the line stood, for focus to go on from (see MealFields). */
+  onRemoved?: (line: number) => void;
   /** A food's advice (age floor, how to serve it), as under a row typed by hand. */
   hintOf?: (item: MealItem) => string | null;
   /** A counted food's noun (egg, mikan), as under a row typed by hand. */
@@ -83,7 +87,7 @@ interface Props {
  * The photo's foods, one line per thing eaten — a pouch with its foods, a food, a bag — its amount
  * already chosen. One tap rescales the whole line; Save confirms what is left as it is.
  */
-export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPieceOf }: Props) {
+export function PhotoLines({ items, onChange, onRemoved, hintOf, pieceNameOf, gramsPerPieceOf }: Props) {
   const headingId = useId();
   const lines = photoLines(items);
   if (lines.length === 0) return null;
@@ -96,7 +100,7 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
         {estimated && <p className={styles.legend}>{LINES_LEGEND}</p>}
       </div>
       <ul className={styles.list}>
-        {lines.map((line) => {
+        {lines.map((line, at) => {
           const name = title(line);
           const tap = (factor: LineFactor) => onChange(setLine(items, line.id, factor));
           return (
@@ -109,10 +113,18 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
                 className={styles.line}
                 tabIndex={-1}
                 data-food={line.rows[0].scale!.pack ? undefined : line.rows[0].foodId}
+                data-line
                 data-open={line.rows.some(isUnanswered) || undefined}
               >
                 <p className={styles.title}>{name}</p>
-                <button type="button" className={styles.remove} onClick={() => onChange(removeLine(items, line.id))}>
+                <button
+                  type="button"
+                  className={styles.remove}
+                  onClick={() => {
+                    onRemoved?.(at);
+                    onChange(removeLine(items, line.id));
+                  }}
+                >
                   Remove
                 </button>
                 <p className={styles.amounts}>{amounts(line, pieceNameOf)}</p>
@@ -121,10 +133,14 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
                   if (!hint) return null;
                   return (
                     <p key={row.foodId} className={styles.hint}>
-                      {line.rows[0].scale!.pack ? `${row.name}: ${hint}` : hint}
+                      {/* A pack's food named first, set off as on a title: « Cabbage · First time: … ». */}
+                      {line.rows[0].scale!.pack ? `${row.name} · ${hint}` : hint}
                     </p>
                   );
                 })}
+                {/* « 1 » of what? A portion and a bag say it on their amounts line; a pack, here, above its
+                    chips as « Served » is above a typed row's. */}
+                {line.rows[0].scale!.pack && <p className={styles.chipsUnit}>{PACK_UNIT}</p>}
                 <div className={styles.chips}>
                   {chipsOf(line, gramsPerPieceOf).map((chip) => (
                     <button
@@ -137,9 +153,12 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
                       {chip.label}
                     </button>
                   ))}
+                </div>
+                {/* An answer, not an amount: outlined, on its own row, as Not sure is in the amount picker. */}
+                <div className={styles.outcomes}>
                   <button
                     type="button"
-                    className={styles.chip}
+                    className={styles.outcome}
                     aria-pressed={line.factor === 'refused'}
                     onClick={() => tap('refused')}
                   >

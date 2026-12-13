@@ -5,31 +5,6 @@
   gap: var(--space-sm);
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-full);
-  background: var(--color-meal-bg);
-  color: var(--color-meal);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-}
-
-.removeButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: inherit;
-}
-
 .listbox {
   position: absolute;
   top: 100%;

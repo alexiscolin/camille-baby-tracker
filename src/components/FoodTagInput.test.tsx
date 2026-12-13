@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Timestamp } from 'firebase/firestore';
 import { FoodTagInput } from './FoodTagInput';
+import { focusQuietly } from '../utils/quiet-focus';
 import type { Food, MealItem } from '../types/food';
 import { FOOD_SEED } from '../data/food-seed';
 import { unitFields } from '../utils/natural-unit';
@@ -13,12 +14,15 @@ const foods = [
 ] as Food[];
 
 describe('FoodTagInput', () => {
-  it('should render a chip per selected item', () => {
+  // Each food is drawn once, as its row under the input (see MealFields): a chip above would draw it
+  // twice, and its 12 px × was the only way to remove it.
+  it('should draw no chip of the foods already in the meal', () => {
     const items = [
       { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' },
     ] as MealItem[];
     render(<FoodTagInput items={items} onChange={vi.fn()} foods={foods} />);
-    expect(screen.getByText(/Kabocha/)).toBeInTheDocument();
+    expect(screen.queryByText(/Kabocha/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('should say what the empty input is for', () => {
@@ -258,6 +262,26 @@ describe('FoodTagInput', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    // Focus given back from script (see MealFields, after a Remove) is not a tap: no list over the form.
+    it('should open its list on a focus the user gives, never on one from script', async () => {
+      const user = userEvent.setup();
+      page();
+      focusQuietly(screen.getByRole('combobox'));
+      expect(screen.getByRole('combobox')).toHaveFocus();
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('combobox'));
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    it('should open its list when tabbed into', async () => {
+      const user = userEvent.setup();
+      page();
+      await user.tab();
+      expect(screen.getByRole('combobox')).toHaveFocus();
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
     it('should open again when the still-focused field is tapped', async () => {
       const user = userEvent.setup();
       page();
@@ -268,17 +292,6 @@ describe('FoodTagInput', () => {
 
       expect(screen.getByRole('listbox')).toBeInTheDocument();
     });
-  });
-
-  it('should remove an item when its chip remove button is pressed', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    const items = [
-      { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' },
-    ] as MealItem[];
-    render(<FoodTagInput items={items} onChange={onChange} foods={foods} />);
-    await user.click(screen.getByRole('button', { name: /remove kabocha/i }));
-    expect(onChange).toHaveBeenCalledWith([]);
   });
 
   it('should stop accepting items at the maximum', async () => {

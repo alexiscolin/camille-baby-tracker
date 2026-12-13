@@ -75,7 +75,7 @@
   padding: 0 var(--space-xs);
   border-radius: var(--radius-full);
   background: var(--color-meal-bg);
-  color: var(--color-meal);
+  color: var(--color-meal-strong);
   font-size: var(--font-size-2xs);
   font-weight: 700;
 }

@@ -6,8 +6,10 @@ import { SegmentedControl } from './SegmentedControl';
 import styles from './AmountPicker.module.css';
 
 export interface AmountPickerProps {
-  /** The food, for the group's accessible name. */
+  /** The food, for the group's accessible name: « {name} amount ». */
   name: string;
+  /** The ids of what names the group on screen, which it is then named by instead. */
+  labelledBy?: string;
   /** null: ask how it is given first. */
   unit: FoodUnit | null;
   /** null: nothing chosen yet. */
@@ -20,7 +22,7 @@ export interface AmountPickerProps {
   onUnit: (unit: FoodUnit) => void;
   /** Absent: no "Not sure" button. */
   onNotSure?: () => void;
-  /** Absent: no "Refused" button. A dictation question's answer; a meal row says it in Acceptance. */
+  /** Absent: no "Refused" button. A dictation question's answer; a meal row says it in what she ate. */
   onRefused?: () => void;
 }
 
@@ -32,6 +34,7 @@ const UNIT_CHOICES: readonly { unit: FoodUnit; label: string }[] = [
 
 export function AmountPicker({
   name,
+  labelledBy,
   unit,
   quantity,
   units,
@@ -99,7 +102,8 @@ export function AmountPicker({
   return (
     <div
       role="group"
-      aria-label={`${name} amount`}
+      aria-label={labelledBy ? undefined : `${name} amount`}
+      aria-labelledby={labelledBy}
       className={styles.picker}
       // The field its buttons keep focus on, and theirs alone (see keepFocus).
       data-focus-scope

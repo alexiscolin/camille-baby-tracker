@@ -1,17 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { X } from 'lucide-react';
 import { FOOD_SEED } from '../data/food-seed';
 import { slugify } from '../utils/slugify';
 import { rankSuggestions } from '../utils/food-search';
 import { newMealItem } from '../utils/natural-unit';
+// On a phone, its return key leaves a keyboard over what was just opened.
+import { touchScreen } from '../utils/touch-screen';
+import { focusedQuietly } from '../utils/quiet-focus';
 import type { FoodSuggestion } from '../utils/food-search';
 import { MAX_MEAL_ITEMS } from '../types/food';
 import type { Food, MealItem } from '../types/food';
 import styles from './FoodTagInput.module.css';
 
 interface FoodTagInputProps {
+  /** The foods already typed in: never drawn here (their rows are), only counted and kept from being added twice. */
   items: MealItem[];
+  /** `items` with a food added. */
   onChange: (items: MealItem[]) => void;
   /**
    * The food just picked, whether added now or already in the meal: its row is the one to open.
@@ -20,14 +24,11 @@ interface FoodTagInputProps {
    * the next food typed.
    */
   onPick?: (foodId: string, moveOn: boolean) => void;
-  /** Foods in the meal but not as chips (a photo's line, a dictation's question): picked, never added again. */
+  /** Foods in the meal but not typed in (a photo's line, a dictation's question): picked, never added again. */
   elsewhere?: readonly string[];
   foods: Food[];
   maxItems?: number;
 }
-
-/** A phone or tablet: its return key leaves a keyboard over what was just opened. */
-const touchScreen = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
 export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, maxItems = MAX_MEAL_ITEMS }: FoodTagInputProps) {
   const [query, setQuery] = useState('');
@@ -55,10 +56,6 @@ export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, m
       document.removeEventListener('focusin', closeIfOutside);
     };
   }, [showList]);
-
-  const removeItem = (index: number) => {
-    onChange(items.filter((_, i) => i !== index));
-  };
 
   const commitItem = (newItem: MealItem, moveOn: boolean) => {
     // A food is in the meal once: picked again, its row opens rather than a second one.
@@ -104,21 +101,6 @@ export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, m
 
   return (
     <div ref={wrapperRef} className={styles.wrapper}>
-      <div className={styles.chips}>
-        {items.map((item, index) => (
-          <span key={`${item.foodId}-${index}`} className={styles.chip}>
-            {item.name}
-            <button
-              type="button"
-              className={styles.removeButton}
-              aria-label={`remove ${item.name}`}
-              onClick={() => removeItem(index)}
-            >
-              <X size={12} />
-            </button>
-          </span>
-        ))}
-      </div>
       {!atMax && (
         <input
           type="text"
@@ -135,7 +117,10 @@ export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, m
             setOpen(true);
             setHighlightIndex(0);
           }}
-          onFocus={() => setOpen(true)}
+          // Not on focus given back from script (after a Remove): its list would lie over the form.
+          onFocus={(event) => {
+            if (!focusedQuietly(event.currentTarget)) setOpen(true);
+          }}
           onClick={() => setOpen(true)}
           onKeyDown={handleKeyDown}
         />

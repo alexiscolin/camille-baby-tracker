@@ -38,6 +38,33 @@ describe('PhotoLines', () => {
     expect(pressed(line)).toEqual(['1']);
   });
 
+  // « 1 » of what? A pack's chips count its containers (a jar, a pouch, a box): said once, on its own
+  // line above them, as « Served » is above a typed row's.
+  it('should say what a pack line\'s chips count, above them', () => {
+    render(<PhotoLines items={[...pouch(), kabocha, senbei()]} onChange={vi.fn()} />);
+    const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
+    const label = within(line).getByText('Packs');
+    const quarter = within(line).getByRole('button', { name: '¼' });
+    expect(label.parentElement).not.toBe(quarter.parentElement);
+    expect(label.compareDocumentPosition(quarter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A portion says its amount on its own line (« ≈30 g »), a bag its pieces.
+    expect(within(screen.getByRole('group', { name: 'Kabocha' })).queryByText('Packs')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Rice cracker' })).queryByText('Packs')).not.toBeInTheDocument();
+  });
+
+  // Filled chips are amounts, an outlined pill is not, in every card: Refused is never one more
+  // amount, nor wraps alone where a thumb lands after a quick chip tap.
+  it('should set Refused apart from the amounts, outlined, on its own row under them', () => {
+    render(<PhotoLines items={[kabocha]} onChange={vi.fn()} />);
+    const line = screen.getByRole('group', { name: 'Kabocha' });
+    const refused = within(line).getByRole('button', { name: 'Refused' });
+    const half = within(line).getByRole('button', { name: '½' });
+    expect(refused.parentElement).not.toBe(half.parentElement);
+    expect(half.parentElement!.compareDocumentPosition(refused) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(refused.className).toBe('outcome');
+    expect(refused.parentElement!.className).toBe('outcomes');
+  });
+
   it('should halve every food of the pouch on ½', async () => {
     const onChange = vi.fn();
     render(<PhotoLines items={pouch()} onChange={onChange} />);
@@ -104,7 +131,7 @@ describe('PhotoLines', () => {
   it('should show each food\'s advice on its line', () => {
     const hintOf = (item: MealItem) => (item.foodId === 'banana' ? 'Mash it well.' : null);
     render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} hintOf={hintOf} />);
-    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).toHaveTextContent('Banana: Mash it well.');
+    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).toHaveTextContent('Banana · Mash it well.');
     expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('Mash');
   });
 

@@ -27,9 +27,9 @@ function expectWaiting(save: HTMLElement) {
   expect(save).not.toHaveAttribute('aria-disabled');
 }
 
-const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[] }));
+const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[], error: null as string | null }));
 vi.mock('../hooks/useFoods', () => ({
-  useFoods: () => ({ foods: mockFoods.list, loading: mockFoods.loading, fromCache: false, hasPendingWrites: false }),
+  useFoods: () => ({ foods: mockFoods.list, loading: mockFoods.loading, fromCache: false, hasPendingWrites: false, error: mockFoods.error }),
 }));
 
 const mockUpsertFood = vi.fn();
@@ -204,13 +204,31 @@ describe('EventModal', () => {
     });
   });
 
-  // « Add Event » said nothing a meal form does not already show: the heading names what is logged.
-  it('should title a meal form « Add meal », and « Edit meal » once saved', () => {
-    const { unmount } = render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" />);
-    expect(screen.getByRole('heading', { name: 'Add meal' })).toBeInTheDocument();
-    unmount();
-    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
-    expect(screen.getByRole('heading', { name: 'Edit meal' })).toBeInTheDocument();
+  // « Add Event » and a « Meals » badge said less than the heading can: what is logged, which meal.
+  describe('the title of a meal form', () => {
+    it('should read « Log a meal » when adding one', () => {
+      render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" />);
+      expect(screen.getByRole('heading', { name: 'Log a meal' })).toBeInTheDocument();
+    });
+
+    it('should name the meal being edited, with no type badge', () => {
+      render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+      expect(screen.getByRole('heading', { name: 'Edit dinner' })).toBeInTheDocument();
+      expect(screen.queryByText('Meals')).not.toBeInTheDocument();
+    });
+
+    it('should follow the meal picked while editing', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+      await user.click(screen.getByRole('button', { name: 'Lunch' }));
+      expect(screen.getByRole('heading', { name: 'Edit lunch' })).toBeInTheDocument();
+    });
+
+    it('should keep the type badge of any other entry being edited', () => {
+      render(<EventModal {...baseProps} mode="edit" event={makeFeedingEvent()} />);
+      expect(screen.getByRole('heading', { name: 'Edit Event' })).toBeInTheDocument();
+      expect(screen.getByText('Feedings')).toBeInTheDocument();
+    });
   });
 
   describe('edit mode', () => {
@@ -772,10 +790,10 @@ describe('EventModal — duplicating an entry', () => {
       render(
         <EventModal {...baseProps} mode="add" date={new Date()} seed={makeMealEvent()} />,
       );
-      // The chip's remove button names the food it holds, so it is the one
+      // A row's header names the food it holds, so it is the one
       // unambiguous handle on "this item is in the form".
-      expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'remove Rice' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit Carrot' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit Rice' })).toBeInTheDocument();
       expect(screen.getByDisplayValue('Ate slowly')).toBeInTheDocument();
     });
 
@@ -943,7 +961,7 @@ describe('EventModal — dictating a meal', () => {
 
     dictate({ ready: [kabochaRow] });
 
-    expect(screen.getByRole('button', { name: 'remove Kabocha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(savedRows()).toEqual([
       { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp', acceptance: 'all' },
@@ -1071,7 +1089,7 @@ describe('EventModal — dictating a meal', () => {
     await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
 
     expect(screen.queryByRole('group', { name: /carotte/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Carrot' })).toBeInTheDocument();
     const save = screen.getByRole('button', { name: /^save$/i });
     expect(save).toBeEnabled();
     // The tapped answer left with its question: focus moves on to the next step, not the page.
@@ -1186,7 +1204,7 @@ describe('EventModal — dictating a meal', () => {
     it('should save once when tapped on an iPhone right after an amount is typed', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
-      await user.type(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' }), '15');
+      await user.type(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('textbox', { name: 'Amount' }), '15');
       webkitTap(screen.getByRole('button', { name: 'Save · 1 to answer' }));
       await vi.waitFor(() => expect(mockAddEvent).toHaveBeenCalledOnce());
       expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp', acceptance: 'all' }]);
@@ -1208,7 +1226,7 @@ describe('EventModal — dictating a meal', () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
       expect(kabochaCard()).toHaveAttribute('data-open');
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
       expect(kabochaCard()).not.toHaveAttribute('data-open');
       expect(screen.getByRole('button', { name: /^save$/i })).not.toHaveClass('saveBtnBlocked');
     });
@@ -1244,7 +1262,7 @@ describe('EventModal — dictating a meal', () => {
       twoTsp.click();
     });
 
-    expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Carrot' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
     expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
   });
@@ -1401,8 +1419,8 @@ describe('EventModal — dictating a meal', () => {
       await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
 
       await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-      await user.click(within(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'tsp' }));
-      await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Not sure' }));
+      await user.click(within(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'tsp' }));
+      await user.click(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('button', { name: 'Not sure' }));
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
       expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
@@ -1452,7 +1470,7 @@ describe('EventModal — dictating a meal', () => {
       const toggle = screen.getByRole('button', { name: `Edit ${egg.name}` });
       expect(toggle).toHaveTextContent('⅓ egg');
       await user.click(toggle);
-      const picker = screen.getByRole('group', { name: `${egg.name} amount` });
+      const picker = screen.getByRole('group', { name: `${egg.name} Served` });
       expect(within(picker).getByRole('button', { name: '⅓' })).toHaveAttribute('aria-pressed', 'true');
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1636,7 +1654,7 @@ describe('EventModal — dictating a meal', () => {
     dictate({ ready: [kabochaRow], questions: [someCarrot] });
     await user.click(within(carrotQuestion()).getByRole('button', { name: 'Remove' }));
 
-    expect(screen.queryByRole('button', { name: 'remove Carrot' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Carrot' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^save$/i })).toHaveFocus();
   });
 
@@ -1650,7 +1668,7 @@ describe('EventModal — dictating a meal', () => {
     await user.click(within(carrotQuestion()).getByRole('button', { name: '3' }));
 
     expect(screen.queryByRole('group', { name: /carotte/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'remove Carrot' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Edit Carrot' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(savedRows()).toEqual([carrot]);
   });
@@ -1715,7 +1733,7 @@ describe('EventModal — dictating a meal', () => {
       hints: ['day-changed', 'day-unclear'],
     });
 
-    expect(screen.getByRole('button', { name: 'remove Kabocha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^date$/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/time/i)).toHaveValue('18:00');
     await user.click(screen.getByRole('button', { name: /^update$/i }));
@@ -1727,7 +1745,7 @@ describe('EventModal — dictating a meal', () => {
     expect(updates.items.map((i) => i.foodId)).toEqual(['carrot', 'rice', 'kabocha']);
   });
 
-  it('should keep questions attached after a chip is removed', async () => {
+  it('should keep questions attached after a row is removed', async () => {
     const user = userEvent.setup();
     const initialItems: MealItem[] = [
       { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp' },
@@ -1736,7 +1754,8 @@ describe('EventModal — dictating a meal', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={initialItems} />);
 
     dictate({ questions: [someCarrot, egg] });
-    await user.click(screen.getByRole('button', { name: 'remove Rice' }));
+    await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
 
     await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
     const eggQuestion = screen.getByRole('group', { name: "« de l'œuf » — which one?" });
@@ -1767,7 +1786,7 @@ describe('EventModal — dictating a meal', () => {
     await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Kabocha{Enter}');
     // The row is open: no amount is ever invented, so Save waits for one.
     expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
-    await user.click(within(screen.getByRole('group', { name: 'Kabocha, boiled amount' })).getByRole('button', { name: '2' }));
+    await user.click(within(screen.getByRole('group', { name: 'Kabocha, boiled Served' })).getByRole('button', { name: '2' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(mockAddEvent).toHaveBeenCalledOnce();
@@ -1799,7 +1818,7 @@ describe('EventModal — dictating a meal', () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openRow]} />);
 
-      const field = within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' });
+      const field = within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('textbox', { name: 'Amount' });
       await user.type(field, '15');
       expect(field).toHaveFocus();
       // Nothing is recorded while typing: the row still asks, and Save still says so.
@@ -1847,7 +1866,7 @@ describe('EventModal — dictating a meal', () => {
       const meal = { ...makeMealEvent(), items: [eggThird] };
       render(<EventModal {...baseProps} mode="edit" event={meal} />);
       await user.click(screen.getByRole('button', { name: 'Edit Whole egg' }));
-      await user.click(within(screen.getByRole('group', { name: 'Whole egg amount' })).getByRole('button', { name: '½' }));
+      await user.click(within(screen.getByRole('group', { name: 'Whole egg Served' })).getByRole('button', { name: '½' }));
       await user.click(screen.getByRole('button', { name: /^update$/i }));
 
       expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'egg-whole-boiled',
@@ -1860,7 +1879,7 @@ describe('EventModal — dictating a meal', () => {
       const meal = { ...makeMealEvent(), items: [eggThird] };
       render(<EventModal {...baseProps} mode="edit" event={meal} />);
       await user.click(screen.getByRole('button', { name: 'Edit Whole egg' }));
-      await user.click(within(screen.getByRole('group', { name: 'Whole egg amount' })).getByRole('button', { name: '½' }));
+      await user.click(within(screen.getByRole('group', { name: 'Whole egg Served' })).getByRole('button', { name: '½' }));
       await user.click(screen.getByRole('button', { name: /^update$/i }));
 
       expect((mockUpdateEvent.mock.calls[0][2] as SavedMeal).items[0]).not.toHaveProperty('acceptance');
@@ -1931,7 +1950,7 @@ describe('EventModal — dictating a meal', () => {
         render(<EventModal {...baseProps} mode="edit" event={oldBiscuits()} />);
         await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
         await user.click(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'pieces' }));
-        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
+        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('button', { name: '2' }));
         await user.click(screen.getByRole('button', { name: /^update$/i }));
 
         expect(savedRows(mockUpdateEvent.mock.calls[0][2] as SavedMeal)).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]);
@@ -2015,9 +2034,9 @@ describe('EventModal — dictating a meal', () => {
         await user.click(screen.getByRole('button', { name: 'Not sure' }));
         expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
 
-        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).queryByRole('button', { name: '1' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).queryByRole('button', { name: '1' })).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Pieces' }));
-        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
+        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('button', { name: '2' }));
         await user.click(screen.getByRole('button', { name: /^save$/i }));
 
         expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all' }]);
@@ -2059,11 +2078,11 @@ describe('EventModal — dictating a meal', () => {
         const user = userEvent.setup();
         render(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
         await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits Served' }));
         expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
 
         // She ate it after all (a refused row's amount teaches nothing), and how much.
-        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'All' }));
         await user.click(picker().getByRole('button', { name: 'Pieces' }));
         await user.click(picker().getByRole('button', { name: '2' }));
         await user.click(screen.getByRole('button', { name: /^update$/i }));
@@ -2082,9 +2101,9 @@ describe('EventModal — dictating a meal', () => {
         const user = userEvent.setup();
         const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
         await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits Served' }));
         expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
-        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'All' }));
         await user.click(picker().getByRole('button', { name: 'Pieces' }));
         await user.click(picker().getByRole('button', { name: '2' }));
 
@@ -2104,7 +2123,7 @@ describe('EventModal — dictating a meal', () => {
         mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'tsp' }];
         rerender(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
         await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('button', { name: '2' })).toBeInTheDocument();
       });
 
       it('should keep what the parent chose while the catalog loaded', async () => {
@@ -2112,7 +2131,7 @@ describe('EventModal — dictating a meal', () => {
         const user = userEvent.setup();
         const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
         await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Pieces' }));
+        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('button', { name: 'Pieces' }));
         mockFoods.loading = false;
         mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'tsp' }];
         rerender(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
@@ -2124,7 +2143,7 @@ describe('EventModal — dictating a meal', () => {
         mockFoods.list = [familyFood('oat-biscuits')];
         render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true, unit: 'piece' })} />);
         await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        const picker = within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        const picker = within(screen.getByRole('group', { name: 'Oat biscuits Served' }));
         expect(picker.getByRole('button', { name: '2' })).toBeInTheDocument();
         expect(picker.getByRole('textbox', { name: 'Amount' }).parentElement).toHaveTextContent('pieces');
       });
@@ -2134,14 +2153,14 @@ describe('EventModal — dictating a meal', () => {
         mockFoods.loading = true;
         render(<EventModal {...baseProps} mode="edit" event={meal} />);
         await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Kabocha' }));
-        expect(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+        expect(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' })).toBeInTheDocument();
       });
 
       it('should offer the amount at once for a food whose unit is known', async () => {
         mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'piece' }];
         render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
         await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('button', { name: '2' })).toBeInTheDocument();
       });
 
       it('should save it unchanged when it is left as it was', async () => {
@@ -2425,7 +2444,7 @@ describe('EventModal — acceptance and exposure', () => {
       const user = userEvent.setup();
       render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
       await user.click(screen.getByRole('button', { name: 'Edit Liver' }));
-      await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+      await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'All' }));
       await user.click(screen.getByRole('button', { name: /^update$/i }));
 
       const writes = updatesFor('liver');
@@ -2515,9 +2534,61 @@ describe('EventModal — food age hint', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 9, 1, 12, 0)} babyBirthDate={birthDate} />);
     await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Honey{Enter}');
     expect(screen.getByText(/^From 12 months\./)).toBeInTheDocument();
-    await user.click(within(screen.getByRole('group', { name: /honey.* amount/i })).getByRole('button', { name: '1' }));
+    await user.click(within(screen.getByRole('group', { name: /honey.* served/i })).getByRole('button', { name: '1' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(mockAddEvent).toHaveBeenCalledOnce();
+  });
+});
+
+// Advice for a first taste is for a meal still to be given: a meal being edited was already eaten.
+describe('EventModal — a food she has never had', () => {
+  const ADVICE = 'Best in the morning, alone, then wait 3 days.';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockFoods.list = [];
+    mockUseVoiceMeal.mockImplementation(() => voiceState());
+  });
+
+  it('should advise on it while a meal is logged', () => {
+    const carrot: MealItem = { foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' };
+    render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" initialItems={[carrot]} />);
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).getByText('First time')).toBeInTheDocument();
+    expect(screen.getByText(ADVICE)).toBeInTheDocument();
+  });
+
+  // Without the catalog every food looks new: nothing is called new until it is known.
+  it('should call no food new while the catalog loads, then only the one never eaten', () => {
+    mockFoods.loading = true;
+    const settled = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 1, unit: 'tsp', acceptance: 'all' });
+    const props = { ...baseProps, mode: 'add' as const, date: new Date(), initialType: 'meal' as const, initialItems: [settled('carrot', 'Carrot'), settled('rice', 'Rice')] };
+    const { rerender } = render(<EventModal {...props} />);
+    expect(screen.queryByText('First time')).not.toBeInTheDocument();
+
+    mockFoods.loading = false;
+    mockFoods.list = [{
+      id: 'carrot', name: 'Carrot', group: 'vegetable', allergens: [], gramsPerTsp: 5, minStage: 1, status: 'safe',
+      usageCount: 3, exposureCount: 3, firstTriedAt: Timestamp.fromDate(new Date(2026, 1, 1)), reactionEventIds: [], nutrientSource: 'seed',
+    }];
+    rerender(<EventModal {...props} />);
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).queryByText('First time')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Edit Rice' })).getByText('First time')).toBeInTheDocument();
+  });
+
+  it('should keep a meal\'s stored first times while the catalog loads', () => {
+    mockFoods.loading = true;
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).getByText('First time')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Edit Rice' })).queryByText('First time')).not.toBeInTheDocument();
+  });
+
+  it('should tag it, and advise nothing, on a meal being edited', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    await user.click(screen.getByRole('button', { name: 'Edit Carrot' }));
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).getByText('First time')).toBeInTheDocument();
+    expect(screen.queryByText(ADVICE)).not.toBeInTheDocument();
   });
 });
 
@@ -2558,5 +2629,43 @@ describe('EventModal — deleting a meal', () => {
     await confirmDelete();
 
     expect(await screen.findByText('Could not delete — denied')).toBeInTheDocument();
+  });
+});
+
+// A catalog that could not be read is not an empty one: every food would look new, and the save's
+// merge would reset a known food's status and counters to a new one's.
+describe('EventModal — a catalog that could not be read', () => {
+  const settled = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 1, unit: 'tsp', acceptance: 'all' });
+  const meal = { ...baseProps, mode: 'add' as const, date: new Date(2026, 2, 14, 12, 0), initialType: 'meal' as const, initialItems: [settled('carrot', 'Carrot')] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockFoods.list = [];
+    mockFoods.error = 'Missing or insufficient permissions.';
+  });
+  afterEach(() => {
+    mockFoods.error = null;
+  });
+
+  it('should block the save, saying so, and write no food', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...meal} />);
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your foods. Close and try again.");
+    expect(mockAddEvent).not.toHaveBeenCalled();
+    expect(mockUpsertFood).not.toHaveBeenCalled();
+    expect(mockUpdateFood).not.toHaveBeenCalled();
+  });
+
+  it('should call no food new', () => {
+    render(<EventModal {...meal} />);
+    expect(screen.queryByText('First time')).not.toBeInTheDocument();
+  });
+
+  // A dictation would make every food it heard a question: none is known.
+  it('should keep Dictate disabled', () => {
+    render(<EventModal {...meal} />);
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeDisabled();
   });
 });

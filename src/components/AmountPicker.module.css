@@ -6,9 +6,11 @@
   gap: var(--space-sm);
 }
 
+/* Equal chips spanning the row; on a narrow phone the ones that wrap keep a chip's width, never
+   stretched across a row of their own. */
 .chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
   gap: var(--space-xs);
 }
 
@@ -23,10 +25,9 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-/* The chips share the row, so its edges line up with the track above and the field below.
-   16 px: at 14 px the numerals inside ¼ and ⅓ are about 5 px tall. */
+/* The chips share the row (see .chips), so its edges line up with the track above and the field
+   below. 16 px: at 14 px the numerals inside ¼ and ⅓ are about 5 px tall. */
 .chip {
-  flex: 1 1 0;
   min-width: 44px;
   padding: 0 var(--space-sm);
   background: var(--color-border-light);
