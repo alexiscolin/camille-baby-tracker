@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FoodTagInput } from '../FoodTagInput';
 import { SegmentedControl } from '../SegmentedControl';
 import { AmountPicker } from '../AmountPicker';
@@ -465,15 +465,35 @@ export function MealFields({
 
   /**
    * Another of a row's variants, in place (swapChoice). Its food is its key: the key moves with it,
-   * so the card stays open. Its amount may be asked again under the finger: the meal is held.
+   * so the card stays open. Its amount may be asked again under the finger: the meal is held. Its
+   * variants stay where they were (see `swapped`).
    */
   function swapRow(item: MealItem, choice: FoodChoice) {
     holdList();
     const next = items.map((i) => (i === item ? swapChoice(item, choice) : i));
     const nextKeys = rowKeys(next.filter((i) => !i.scale));
+    const at = typedItems.indexOf(item);
+    const group = rowEls.current.get(typedKeys[at])?.querySelector<HTMLElement>('[data-variants]');
+    if (group) swapped.current = { key: nextKeys[at], top: group.getBoundingClientRect().top };
     setOpenKeys((open) => new Set(typedKeys.flatMap((key, i) => (open.has(key) ? [nextKeys[i]] : []))));
     onItemsChange(next);
   }
+  /**
+   * The variants of the row a swap changed, where they were on screen. A header above them may change
+   * height with the food (« Chicken thigh, skinless, boiled » wraps at 320 px where « Chicken mince,
+   * cooked » did not; « First time », « not in your list »): they would move under the finger, for a
+   * second tap to swap again. The form scrolls them back where they were, before the swap is drawn.
+   */
+  const swapped = useRef<{ key: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const was = swapped.current;
+    swapped.current = null;
+    const group = was && rowEls.current.get(was.key)?.querySelector<HTMLElement>('[data-variants]');
+    const area = scrollArea();
+    if (!was || !group || !area) return;
+    const moved = group.getBoundingClientRect().top - was.top;
+    if (moved !== 0) area.scrollTop += moved;
+  }, [items]);
 
   function setReaction(next: Reaction | undefined) {
     setDraft(next);
@@ -654,7 +674,7 @@ export function MealFields({
         {isOpen && (
           <div className={styles.itemPanel}>
             {item.choices && (
-              <div className={styles.field} role="group" aria-labelledby={variantsId}>
+              <div className={styles.field} role="group" aria-labelledby={variantsId} data-variants>
                 <span id={variantsId} className={styles.label}>Which one</span>
                 <div className={styles.variants}>
                   {item.choices.map((choice, i) => (

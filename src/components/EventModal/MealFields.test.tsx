@@ -2133,6 +2133,28 @@ describe('MealFields', () => {
       expect(tapped).toHaveFocus();
     });
 
+    // « Chicken thigh, skinless, boiled » wraps where « Chicken mince, cooked » did not: the header
+    // grows, and would push the variants under the finger. The form scrolls them back where they were.
+    it('should keep the variants where they were when the food swapped in changes the header', async () => {
+      const user = userEvent.setup();
+      function Swapping() {
+        const [items, setItems] = useState<MealItem[]>([eggRow()]);
+        return <div className={styles.scrollArea}><MealFields {...base} items={items} onItemsChange={setItems} /></div>;
+      }
+      render(<Swapping />);
+      const area = document.querySelector<HTMLElement>(`.${styles.scrollArea}`)!;
+      let scrollTop = 200;
+      Object.defineProperty(area, 'scrollTop', { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
+      let measured = 0;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const top = this.hasAttribute('data-variants') ? (measured++ === 0 ? 100 : 130) : 0;
+        return { top, bottom: top + 50, height: 50, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+      await user.click(variants().getByRole('button', { name: 'Whole egg' }));
+      expect(scrollTop).toBe(230);
+      vi.restoreAllMocks();
+    });
+
     // Dimmed alone, it reads as broken: it says why, on screen and with the button.
     it('should not offer a variant already in the meal as another row, and say why', () => {
       const typed: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', quantity: 1, unit: 'piece', acceptance: 'all' };
