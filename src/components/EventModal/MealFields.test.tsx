@@ -412,14 +412,15 @@ describe('MealFields', () => {
 
   // One food, one place: its row. Removing it is rare, so it lives on the open card, a 44 px target
   // in its corner, never on a closed bar (a tap there opens it) nor as a chip above the input.
-  // Scrolled to the end of the form, a removal makes the browser clamp the scroll: what lay above
-  // slid down under the finger (another Remove, a header), for a second tap to take. Its place is kept.
-  describe('a removal the form would scroll back over', () => {
+  // What a removal left slid under the finger, for a second tap to take past the hold: what followed
+  // slid up (the next line's Remove in the same corner), or, scrolled to the end of the form, the
+  // browser clamped the scroll and what lay above slid down. Its place is kept.
+  describe('the place of an entry removed', () => {
     const asking = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
     const rice = asking('rice', 'Rice');
     const pea = asking('pea', 'Pea');
-    function Meal() {
-      const [items, setItems] = useState<MealItem[]>([rice, pea]);
+    function Meal({ initial = [rice, pea] }: { initial?: MealItem[] }) {
+      const [items, setItems] = useState<MealItem[]>(initial);
       return <div className={styles.scrollArea}><MealFields {...base} items={items} onItemsChange={setItems} /></div>;
     }
     const area = () => document.querySelector<HTMLElement>(`.${styles.scrollArea}`)!;
@@ -460,12 +461,25 @@ describe('MealFields', () => {
       expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['kept', 'row:pea']);
     });
 
-    it('should keep no place when the form would not scroll back', async () => {
+    // A jar's chicken, picked, is the jar's: it goes with the jar's line, and its place is kept too.
+    it('should keep the place of every entry a removal takes', async () => {
+      const user = userEvent.setup();
+      const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
+      const apple: MealItem = { foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'all', scale: { one: 20, steps: 'fraction', estimated: true, pack } };
+      const chicken: MealItem = { foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'jar', name: 'Jar' } };
+      render(<Meal initial={[apple, chicken, rice]} />);
+      layout(700, 1200);
+      await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['kept', 'row:rice']);
+      expect(list()[0]).toHaveTextContent(/^Jar, Chicken mince removed$/);
+    });
+
+    it('should keep it too when the form would not scroll back: what followed would slide up', async () => {
       const user = userEvent.setup();
       render(<Meal />);
       layout(100, 1200);
-      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice']);
+      await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['kept', 'row:pea']);
     });
 
     // The list moves anyway: a food added takes it back, wherever it is.
@@ -488,7 +502,8 @@ describe('MealFields', () => {
       layout(100, 1200);
       await user.click(await screen.findByRole('button', { name: 'Edit Kabocha' }));
       await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice']);
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice', 'kept']);
+      expect(list()[1]).toHaveTextContent(/^Kabocha removed$/);
     });
 
     // Out of view below, taking it away moves nothing on screen; in view, it would.

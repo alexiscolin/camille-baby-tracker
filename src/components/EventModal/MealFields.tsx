@@ -265,39 +265,58 @@ export function MealFields({
   /** Where an entry stands in the list as drawn, before an answer changes it. */
   const drawnAt = (entry: string) => drawnEntries(listRef.current).findIndex((el) => el.dataset.entry === entry);
   /**
-   * The place of an entry just removed, kept blank before the entry that followed it (`before`, null
-   * at the end), while the list holds the `count` entries left then: see keepPlace. `label`: what went.
+   * The places of the entries just removed, each kept blank before the entry that followed it
+   * (`before`, null at the end), while the list holds the `count` entries left then: see keepPlaces.
+   * `label`: what went there.
    */
-  const [kept, setKept] = useState<{ before: string | null; height: number; count: number; label: string } | null>(null);
+  const [kept, setKept] = useState<{ places: { before: string | null; height: number; label: string }[]; count: number } | null>(null);
   /**
-   * Scrolled near the end of the form, a removal leaves it shorter than where it is scrolled: the
-   * browser clamps the scroll, and what lay above the entry slides down under the finger (another
-   * Remove, a header) for a second tap to take, the hold long past. The entry's place is kept
-   * instead, blank, so nothing on screen moves, until it is scrolled out of view below (see the
-   * effect under) or the list changes again (a food added, an answer), which moves it anyway.
-   * Elsewhere what follows slides up into it, as after any removal. Blank but for what went: a
-   * sheet emptied under the finger would read as the meal lost. `gone`: the entries removed with it
-   * (a jar's questions go with its line).
+   * A removal slid something under the finger for a second tap to take, the hold long past: what
+   * followed slid up (the next line's Remove in the same corner, a unit switch), or, scrolled near
+   * the end of the form, the browser clamped the scroll and what lay above slid down (another
+   * Remove, a header, the meal's slot). The places of what went are kept instead, blank, so nothing
+   * on screen moves, until scrolled out of view below (see the effect under) or the list changes
+   * again (a food added, an answer), which moves it anyway. Blank but for what went: a sheet emptied
+   * under the finger would read as the meal lost. `gone`: every entry the removal takes, with what
+   * to call it (a jar's line takes its chicken's row and its questions); entries gone side by side,
+   * and a place still kept beside them, are one place.
    */
-  function keepPlace(entry: string, label: string, gone = 1) {
-    const area = scrollArea();
-    const el = drawnEntries(listRef.current).find((e) => e.dataset.entry === entry);
-    if (!area || !el) return;
-    // A place already kept right under it goes with it: one blank place, from its top to that one's bottom.
-    const after = el.nextElementSibling instanceof HTMLElement ? el.nextElementSibling : null;
-    const merged = after?.hasAttribute('data-kept') && kept ? kept : null;
-    const height = (merged && after ? after : el).getBoundingClientRect().bottom - el.getBoundingClientRect().top;
-    // No clamp: nothing to keep, and a place kept for an earlier removal is never drawn again.
-    if (area.scrollTop + area.clientHeight <= area.scrollHeight - height) {
+  function keepPlaces(gone: ReadonlyMap<string, string>) {
+    const list = listRef.current;
+    if (!list) return;
+    const places: { before: string | null; height: number; label: string }[] = [];
+    let run = null as { top: number; bottom: number; labels: string[] } | null;
+    let removed = 0;
+    for (const el of list.children) {
+      if (!(el instanceof HTMLElement)) continue;
+      const key = el.dataset.entry;
+      const goes = key !== undefined && gone.has(key);
+      const still = el.dataset.kept !== undefined ? kept?.places[Number(el.dataset.kept)] : undefined;
+      if (goes || still) {
+        if (goes) removed++;
+        const box = el.getBoundingClientRect();
+        const label = goes ? gone.get(key)! : still!.label;
+        if (run) {
+          run.bottom = box.bottom;
+          run.labels.push(label);
+        } else run = { top: box.top, bottom: box.bottom, labels: [label] };
+        continue;
+      }
+      if (run) places.push({ before: key ?? null, height: run.bottom - run.top, label: run.labels.join(', ') });
+      run = null;
+    }
+    if (run) places.push({ before: null, height: run.bottom - run.top, label: run.labels.join(', ') });
+    // Nothing drawn (no layout): nothing to keep, and a place kept for an earlier removal is never drawn again.
+    if (removed === 0 || places.every((place) => place.height <= 0)) {
       setKept(null);
       return;
     }
-    setKept({ before: merged ? merged.before : after?.dataset.entry ?? null, height, count: drawnEntries(listRef.current).length - gone, label });
+    setKept({ places, count: drawnEntries(list).length - removed });
   }
   useEffect(() => {
     const area = scrollArea();
     if (!kept || !area) return;
-    // Out of view below, taking the place away moves nothing on screen; in view or above, it would.
+    // Out of view below, taking the places away moves nothing on screen; in view or above, it would.
     const release = () => {
       const place = listRef.current?.querySelector('[data-kept]');
       if (!place || place.getBoundingClientRect().top >= area.getBoundingClientRect().bottom) setKept(null);
@@ -435,7 +454,7 @@ export function MealFields({
     // What lay under the card slides up under the finger (a question's « Something else », a
     // bar's header): the meal takes no tap for a moment, as after every removal.
     holdList();
-    keepPlace(`row:${typedKeys[row]}`, typedItems[row].name);
+    keepPlaces(new Map([[`row:${typedKeys[row]}`, typedItems[row].name]]));
     const removed = typedItems[row];
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
@@ -739,7 +758,14 @@ export function MealFields({
             // The next entry slides up, its own Remove in the same corner, under the finger.
             holdList();
             const pack = line.rows[0].scale?.pack;
-            keepPlace(`line:${line.id}`, pack?.name ?? line.rows[0].name, 1 + (pack ? questions.filter((q) => q.pack?.key === pack.key).length : 0));
+            // The line, its pack's foods picked apart (their rows) and its questions: all go (removeLine).
+            keepPlaces(new Map([
+              [`line:${line.id}`, pack?.name ?? line.rows[0].name],
+              ...entries.flatMap((e): [string, string][] => (
+                (e.kind === 'row' && pack && e.item.partOf?.key === pack.key) ? [[entryKeyOf(e), e.item.name]]
+                  : (e.kind === 'question' && pack && e.question.pack?.key === pack.key) ? [[entryKeyOf(e), `« ${e.question.heard} »`]]
+                    : [])),
+            ]));
             removedAt.current = drawnAt(`line:${line.id}`);
             if (pack) onPackRemoved(pack.key);
           }}
@@ -760,7 +786,7 @@ export function MealFields({
           const at = drawnAt(`q:${question.id}`);
           if (answer.type === 'remove') {
             removedAt.current = at;
-            keepPlace(`q:${question.id}`, `« ${question.heard} »`);
+            keepPlaces(new Map([[`q:${question.id}`, `« ${question.heard} »`]]));
           } else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
           // The row a food picked becomes (a typed row, its key its food) opens where the card
           // was while it still asks how much: its amount is the next thing to say. With nothing
@@ -775,16 +801,16 @@ export function MealFields({
     );
   }
 
-  // Before the entry that followed the one removed (see keepPlace), at the end when none did; gone
+  // Each before the entry that followed what went (see keepPlaces), at the end when none did; gone
   // once the list has changed again.
   const keeping = kept !== null && kept.count === entries.length;
-  const keptKeys = keeping ? entries.map(entryKeyOf) : [];
-  const keptAt = !keeping ? -1 : kept.before !== null && keptKeys.includes(kept.before) ? keptKeys.indexOf(kept.before) : entries.length;
-  const keptPlace = keeping && (
-    <div key="kept" data-kept className={styles.kept} style={{ height: kept.height }}>
-      <p className={styles.keptNote}>{kept.label} removed</p>
-    </div>
-  );
+  const keys = entries.map(entryKeyOf);
+  const placesBefore = (before: string | null) => (!keeping ? [] : kept.places.flatMap((place, i) => (
+    (place.before === before || (before === null && (place.before === null || !keys.includes(place.before)))) ? [
+      <div key={`kept:${i}`} data-kept={i} className={styles.kept} style={{ height: place.height }}>
+        <p className={styles.keptNote}>{place.label} removed</p>
+      </div>,
+    ] : [])));
 
   return (
     <>
@@ -855,8 +881,8 @@ export function MealFields({
 
       {(entries.length > 0 || keeping) && (
         <div ref={listRef} className={styles.itemList}>
-          {entries.map((entry, i) => [i === keptAt ? keptPlace : null, drawnEntry(entry)])}
-          {keptAt === entries.length && keptPlace}
+          {entries.map((entry, i) => [...placesBefore(keys[i]), drawnEntry(entry)])}
+          {placesBefore(null)}
         </div>
       )}
 
