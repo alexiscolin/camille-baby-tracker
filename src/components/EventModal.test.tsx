@@ -1006,8 +1006,8 @@ describe('EventModal — dictating a meal', () => {
       expect(drawn()).toEqual([EGG, 'Kabocha']);
       await user.click(within(screen.getByRole('group', { name: EGG })).getByRole('button', { name: 'Egg yolk' }));
       expect(drawn()).toEqual(['Egg yolk (boiled)', 'Kabocha']);
-      // Open where the card was, never a bar collapsing under the thumb: its variants stay in reach.
-      expect(screen.getByRole('button', { name: 'Edit Egg yolk (boiled)' })).toHaveAttribute('aria-expanded', 'true');
+      // Its amount was said: nothing left to answer, it lands a bar, its header focused.
+      expect(screen.getByRole('button', { name: 'Edit Egg yolk (boiled)' })).toHaveAttribute('aria-expanded', 'false');
       expect(screen.getByRole('button', { name: 'Edit Egg yolk (boiled)' })).toHaveFocus();
 
       await user.click(screen.getByRole('button', { name: /^save$/i }));
@@ -1045,14 +1045,33 @@ describe('EventModal — dictating a meal', () => {
 
         expect(drawn()).toEqual(['Jar · 80 g', 'Chicken mince']);
         const header = screen.getByRole('button', { name: 'Edit Chicken mince' });
-        expect(header).toHaveTextContent('part of Jar, amount not known · Ate it all');
-        // The amount stays there for a parent who knows it.
-        expect(within(screen.getByRole('group', { name: 'Chicken mince Served' })).getByRole('button', { name: '1' })).toBeInTheDocument();
+        // Nothing to answer: a bar, its header focused, saying whose it is on a line of its own.
+        expect(header).toHaveAttribute('aria-expanded', 'false');
+        expect(header).toHaveFocus();
+        expect(header).toHaveTextContent(/^Chicken mince\s*First time\s*part of Jar\s*amount not known · Ate it all$/);
+        // The amount stays there for a parent who knows it, and the header keeps its lines.
+        await user.click(header);
+        await user.click(within(screen.getByRole('group', { name: 'Chicken mince Served' })).getByRole('button', { name: '1' }));
+        expect(header).toHaveTextContent(/part of Jar\s*1 tsp · Ate it all$/);
+        await user.click(within(screen.getByRole('group', { name: 'Chicken mince Served' })).getByRole('button', { name: 'Not sure' }));
         await user.click(screen.getByRole('button', { name: /^save$/i }));
         expect(savedRows()).toEqual([
           { foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'all' },
           { foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true },
         ]);
+      });
+
+      it('should keep its pack in its header\'s height once an amount is given', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate({ ready: [jarApple], questions: [chicken] });
+        await pickMince(user);
+        const header = screen.getByRole('button', { name: 'Edit Chicken mince' });
+        const lines = () => [...header.querySelectorAll(':scope > span')].map((span) => span.textContent);
+        expect(lines()).toEqual([expect.stringMatching(/^Chicken mince/), 'part of Jar', 'amount not known · Ate it all']);
+        await user.click(header);
+        await user.click(within(screen.getByRole('group', { name: 'Chicken mince Served' })).getByRole('button', { name: '2' }));
+        expect(lines().slice(1)).toEqual(['part of Jar', '2 tsp · Ate it all']);
       });
 
       // A refused jar is a refused chicken: never a first exposure that did not happen.

@@ -617,6 +617,15 @@
   text-align: right;
 }
 
+/* The pack a food was read from and asked apart from, on its own line under the name, in a bar as
+   on a card: given an amount, the header keeps its height. */
+.partOf {
+  flex-basis: 100%;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+}
+
 /* The name and its « First time » tag: the tag wraps under the name's start, never indented. */
 .itemName {
   display: inline-flex;

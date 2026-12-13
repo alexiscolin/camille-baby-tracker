@@ -20,7 +20,7 @@ import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { isRefusedPack, lineKey } from '../../utils/photo-lines';
 import { mealEntries } from '../../utils/meal-order';
-import { swapChoice } from '../../utils/voice-meal-questions';
+import { answerQuestion, swapChoice } from '../../utils/voice-meal-questions';
 import { labelLines } from '../../utils/label-lines';
 import { ProductFacts } from '../ProductFacts';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
@@ -476,8 +476,9 @@ export function MealFields({
     // A row never given an amount shows no placeholder: refused, only the acceptance; not sure, says so.
     const summary = [
       unanswered ? 'how much?' : asking && !item.amountUnknown ? undefined
-        // A food of a jar, confirmed: how much of it the jar held is not known, and said so.
-        : item.partOf && item.amountUnknown ? `part of ${item.partOf.name}, amount not known` : formatAmount(item, pieceName),
+        // A food of a jar, confirmed: how much of it the jar held is not known, and said so (its jar
+        // is said on its own line, above).
+        : item.partOf && item.amountUnknown ? 'amount not known' : formatAmount(item, pieceName),
       item.remembered && !unanswered ? 'same as last time' : undefined,
       item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
     ].filter((part) => part !== undefined).join(' · ');
@@ -558,6 +559,8 @@ export function MealFields({
             {newFood && <span className={styles.newFood}>· new food</span>}
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
+          {/* Its own line, whatever the amount: the header keeps its height as an amount is given. */}
+          {item.partOf && <span className={styles.partOf}>part of {item.partOf.name}</span>}
           <span className={styles.itemAmount}>
             {summary}
           </span>
@@ -759,8 +762,12 @@ export function MealFields({
                   if (answer.type === 'remove') removedAt.current = at;
                   else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
                   // The row a food picked becomes (a typed row, its key its food) opens where the card
-                  // was: never a bar collapsing under the thumb, and its variants stay in reach.
-                  if (answer.type === 'food' && !answer.choice.scale) setOpenKeys((open) => new Set(open).add(answer.choice.foodId));
+                  // was while it still asks how much: its amount is the next thing to say. With nothing
+                  // left to answer (an amount said, a pack's food), it is a bar, its header focused.
+                  const became = answer.type === 'food' ? answerQuestion(question, answer).done : undefined;
+                  if (answer.type === 'food' && became && !became.scale && isUnanswered(became)) {
+                    setOpenKeys((open) => new Set(open).add(answer.choice.foodId));
+                  }
                   onAnswerQuestion(question.id, answer);
                 }}
               />
