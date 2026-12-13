@@ -315,13 +315,28 @@ describe('MealFields', () => {
       expect(screen.queryByRole('button', { name: 'Edit Rice' })).not.toBeInTheDocument();
     });
 
-    // As on a question card: shown in the corner, reached last by keyboard and screen readers.
-    it('should come after the answers', async () => {
+    // Never where the header was: the bar a thumb just opened would have it under the second tap of a
+    // double tap. The card's last row, under what she ate, reached last by keyboard and screen readers.
+    it('should put Remove on the card\'s last row, under what she ate, apart from the header', async () => {
       const user = userEvent.setup();
       render(<MealFields {...base} items={[rice]} />);
       await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
       const row = screen.getByRole('button', { name: 'Edit Rice' }).parentElement!;
-      expect(row.lastElementChild).toBe(screen.getByRole('button', { name: 'Remove Rice' }));
+      const remove = screen.getByRole('button', { name: 'Remove Rice' });
+      expect(remove.parentElement).not.toBe(row);
+      expect(remove.parentElement!.className).toBe('itemPanel');
+      expect(remove.parentElement!.lastElementChild).toBe(remove);
+      expect(screen.getByRole('group', { name: 'She ate' }).compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('should only open then close a bar tapped twice, never remove its food', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      render(<KeptMeal initial={[rice]} onItems={onItems} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      expect(onItems).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Edit Rice' })).toHaveAttribute('aria-expanded', 'false');
     });
 
     // Refused is what she ate, said once: never also an amount.

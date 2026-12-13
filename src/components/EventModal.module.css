@@ -462,8 +462,6 @@
 /* A food she has never had, said on its own row, after its name; the open card's advice says what
    to do. The strong green: --color-meal on --color-meal-bg is 2.1:1. */
 .firstTimeTag {
-  display: inline-block;
-  margin-left: var(--space-xs);
   padding: 0 var(--space-xs);
   border-radius: var(--radius-full);
   background: var(--color-meal-bg);
@@ -482,44 +480,27 @@
 
 /* An open row is a card: dashed while it still asks "how much?" and blocks Save, as a dictation
    question; solid while a settled row is edited, as a photo line. A closed settled row stays a bar. */
-/* Its header and Remove share the first row, Remove in the corner as on a question card or a photo
-   line; everything else spans the card under them. */
 .item[data-state] {
-  display: grid;
-  grid-template-columns: 1fr auto;
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
-.item[data-state] > * {
-  grid-column: 1 / -1;
-}
-
-.item[data-state] > .itemToggle {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-/* Not an answer: no fill, out of the answers' way. 44 px, 2 px off the card's corner. */
+/* Not an answer: no fill, on the card's last row, 16 px under what she ate. Never in the header's
+   row: a bar opened by a tap would put it under the second tap of a double tap. 44 px; its text
+   lines up with the labels above. */
 .itemRemove {
-  grid-row: 1;
-  align-self: start;
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   min-height: 44px;
-  margin: var(--space-2xs) var(--space-2xs) 0 0;
+  margin: var(--space-sm) 0 0 calc(-1 * var(--space-md));
   padding: 0 var(--space-md);
   border-radius: var(--radius-full);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   font-weight: 500;
   transition: color var(--transition-fast);
-}
-
-.item[data-state] > .itemRemove {
-  grid-column: 2;
 }
 
 @media (hover: hover) {
@@ -544,12 +525,16 @@
   outline-offset: -2px;
 }
 
-/* Beside Remove, a name and its summary no longer fit one line: the summary goes under the name,
-   which would otherwise be squeezed into a column of one word a line. */
 .item[data-state] .itemToggle {
-  flex-wrap: wrap;
-  row-gap: var(--space-2xs);
   background: transparent;
+}
+
+/* On a card the summary always sits under the name: its line never changes the header's height
+   as the answers change it. */
+.item[data-state] .itemAmount {
+  flex-basis: 100%;
+  margin-left: 0;
+  text-align: left;
 }
 
 /* The one word that blocks Save, in the colour Save's count and the question cards use. */
@@ -569,11 +554,14 @@
   }
 }
 
+/* The name, then its summary on the right; a summary that does not fit beside the name goes under
+   it, still on the right, and a long name or summary wraps: never wider than the phone. */
 .itemToggle {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
+  gap: var(--space-2xs) var(--space-sm);
   width: 100%;
   /* 44 px: a target, and the button's own line height would leave it at 33. */
   min-height: 44px;
@@ -587,9 +575,20 @@
 }
 
 .itemAmount {
+  margin-left: auto;
   color: var(--color-text-secondary);
   font-weight: 400;
-  white-space: nowrap;
+  text-align: right;
+}
+
+/* The name and its « First time » tag: the tag wraps under the name's start, never indented. */
+.itemName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .itemPanel {

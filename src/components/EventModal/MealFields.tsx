@@ -420,8 +420,8 @@ export function MealFields({
                   setOpenKeys((open) => toggled(open, key));
                 }}
               >
-                <span>
-                  {item.name}
+                <span className={styles.itemName}>
+                  <span>{item.name}</span>
                   {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
                 </span>
                 <span className={styles.itemAmount}>
@@ -474,15 +474,12 @@ export function MealFields({
                       labels={ACCEPTANCE_SHORT}
                     />
                   </div>
+                  {/* The card's last row, after the answers: never where its header was, which a second
+                      tap of a double tap on a bar would land on. A closed bar has none: a tap opens it. */}
+                  <button type="button" className={styles.itemRemove} aria-label={`Remove ${item.name}`} onClick={() => removeRow(row)}>
+                    Remove
+                  </button>
                 </div>
-              )}
-
-              {/* Last for keyboard and screen readers (answers first); shown in the card's top corner, as
-                  on a question card. A closed bar has none: a tap there opens it. */}
-              {(unanswered || expanded) && (
-                <button type="button" className={styles.itemRemove} aria-label={`Remove ${item.name}`} onClick={() => removeRow(row)}>
-                  Remove
-                </button>
               )}
             </div>
             );
