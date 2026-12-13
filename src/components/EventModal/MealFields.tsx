@@ -388,6 +388,8 @@ export function MealFields({
             const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
             const hintId = `${baseId}-hint-${index}`;
             const tagId = `${baseId}-first-${index}`;
+            const nameId = `${baseId}-name-${index}`;
+            const servedId = `${baseId}-served-${index}`;
             const adviceId = `${baseId}-advice-${index}`;
             const food = foodById.get(item.foodId);
             const seed = seedById.get(item.foodId);
@@ -461,7 +463,7 @@ export function MealFields({
                 }}
               >
                 <span className={styles.itemName}>
-                  <span>{item.name}</span>
+                  <span id={nameId}>{item.name}</span>
                   {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
                 </span>
                 <span className={styles.itemAmount}>
@@ -485,9 +487,11 @@ export function MealFields({
                 <div className={styles.itemPanel}>
                   {/* Served, then what she ate of it: a count is the two together, never the amount alone. */}
                   <div className={styles.field}>
-                    <span className={styles.label}>Served</span>
+                    <span id={servedId} className={styles.label}>Served</span>
                     <AmountPicker
                       name={item.name}
+                      // Heard as seen: « Kabocha Served ».
+                      labelledBy={`${nameId} ${servedId}`}
                       unit={item.unitOpen ? null : item.unit}
                       quantity={asking || item.amountUnknown ? null : item.quantity}
                       units={units}

@@ -484,7 +484,7 @@ describe('MealFields', () => {
     expect(Object.keys(patched)).not.toContain('unitOpen');
 
     rerender(<MealFields {...base} items={[patched]} onItemsChange={onItemsChange} />);
-    const chips = within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getAllByRole('button').map((b) => b.textContent);
+    const chips = within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getAllByRole('button').map((b) => b.textContent);
     expect(chips).toEqual(expect.arrayContaining(['½', '1', '2', '3', '4', '5']));
     await user.type(screen.getByRole('textbox', { name: 'One piece weighs (g)' }), '6');
     expect(onItemsChange).toHaveBeenLastCalledWith([{ ...patched, pieceGrams: 6 }]);
@@ -515,11 +515,11 @@ describe('MealFields', () => {
     expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('group', { name: 'She ate' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-    const picker = within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+    const picker = within(screen.getByRole('group', { name: 'Oat biscuits Served' }));
     expect(picker.queryByRole('button', { name: '½' })).not.toBeInTheDocument();
     expect(picker.queryByRole('textbox', { name: 'Amount' })).not.toBeInTheDocument();
     await user.click(picker.getByRole('button', { name: 'Pieces' }));
-    await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
+    await user.click(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('button', { name: '2' }));
 
     expect(onItems).toHaveBeenLastCalledWith([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all' }]);
   });
@@ -530,7 +530,7 @@ describe('MealFields', () => {
     render(<KeptMeal initial={[biscuit]} onItems={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: '2' }));
     await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-    expect(screen.queryByRole('group', { name: 'Oat biscuits amount' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Oat biscuits Served' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'One piece weighs (g)' })).toBeInTheDocument();
   });
 
@@ -594,7 +594,7 @@ describe('MealFields', () => {
       { foodId: 'rice', name: 'Rice', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' },
     ];
     const { rerender } = render(<MealFields {...base} items={rows} onItemsChange={onItemsChange} />);
-    await user.type(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' }), '0,');
+    await user.type(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('textbox', { name: 'Amount' }), '0,');
     await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
     rerender(<MealFields {...base} items={onItemsChange.mock.calls.at(-1)?.[0]} onItemsChange={onItemsChange} />);
     expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveValue('');
@@ -606,7 +606,7 @@ describe('MealFields', () => {
     return <MealFields {...base} foods={mealFoods} items={items} onItemsChange={(next) => { onItems(next); setItems(next); }} />;
   }
   const openKabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' };
-  const kabochaField = () => within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' });
+  const kabochaField = () => within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('textbox', { name: 'Amount' });
 
   it.each([['15', 15, '15 tsp'], ['1,5', 1.5, '1½ tsp']] as const)(
     'should record a typed %s once, when the field is left, never a first digit',
@@ -644,7 +644,7 @@ describe('MealFields', () => {
     const onItems = vi.fn();
     render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
     await user.type(kabochaField(), '3');
-    await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '½' }));
+    await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '½' }));
     expect(onItems).toHaveBeenCalledTimes(1);
     expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', quantity: 0.5, unit: 'tsp', acceptance: 'all' }]);
   });
@@ -660,7 +660,7 @@ describe('MealFields', () => {
     render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
     const field = kabochaField();
     await user.type(field, '3');
-    webkitTap(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: button }));
+    webkitTap(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: button }));
 
     expect(onItems).toHaveBeenCalledTimes(1);
     expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', unit: 'tsp', acceptance: 'all', ...answer }]);
@@ -670,7 +670,7 @@ describe('MealFields', () => {
   // whichever order the browser runs the tap in.
   describe('an amount typed in one row, then a chip of another', () => {
     const ask = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
-    const riceChip = () => within(screen.getByRole('group', { name: 'Rice amount' })).getByRole('button', { name: '2' });
+    const riceChip = () => within(screen.getByRole('group', { name: 'Rice Served' })).getByRole('button', { name: '2' });
 
     it.each([
       ['on an iPhone', (chip: HTMLElement) => Promise.resolve(webkitTap(chip))],
@@ -706,7 +706,7 @@ describe('MealFields', () => {
   it('should never ask a photo line row', () => {
     const photo: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'g', amountOpen: true, scale: { one: 30, steps: 'fraction', estimated: true } };
     render(<MealFields {...base} items={[photo]} />);
-    expect(screen.queryByRole('group', { name: 'Kabocha amount' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Kabocha Served' })).not.toBeInTheDocument();
   });
 
   it('should set a typed row\'s unit from the picker and what she ate in one tap', async () => {
@@ -754,7 +754,8 @@ describe('MealFields', () => {
     render(<MealFields {...base} items={[{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' }]} />);
     await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
     const served = screen.getByText('Served');
-    const picker = screen.getByRole('group', { name: 'Kabocha amount' });
+    // Heard as seen: the food, then « Served ».
+    const picker = screen.getByRole('group', { name: 'Kabocha Served' });
     const ate = screen.getByRole('group', { name: 'She ate' });
     expect(served.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(picker.compareDocumentPosition(ate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -847,8 +848,8 @@ describe('MealFields', () => {
     it('should show one picker, then what she ate, when a row still asking is opened', () => {
       render(<MealFields {...base} items={[openKabocha]} />);
       fireEvent.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
-      const picker = screen.getByRole('group', { name: 'Kabocha amount' });
-      expect(screen.getAllByRole('group', { name: 'Kabocha amount' })).toHaveLength(1);
+      const picker = screen.getByRole('group', { name: 'Kabocha Served' });
+      expect(screen.getAllByRole('group', { name: 'Kabocha Served' })).toHaveLength(1);
       expect(picker.compareDocumentPosition(screen.getByRole('group', { name: 'She ate' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
@@ -893,7 +894,7 @@ describe('MealFields', () => {
       const user = userEvent.setup();
       render(<KeptMeal initial={[]} onItems={vi.fn()} />);
       await pick(user, 'kab', /^Kabocha/);
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
 
       expect(toggle('Kabocha')).toHaveTextContent('2 tsp · Ate it all');
       expect(toggle('Kabocha')).toHaveAttribute('aria-expanded', 'true');
@@ -912,7 +913,7 @@ describe('MealFields', () => {
     ])('should keep a row still asking open once %s is tapped, though it was not the open one', async (_name, answer) => {
       const user = userEvent.setup();
       render(<KeptMeal initial={[openKabocha]} onItems={vi.fn()} />);
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: answer }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: answer }));
       expect(toggle('Kabocha')).toHaveAttribute('aria-expanded', 'true');
       expect(acceptanceOf('Kabocha')).toBeInTheDocument();
     });
@@ -921,7 +922,7 @@ describe('MealFields', () => {
       const user = userEvent.setup();
       render(<KeptMeal initial={[]} onItems={vi.fn()} />);
       await pick(user, 'kab', /^Kabocha/);
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
       await user.click(toggle('Kabocha'));
       expect(toggle('Kabocha')).toHaveAttribute('aria-expanded', 'false');
       expect(acceptanceOf('Kabocha')).not.toBeInTheDocument();
@@ -932,8 +933,8 @@ describe('MealFields', () => {
       const user = userEvent.setup();
       const ask = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
       render(<KeptMeal initial={[ask('kabocha', 'Kabocha'), ask('rice', 'Rice')]} onItems={vi.fn()} />);
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
-      await user.click(within(screen.getByRole('group', { name: 'Rice amount' })).getByRole('button', { name: '3' }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
+      await user.click(within(screen.getByRole('group', { name: 'Rice Served' })).getByRole('button', { name: '3' }));
       expect(toggle('Kabocha')).toHaveAttribute('aria-expanded', 'true');
       expect(acceptanceOf('Kabocha')).toBeInTheDocument();
       expect(toggle('Rice')).toHaveAttribute('aria-expanded', 'true');
@@ -943,7 +944,7 @@ describe('MealFields', () => {
       const user = userEvent.setup();
       render(<KeptMeal initial={[{ foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp' }, openKabocha]} onItems={vi.fn()} />);
       await user.click(toggle('Natto'));
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
       expect(toggle('Natto')).toHaveAttribute('aria-expanded', 'true');
       expect(acceptanceOf('Natto')).toBeInTheDocument();
     });
@@ -1182,10 +1183,10 @@ describe('MealFields', () => {
       expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveAttribute('aria-expanded', 'true');
       await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
       expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByRole('group', { name: 'Kabocha amount' })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Kabocha Served' })).toBeInTheDocument();
       expect(scrolls.calls).toEqual([]);
       // Answered, it stays open: the header tapped meanwhile had changed nothing.
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
       expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveAttribute('aria-expanded', 'true');
     });
 
@@ -1205,7 +1206,7 @@ describe('MealFields', () => {
       const user = userEvent.setup();
       renderInArea([]);
       await pick(user, 'kab', /^Kabocha/);
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
       await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'Most' }));
       expect(scrolls.calls).toHaveLength(1);
     });
@@ -1213,8 +1214,8 @@ describe('MealFields', () => {
     it('should not scroll to a row still asking when it is answered', async () => {
       const user = userEvent.setup();
       renderInArea([{ foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp' }, openKabocha]);
-      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
-      await user.type(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' }), '3');
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('button', { name: '2' }));
+      await user.type(within(screen.getByRole('group', { name: 'Kabocha Served' })).getByRole('textbox', { name: 'Amount' }), '3');
       await user.click(screen.getByRole('button', { name: 'Log a reaction' }));
       expect(scrolls.calls).toEqual([]);
     });

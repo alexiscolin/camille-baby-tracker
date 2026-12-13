@@ -29,6 +29,23 @@ describe('AmountPicker', () => {
     expect(props.onAmount).toHaveBeenCalledWith(1 / 3);
   });
 
+  it('should be named for its food\'s amount', () => {
+    setup();
+    expect(screen.getByRole('group', { name: 'Egg amount' })).toBeInTheDocument();
+  });
+
+  // A meal row labels it « Served » on screen: what is seen is what is heard.
+  it('should be named by what labels it on screen when told', () => {
+    render(
+      <>
+        <span id="food">Egg</span>
+        <span id="served">Served</span>
+        <AmountPicker name="Egg" labelledBy="food served" unit="piece" quantity={null} units={['piece']} onAmount={vi.fn()} onUnit={vi.fn()} />
+      </>,
+    );
+    expect(screen.getByRole('group', { name: 'Egg Served' })).toBeInTheDocument();
+  });
+
   it('should open the numeric keypad', () => {
     setup();
     const field = screen.getByRole('textbox');
