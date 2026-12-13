@@ -174,10 +174,34 @@ export function setLine(items: MealItem[], id: string, factor: LineFactor): Meal
 
 /**
  * A pack refused: she ate none of it, so none of its foods asked apart is asked (nor recorded) while
- * it is; eaten again, they are asked again.
+ * it is; eaten again, they are asked again. Read as its card shows it, by its first food (see
+ * asTheirPacks).
  */
 export function isRefusedPack(pack: PackRef | undefined, items: MealItem[]): boolean {
-  return pack !== undefined && items.some((i) => i.scale?.pack?.key === pack.key && i.acceptance === 'refused');
+  return pack !== undefined && items.find((i) => i.scale?.pack?.key === pack.key)?.acceptance === 'refused';
+}
+
+/**
+ * Every pack's foods answered as its card shows the pack: as its first food is, eaten or refused, at
+ * its chip. A photo may read them apart (one eaten, one refused): the card would show the jar eaten
+ * while its foods asked apart were not asked, a first allergen she ate dropped with no tap.
+ */
+export function asTheirPacks(items: MealItem[]): MealItem[] {
+  const firsts = new Map<string, MealItem>();
+  return items.map((item) => {
+    const key = item.scale?.pack?.key;
+    if (!key || !item.scale) return item;
+    const first = firsts.get(key);
+    if (!first?.scale) {
+      firsts.set(key, item);
+      return item;
+    }
+    const refused = first.acceptance === 'refused';
+    const same: MealItem = { ...item, quantity: item.scale.one * (refused ? 1 : first.quantity / first.scale.one) };
+    if (first.acceptance) same.acceptance = first.acceptance;
+    else delete same.acceptance;
+    return same;
+  });
 }
 
 /**

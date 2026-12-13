@@ -1285,6 +1285,29 @@ describe('EventModal — dictating a meal', () => {
         expect(savedRows()).toEqual([{ foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'refused' }]);
       });
 
+      // A photo read the jar's foods apart, one eaten, one refused: the jar is what its card shows, its
+      // chicken asked or not and Save waiting or not as the card says. Never a first chicken she ate
+      // dropped while the card shows the jar eaten.
+      it('should read a jar whose foods the photo read apart as its card shows it', async () => {
+        const jarPea = (over: Partial<MealItem>): MealItem => ({ ...jarApple, foodId: 'pea', name: 'Pea', ...over });
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate({ ready: [jarApple, jarPea({ acceptance: 'refused' })], questions: [chicken] });
+        expect(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: '1' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('group', { name: CHICKEN })).not.toHaveTextContent('Not asked');
+        expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      });
+
+      it('should read a jar whose first food the photo read refused as refused, every food of it', async () => {
+        const user = userEvent.setup();
+        const jarPea: MealItem = { ...jarApple, foodId: 'pea', name: 'Pea' };
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate({ ready: [{ ...jarApple, acceptance: 'refused' }, jarPea], questions: [chicken] });
+        expect(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Refused' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('group', { name: CHICKEN })).toHaveTextContent('Not asked: Jar refused');
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+        expect(savedRows().map((row) => row.acceptance)).toEqual(['refused', 'refused']);
+      });
+
       // Asked only as the jar's: a jar removed takes its question too, never a first chicken
       // confirmed later for a jar she did not have, nor Save left waiting on it.
       it('should take its open question with its jar', async () => {

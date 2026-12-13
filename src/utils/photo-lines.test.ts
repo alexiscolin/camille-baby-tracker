@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MealItem, MealScale } from '../types/food';
-import { foodIdOf, isRefusedPack, joinLine, lineKey, photoLines, removeLine, setLine } from './photo-lines';
+import { asTheirPacks, foodIdOf, isRefusedPack, joinLine, lineKey, photoLines, removeLine, setLine } from './photo-lines';
 
 const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
 const inPouch = (foodId: string, one: number, factor = 1, over: Partial<MealItem> = {}, scale: Partial<MealScale> = {}): MealItem => ({
@@ -216,6 +216,22 @@ describe('photo lines', () => {
     const next = setLine(meal, 'kabocha', 'refused');
     expect(next.find((i) => i.foodId === 'kabocha')).toEqual({ ...kabocha, acceptance: 'refused', scale: { ...kabocha.scale, estimated: false } });
     expect(photoLines(next)[1].factor).toBe('refused');
+  });
+
+  // A photo may read a jar's foods apart: its card shows the first, and so must all that reads the jar.
+  describe('a pack read apart', () => {
+    const mixed = [inPouch('apple', 35, 0.5), inPouch('carrot', 12, 1, { acceptance: 'refused' }), plain('rice')];
+
+    it('should answer every food of a pack as its first, which its card shows', () => {
+      expect(asTheirPacks(mixed)).toEqual([inPouch('apple', 35, 0.5), inPouch('carrot', 12, 0.5), plain('rice')]);
+      const refusedFirst = [inPouch('apple', 35, 1, { acceptance: 'refused' }), inPouch('carrot', 12, 0.5)];
+      expect(asTheirPacks(refusedFirst)).toEqual([refusedFirst[0], inPouch('carrot', 12, 1, { acceptance: 'refused' })]);
+    });
+
+    it('should read a pack refused as its card does: by its first food', () => {
+      expect(isRefusedPack({ key: 'pouch', name: 'Pouch' }, mixed)).toBe(false);
+      expect(isRefusedPack({ key: 'pouch', name: 'Pouch' }, [...mixed].reverse())).toBe(true);
+    });
   });
 
   it('should remove a whole line', () => {

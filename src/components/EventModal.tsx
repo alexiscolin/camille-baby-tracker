@@ -25,7 +25,7 @@ import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TS
 import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion, splitAsked } from '../utils/voice-meal-questions';
-import { isRefusedPack, joinLine } from '../utils/photo-lines';
+import { asTheirPacks, isRefusedPack, joinLine } from '../utils/photo-lines';
 import { inListOrder, placeDraft } from '../utils/meal-order';
 import { ring } from '../utils/ring';
 import { scrollIntoArea } from '../utils/scroll-into-area';
@@ -342,8 +342,9 @@ export function EventModal(props: EventModalProps) {
     nextSeq.current = placed.next;
     // A food already settled asks how much on its own row, as a food typed in does.
     const { rows, picks } = splitAsked(placed.questions);
-    // A food typed in while the words were analysed is not added twice (as an answer, below).
-    setMealItems((items) => rows.reduce(joinLine, [...items, ...placed.ready]));
+    // A food typed in while the words were analysed is not added twice (as an answer, below). A jar's
+    // foods read apart are answered as its card shows it, before anything reads the jar.
+    setMealItems((items) => rows.reduce(joinLine, asTheirPacks([...items, ...placed.ready])));
     setVoiceQuestions((questions) => [...questions, ...picks]);
     if (!allowSlotTime) return;
     if (draft.mealSlot) {
