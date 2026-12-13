@@ -701,6 +701,9 @@ export function MealFields({
                   asked={questions}
                   onChange={onItemsChange}
                   onRemoved={() => {
+                    // The next entry slides up, its own Remove in the same corner, under the finger.
+                    const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
+                    if (area) holdTaps(area);
                     removedAt.current = drawnAt(`line:${line.id}`);
                     // A pack's food asked apart was only ever the pack's: its question goes with it, as its
                     // row would (removeLine), never a first allergen confirmed later for a pack not eaten.

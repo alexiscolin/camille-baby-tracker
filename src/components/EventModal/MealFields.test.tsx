@@ -1051,6 +1051,28 @@ describe('MealFields', () => {
         expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'egg-yolk' })]);
       });
     });
+
+    // A line removed (a pack's foods asked apart with it) slides the next one up: its own Remove
+    // sits in the same corner, under the finger.
+    it('should hold the meal for 400 ms after a photo line is removed', async () => {
+      const user = setup();
+      const onItems = vi.fn();
+      const pouch: MealItem = {
+        foodId: 'carrot', name: 'Carrot', quantity: 20, unit: 'g', acceptance: 'all',
+        scale: { one: 20, steps: 'fraction', estimated: true, pack: { key: 'pouch', name: 'Veggie pouch', grams: 70, guessed: false } },
+      };
+      const apple: MealItem = { foodId: 'apple', name: 'Apple', quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true } };
+      render(<InForm initial={[pouch, apple]} onItems={onItems} />);
+      await user.click(within(screen.getByRole('group', { name: /^Veggie pouch/ })).getByRole('button', { name: 'Remove' }));
+      expect(onItems).toHaveBeenLastCalledWith([apple]);
+      const removeApple = () => within(screen.getByRole('group', { name: 'Apple' })).getByRole('button', { name: 'Remove' });
+      almost();
+      await expect(user.click(removeApple())).rejects.toThrow(refused);
+      expect(onItems).toHaveBeenCalledTimes(1);
+      over();
+      await user.click(removeApple());
+      expect(onItems).toHaveBeenLastCalledWith([]);
+    });
   });
 
   // A chip of another row is not this field's: the field is left first and records its amount,
