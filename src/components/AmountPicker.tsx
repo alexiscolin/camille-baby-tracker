@@ -20,7 +20,7 @@ export interface AmountPickerProps {
   onUnit: (unit: FoodUnit) => void;
   /** Absent: no "Not sure" button. */
   onNotSure?: () => void;
-  /** Absent: no "Refused" button. A dictation question's answer; a meal row says it in Acceptance. */
+  /** Absent: no "Refused" button. A dictation question's answer; a meal row says it in what she ate. */
   onRefused?: () => void;
 }
 

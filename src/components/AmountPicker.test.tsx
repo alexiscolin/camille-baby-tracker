@@ -268,7 +268,7 @@ describe('AmountPicker', () => {
   });
 
   describe('Refused', () => {
-    it('should be offered only when it is an answer: a row says it in Acceptance', () => {
+    it('should be offered only when it is an answer: a row says it in what she ate', () => {
       setup({ onNotSure: vi.fn() });
       expect(screen.queryByRole('button', { name: 'Refused' })).not.toBeInTheDocument();
     });

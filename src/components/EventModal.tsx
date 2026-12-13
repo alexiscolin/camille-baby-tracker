@@ -28,7 +28,7 @@ import { answerQuestion } from '../utils/voice-meal-questions';
 import { joinLine } from '../utils/photo-lines';
 import { ring } from '../utils/ring';
 import { scrollIntoArea } from '../utils/scroll-into-area';
-import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
+import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH, MEAL_SLOT_LABELS } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 import type { EventType, FeedingType, BabyEvent, FeedingEvent, PoopEvent, MedicationEvent } from '../types/events';
@@ -793,6 +793,10 @@ export function EventModal(props: EventModalProps) {
   }
 
   const saveLabel = mode === 'edit' ? 'Update' : 'Save';
+  // A meal's heading says what is logged and, once saved, which meal: the slot picked, as it is picked.
+  const modalTitle = selectedType !== 'meal'
+    ? `${mode === 'edit' ? 'Edit' : 'Add'} Event`
+    : mode === 'edit' ? `Edit ${MEAL_SLOT_LABELS[mealSlot].toLowerCase()}` : 'Log a meal';
   // Open dictation questions and rows still asking "how much?": both block Save the same way.
   const openAmounts = selectedType === 'meal' ? mealItems.filter(isUnanswered).length : 0;
   const openQuestions = selectedType === 'meal' ? voiceQuestions.length + openAmounts : 0;
@@ -826,9 +830,7 @@ export function EventModal(props: EventModalProps) {
         */}
         <div ref={scrollAreaRef} className={styles.scrollArea}>
           <div className={styles.modalHeader}>
-            <h2 className={styles.modalTitle}>
-              {`${mode === 'edit' ? 'Edit' : 'Add'} ${selectedType === 'meal' ? 'meal' : 'Event'}`}
-            </h2>
+            <h2 className={styles.modalTitle}>{modalTitle}</h2>
             <button className={styles.closeBtn} onClick={onClose} aria-label="Close">
               <X size={20} />
             </button>
@@ -859,7 +861,8 @@ export function EventModal(props: EventModalProps) {
 
           {selectedType && (
             <div className={styles.form}>
-              {mode === 'edit' && (
+              {/* A meal's heading already names it. */}
+              {mode === 'edit' && selectedType !== 'meal' && (
                 <div className={styles.eventTypeBadge}>
                   {(() => {
                     const config = EVENT_CONFIG[selectedType];

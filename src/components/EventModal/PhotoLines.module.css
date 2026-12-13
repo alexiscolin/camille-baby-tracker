@@ -96,6 +96,15 @@
   padding-right: var(--space-sm);
 }
 
+/* What a pack's chips count, before them, quieter than the chips. */
+.chipsUnit {
+  flex: none;
+  align-self: center;
+  margin-right: var(--space-2xs);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 .chip,
 .remove {
   display: inline-flex;

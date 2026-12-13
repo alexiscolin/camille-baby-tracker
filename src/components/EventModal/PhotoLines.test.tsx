@@ -38,6 +38,17 @@ describe('PhotoLines', () => {
     expect(pressed(line)).toEqual(['1']);
   });
 
+  // « 1 » of what? A pack's chips count its containers: said once, before them.
+  it('should say what a pack line\'s chips count', () => {
+    render(<PhotoLines items={[...pouch(), kabocha, senbei()]} onChange={vi.fn()} />);
+    const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
+    const label = within(line).getByText('Jars');
+    expect(label.compareDocumentPosition(within(line).getByRole('button', { name: '¼' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A portion says its amount on its own line (« ≈30 g »), a bag its pieces.
+    expect(within(screen.getByRole('group', { name: 'Kabocha' })).queryByText('Jars')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Rice cracker' })).queryByText('Jars')).not.toBeInTheDocument();
+  });
+
   it('should halve every food of the pouch on ½', async () => {
     const onChange = vi.fn();
     render(<PhotoLines items={pouch()} onChange={onChange} />);

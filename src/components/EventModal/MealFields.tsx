@@ -425,6 +425,8 @@ export function MealFields({
               {/* One panel: a row that settles while open keeps its picker, and the field its focus. */}
               {(unanswered || expanded) && (
                 <div className={styles.itemPanel}>
+                  {/* Served, then what she ate of it: a count is the two together, never the amount alone. */}
+                  <span className={styles.label}>Served</span>
                   <AmountPicker
                     name={item.name}
                     unit={item.unitOpen ? null : item.unit}
@@ -441,7 +443,7 @@ export function MealFields({
                     onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
                   />
                   <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
-                    <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
+                    <span id={`${baseId}-acc-${index}`} className={styles.label}>She ate</span>
                     {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
                         a double tap, or a second one to make sure, would silently record nothing. */}
                     <SegmentedControl<Acceptance | 'none'>

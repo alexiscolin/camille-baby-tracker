@@ -9,6 +9,8 @@ const FRACTIONS = [0.25, 0.5, 0.75, 1, 2];
 const FRACTION_LABELS: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1: '1', 2: '×2' };
 const COUNTS = [1, 2, 3, 4];
 export const LINES_LEGEND = '≈ estimated · tap to correct · Save confirms';
+/** What a pack's chips count: its containers. No pack noun is read from the photos yet. */
+const PACK_UNIT = 'Jars';
 
 const same = (a: LineFactor, b: LineFactor) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
 
@@ -126,6 +128,8 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
                   );
                 })}
                 <div className={styles.chips}>
+                  {/* « 1 » of what? A portion and a bag say it on their amounts line; a pack, here. */}
+                  {line.rows[0].scale!.pack && <span className={styles.chipsUnit}>{PACK_UNIT}</span>}
                   {chipsOf(line, gramsPerPieceOf).map((chip) => (
                     <button
                       key={chip.label}

@@ -204,13 +204,31 @@ describe('EventModal', () => {
     });
   });
 
-  // « Add Event » said nothing a meal form does not already show: the heading names what is logged.
-  it('should title a meal form « Add meal », and « Edit meal » once saved', () => {
-    const { unmount } = render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" />);
-    expect(screen.getByRole('heading', { name: 'Add meal' })).toBeInTheDocument();
-    unmount();
-    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
-    expect(screen.getByRole('heading', { name: 'Edit meal' })).toBeInTheDocument();
+  // « Add Event » and a « Meals » badge said less than the heading can: what is logged, which meal.
+  describe('the title of a meal form', () => {
+    it('should read « Log a meal » when adding one', () => {
+      render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" />);
+      expect(screen.getByRole('heading', { name: 'Log a meal' })).toBeInTheDocument();
+    });
+
+    it('should name the meal being edited, with no type badge', () => {
+      render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+      expect(screen.getByRole('heading', { name: 'Edit dinner' })).toBeInTheDocument();
+      expect(screen.queryByText('Meals')).not.toBeInTheDocument();
+    });
+
+    it('should follow the meal picked while editing', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+      await user.click(screen.getByRole('button', { name: 'Lunch' }));
+      expect(screen.getByRole('heading', { name: 'Edit lunch' })).toBeInTheDocument();
+    });
+
+    it('should keep the type badge of any other entry being edited', () => {
+      render(<EventModal {...baseProps} mode="edit" event={makeFeedingEvent()} />);
+      expect(screen.getByRole('heading', { name: 'Edit Event' })).toBeInTheDocument();
+      expect(screen.getByText('Feedings')).toBeInTheDocument();
+    });
   });
 
   describe('edit mode', () => {
@@ -2064,7 +2082,7 @@ describe('EventModal — dictating a meal', () => {
         expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
 
         // She ate it after all (a refused row's amount teaches nothing), and how much.
-        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'All' }));
         await user.click(picker().getByRole('button', { name: 'Pieces' }));
         await user.click(picker().getByRole('button', { name: '2' }));
         await user.click(screen.getByRole('button', { name: /^update$/i }));
@@ -2085,7 +2103,7 @@ describe('EventModal — dictating a meal', () => {
         await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
         const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
         expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
-        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'All' }));
         await user.click(picker().getByRole('button', { name: 'Pieces' }));
         await user.click(picker().getByRole('button', { name: '2' }));
 
@@ -2426,7 +2444,7 @@ describe('EventModal — acceptance and exposure', () => {
       const user = userEvent.setup();
       render(<EventModal {...baseProps} mode="edit" event={storedMeal('refused')} />);
       await user.click(screen.getByRole('button', { name: 'Edit Liver' }));
-      await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+      await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'All' }));
       await user.click(screen.getByRole('button', { name: /^update$/i }));
 
       const writes = updatesFor('liver');
