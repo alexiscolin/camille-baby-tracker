@@ -224,6 +224,10 @@ export function MealFields({
   // A photo's rows are drawn as lines with chips: they are not rows typed in, nor rows to edit.
   const typedItems = items.filter((item) => !item.scale);
   const typedKeys = rowKeys(typedItems);
+  // How many rows each food has: part of a row's React key, so a food held twice draws both rows
+  // anew when one goes. Keyed by rank alone, the row left would take the removed one's field.
+  const rowsOf = new Map<string, number>();
+  for (const { foodId } of typedItems) rowsOf.set(foodId, (rowsOf.get(foodId) ?? 0) + 1);
   const lineItems = items.filter((item) => item.scale);
   // In the meal as a photo's own line or a dictation's question: picked, the food is gone to, never
   // added beside it to count twice. A pack's food is the pack's: a carrot eaten alone is another.
@@ -393,7 +397,7 @@ export function MealFields({
             // An open row is a card: dashed while it still asks how much and blocks Save, as a
             // dictation question; solid while a settled row is edited. A closed settled row is a bar.
             <div
-              key={key}
+              key={`${key}/${rowsOf.get(item.foodId)}`}
               ref={(el) => {
                 if (el) rowEls.current.set(key, el);
                 else rowEls.current.delete(key);

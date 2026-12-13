@@ -970,6 +970,48 @@ describe('MealFields', () => {
       expect(onItems).toHaveBeenLastCalledWith([twice[0], { ...twice[1], acceptance: 'most' }]);
     });
 
+    // A food held twice is keyed by rank: removing the first renames the second, which stays open, and
+    // the other row, never both, leaves the meal.
+    it('should remove only the row tapped of a food held twice, the other one staying open', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      const twice: MealItem[] = [
+        { foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp' },
+        { foodId: 'natto', name: 'Natto', quantity: 2, unit: 'tsp' },
+      ];
+      render(<KeptMeal initial={twice} onItems={onItems} />);
+      const [first, second] = screen.getAllByRole('button', { name: 'Edit Natto' });
+      await user.click(second);
+      await user.click(first);
+      await user.click(screen.getAllByRole('button', { name: 'Remove Natto' })[0]);
+      expect(onItems).toHaveBeenLastCalledWith([twice[1]]);
+      expect(toggle('Natto')).toHaveAttribute('aria-expanded', 'true');
+      expect(toggle('Natto')).toHaveTextContent('2 tsp');
+    });
+
+    // The row left takes the removed one's rank, never its field: leaving it would record the
+    // removed row's amount on this one.
+    it('should keep the other row\'s own amount in its field when one of a food held twice is removed', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      const nattoFood = { id: 'natto', name: 'Natto', group: 'protein', usageCount: 1, unit: 'g' } as Food;
+      const twice: MealItem[] = [
+        { foodId: 'natto', name: 'Natto', quantity: 23, unit: 'g', acceptance: 'all' },
+        { foodId: 'natto', name: 'Natto', quantity: 40, unit: 'g', acceptance: 'most' },
+      ];
+      render(<KeptMeal initial={twice} onItems={onItems} mealFoods={[nattoFood]} />);
+      const [first, second] = screen.getAllByRole('button', { name: 'Edit Natto' });
+      await user.click(first);
+      await user.click(second);
+      expect(screen.getAllByRole('textbox', { name: 'Amount' }).map((f) => (f as HTMLInputElement).value)).toEqual(['23', '40']);
+      await user.click(screen.getAllByRole('button', { name: 'Remove Natto' })[0]);
+      const field = screen.getByRole('textbox', { name: 'Amount' });
+      expect(field).toHaveValue('40');
+      await user.click(field);
+      await user.click(document.body);
+      expect(onItems).toHaveBeenLastCalledWith([twice[1]]);
+    });
+
     // Its focus target, and where a waiting Save brings focus: named for what it asks.
     it('should name a row still asking for what it asks', () => {
       render(<MealFields {...base} items={[openKabocha]} />);
