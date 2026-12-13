@@ -1218,8 +1218,9 @@ describe('EventModal — dictating a meal', () => {
         expect(savedRows()[1]).toMatchObject({ foodId: 'chicken-mince-cooked', acceptance: 'refused' });
       });
 
-      // The chicken said on its own, with its amount: the jar's row takes it, and is no longer the jar's.
-      it('should take the amount said of it on its own, and stay when the jar goes', async () => {
+      // The chicken said on its own too: one row, no longer the jar's; the jar's part and what was said
+      // on its own have no known total, never the 2 tsp said as if it were all she had.
+      it('should record no amount once said on its own too, and stay when the jar goes', async () => {
         const user = userEvent.setup();
         const said: VoiceQuestion = { ...chicken, id: 'q-said', heard: 'poulet haché', amountOpen: false, quantity: 2, unit: 'tsp', pack: undefined, afterRows: undefined };
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[kabochaRow]} />);
@@ -1227,11 +1228,11 @@ describe('EventModal — dictating a meal', () => {
         dictate({ questions: [said] });
         await pickMince(user);
         await user.click(within(screen.getByRole('group', { name: /heard « poulet haché »/ })).getByRole('button', { name: 'Chicken mince' }));
-        expect(screen.getByRole('button', { name: 'Edit Chicken mince' })).toHaveTextContent('2 tsp · Ate it all');
+        expect(screen.getByRole('button', { name: 'Edit Chicken mince' })).toHaveTextContent('amount not recorded · Ate it all');
         await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
         expect(drawn()).toEqual(['Kabocha', 'Chicken mince']);
         await user.click(screen.getByRole('button', { name: /^save$/i }));
-        expect(savedRows()[1]).toEqual({ foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 2, unit: 'tsp', acceptance: 'all' });
+        expect(savedRows()[1]).toEqual({ foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true });
       });
 
       // Read from a photo, as the app reads it: through the photo guard, then the draft.

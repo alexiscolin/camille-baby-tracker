@@ -148,17 +148,36 @@ describe('a row part of a pack', () => {
       });
     });
 
-    it('should take the amount said on its own when the pack\'s was not known', () => {
-      expect(joinLine([chicken()], said())).toEqual([said()]);
+    // A part of a jar plus a food on its own: no known total. Said once, it would teach the catalog a dose.
+    it('should record no amount when both sides were eaten, leaving it in no pack', () => {
+      const unknown = { ...said(), quantity: 0, amountUnknown: true };
+      expect(joinLine([chicken()], said())).toEqual([unknown]);
+      expect(joinLine([said()], chicken())).toEqual([unknown]);
+      expect(joinLine([chicken()], said({ quantity: 0, amountOpen: true }))).toEqual([unknown]);
     });
 
-    it('should keep the amount of a row already said, leaving it in no pack', () => {
-      expect(joinLine([said()], chicken())).toEqual([said()]);
+    it('should record no amount when both sides were eaten with different amounts, and the amount when they agree', () => {
+      const noted = chicken({ quantity: 2, amountUnknown: undefined });
+      expect(joinLine([noted], said({ quantity: 3 }))[0]).toMatchObject({ quantity: 0, amountUnknown: true });
+      expect(joinLine([noted], said())[0]).toEqual(said());
     });
 
-    it('should ask the amount said on its own when it is still to say', () => {
-      const asking = said({ quantity: 0, amountOpen: true });
-      expect(joinLine([chicken()], asking)).toEqual([asking]);
+    it('should take the more eaten of two eaten sides', () => {
+      expect(joinLine([chicken({ acceptance: 'half' })], said())[0]).toMatchObject({ acceptance: 'all' });
+      expect(joinLine([said({ acceptance: 'taste' })], chicken({ acceptance: 'most' }))[0]).toMatchObject({ acceptance: 'most' });
+    });
+
+    // « 2 tsp, Refused » typed, then the jar's chicken eaten: never « 2 tsp, Ate it all », a first dose invented.
+    it('should take the eaten side\'s answer whole, its amount with it, when only one side was eaten', () => {
+      const typed = said({ acceptance: 'refused', heard: undefined });
+      expect(joinLine([typed], chicken())[0]).toEqual(chicken({ quantity: 0, heard: undefined }));
+      expect(joinLine([chicken()], said({ acceptance: 'refused' }))[0]).toEqual(chicken({ heard: 'poulet' }));
+      expect(joinLine([chicken({ acceptance: 'refused' })], said({ acceptance: 'most' }))[0]).toEqual(said({ acceptance: 'most' }));
+    });
+
+    it('should keep the kept row when both sides were refused', () => {
+      const typed = said({ acceptance: 'refused', heard: undefined });
+      expect(joinLine([typed], chicken({ acceptance: 'refused' }))[0]).toMatchObject({ acceptance: 'refused', quantity: 2, unit: 'tsp' });
     });
 
     // She ate it from one of them: a refused jar does not take back the chicken she ate on its own.

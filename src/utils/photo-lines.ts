@@ -1,4 +1,4 @@
-import type { MealItem, MealScale, PackRef } from '../types/food';
+import type { Acceptance, MealItem, MealScale, PackRef } from '../types/food';
 
 /**
  * Where a row stands in the meal: its food, or for a pack's row that food within that pack, so a
@@ -37,11 +37,32 @@ function bothPacks(a: PackRef[] = [], b: PackRef[] = []): PackRef[] {
   return [...a, ...b.filter((pack) => !a.some((other) => other.key === pack.key))];
 }
 
+/** What she ate, from the least: of two sides she ate, the more eaten wins (none said is the least). */
+const EATEN: (Acceptance | undefined)[] = [undefined, 'taste', 'half', 'most', 'all'];
+const moreEaten = (a: Acceptance | undefined, b: Acceptance | undefined) => (EATEN.indexOf(a) >= EATEN.indexOf(b) ? a : b);
+
+/** Two rows saying the same amount: the same quantity, unit, and what is still to say or not known. */
+const sameAmount = (a: MealItem, b: MealItem) => a.quantity === b.quantity && a.unit === b.unit
+  && a.amountUnknown === b.amountUnknown && a.amountOpen === b.amountOpen && a.unitOpen === b.unitOpen;
+
+/** `into` says what `from` says she ate, and how much, together: never one side's of each. */
+function answerOf(into: MealItem, from: MealItem) {
+  into.quantity = from.quantity;
+  into.unit = from.unit;
+  for (const key of ['acceptance', 'amountUnknown', 'amountOpen', 'unitOpen'] as const) delete into[key];
+  if (from.acceptance) into.acceptance = from.acceptance;
+  if (from.amountUnknown) into.amountUnknown = true;
+  if (from.amountOpen) into.amountOpen = true;
+  if (from.unitOpen) into.unitOpen = true;
+}
+
 /**
  * A food picked again, one of the two a pack's: one row. Of every pack either came from, refused or
  * taken away only with all of them; of none once she ate it on its own too, which no pack takes back
- * (a Refused said of it on its own leaves only the packs to say she ate it). Never a pick dropped: an
- * amount not known takes the other's, and she ate it if either says she did. The words a label
+ * (a Refused said of it on its own leaves only the packs to say she ate it). Never a pick dropped:
+ * eaten on one side only, it takes that side's answer, its amount with it, never the refused side's
+ * amount; eaten on both, the more eaten, its amount not recorded unless both say the same (a part of
+ * a jar and a food on its own have no known total); refused on both, the row kept. The words a label
  * printed go with its pack; words heard stay.
  */
 function acrossPacks(kept: MealItem, row: MealItem): MealItem {
@@ -53,16 +74,19 @@ function acrossPacks(kept: MealItem, row: MealItem): MealItem {
   delete merged.ownAcceptance;
   if (kept.partOf) delete merged.heard;
   if (!row.partOf && row.heard !== undefined) merged.heard = row.heard;
-  if (kept.amountUnknown && !row.amountUnknown) {
-    delete merged.amountUnknown;
-    delete merged.amountOpen;
-    delete merged.unitOpen;
-    merged.quantity = row.quantity;
-    merged.unit = row.unit;
-    if (row.amountOpen) merged.amountOpen = true;
-    if (row.unitOpen) merged.unitOpen = true;
+  const ateKept = kept.acceptance !== 'refused';
+  const ateRow = row.acceptance !== 'refused';
+  if (ateKept !== ateRow) answerOf(merged, ateKept ? kept : row);
+  else if (ateKept) {
+    const acceptance = moreEaten(kept.acceptance, row.acceptance);
+    if (acceptance) merged.acceptance = acceptance;
+    if (!sameAmount(kept, row)) {
+      merged.quantity = 0;
+      merged.amountUnknown = true;
+      delete merged.amountOpen;
+      delete merged.unitOpen;
+    }
   }
-  if (kept.acceptance === 'refused' && row.acceptance && row.acceptance !== 'refused') merged.acceptance = row.acceptance;
   // Refused with its packs: what she ate of it comes back when one is eaten again. Only the kept
   // row's, which goes with its own amount.
   if (merged.partOf && merged.acceptance === 'refused' && kept.ownAcceptance) merged.ownAcceptance = kept.ownAcceptance;
