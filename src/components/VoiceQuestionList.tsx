@@ -184,6 +184,8 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
               // pick of its food (see MealFields).
               data-open
               data-food={q.food?.foodId}
+              // Remove keeps focus on this question's amount field only (see keepFocus).
+              data-focus-scope
               className={styles.question}
             >
               <p id={lineId} className={styles.line}>

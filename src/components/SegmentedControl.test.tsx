@@ -71,12 +71,20 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('group', { name: 'Unit' }).className).not.toContain('fill');
   });
 
-  it('should leave focus where it is when asked to, and only then', () => {
-    const { unmount } = render(<SegmentedControl options={options} value="a" onChange={vi.fn()} keepFocus />);
+  it('should leave focus on a field of its scope when asked to, and only then', () => {
+    const inScope = (keepFocus: boolean) => render(
+      <div data-focus-scope>
+        <input aria-label="Amount" />
+        <SegmentedControl options={options} value="a" onChange={vi.fn()} keepFocus={keepFocus} />
+      </div>,
+    );
+    const { unmount } = inScope(true);
+    screen.getByRole('textbox').focus();
     // false: the mousedown default (moving focus off a field being typed in) was prevented.
     expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'b' }))).toBe(false);
     unmount();
-    render(<SegmentedControl options={options} value="a" onChange={vi.fn()} />);
+    inScope(false);
+    screen.getByRole('textbox').focus();
     expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'b' }))).toBe(true);
   });
 });

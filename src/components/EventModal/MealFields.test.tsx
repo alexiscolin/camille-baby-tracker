@@ -434,6 +434,29 @@ describe('MealFields', () => {
     expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', unit: 'tsp', acceptance: 'all', ...answer }]);
   });
 
+  // A chip of another row is not this field's: the field is left first and records its amount,
+  // whichever order the browser runs the tap in.
+  describe('an amount typed in one row, then a chip of another', () => {
+    const ask = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
+    const riceChip = () => within(screen.getByRole('group', { name: 'Rice amount' })).getByRole('button', { name: '2' });
+
+    it.each([
+      ['on an iPhone', (chip: HTMLElement) => Promise.resolve(webkitTap(chip))],
+      ['in Chrome', (chip: HTMLElement) => userEvent.setup().click(chip)],
+    ])('should record both %s', async (_browser, tap) => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      render(<KeptMeal initial={[ask('kabocha', 'Kabocha'), ask('rice', 'Rice')]} onItems={onItems} />);
+      await user.type(kabochaField(), '3');
+      await tap(riceChip());
+      expect(onItems.mock.lastCall![0]).toEqual([
+        expect.objectContaining({ foodId: 'kabocha', quantity: 3 }),
+        expect.objectContaining({ foodId: 'rice', quantity: 2 }),
+      ]);
+      expect(isUnanswered(onItems.mock.lastCall![0][0])).toBe(false);
+    });
+  });
+
   it('should keep a typed amount in the open panel of an answered row', async () => {
     const user = userEvent.setup();
     const onItems = vi.fn();
