@@ -13,11 +13,12 @@ export function naturalUnit(food: { id: string; unit?: NaturalUnit }): NaturalUn
 /**
  * A new meal row: never an invented amount. A food starts at the amount last logged for it, when
  * that was in its natural unit; otherwise the row is open and asks "how much?" (and the unit too,
- * for a food that has none: `tsp` is then a placeholder).
+ * for a food that has none: `tsp` is then a placeholder). She ate it all until the parent says
+ * otherwise: what nutrition already counts for a row with no answer, shown and saved as such.
  */
 export function newMealItem(food: { id: string; name: string; unit?: NaturalUnit }, last?: unknown): MealItem {
   const unit = naturalUnit(food);
-  const base = { foodId: food.id, name: food.name };
+  const base = { foodId: food.id, name: food.name, acceptance: 'all' as const };
   if (unit && isLastAmount(last) && last.unit === unit) {
     return { ...base, quantity: last.quantity, unit, remembered: true };
   }

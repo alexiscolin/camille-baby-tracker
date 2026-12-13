@@ -5,6 +5,7 @@ import type { FoodUnit, LabelIssue, ProductLabel } from '../types/food';
 import { amountUnit } from '../utils/voice-meal-questions';
 import { fittingUnits } from '../utils/voice-meal-amount';
 import { keepFocus } from '../utils/keep-focus';
+import { scrollBehavior } from '../utils/reduced-motion';
 import { AmountPicker } from './AmountPicker';
 import { allergenLabel } from '../utils/allergens';
 import styles from './VoiceQuestionList.module.css';
@@ -94,15 +95,16 @@ interface AmountQuestionProps {
 
 /**
  * The amount asked in the food's unit, Refused beside Not sure. A food with no known unit asks how it is given
- * first. A unit the model judged can be switched to any unit that fits the food, judged without
- * it, so a wrong one is corrected here; the seed's, a label's or the family's unit is shown alone.
+ * first. A unit the model judged can be switched, so a wrong one is corrected here, but only to a
+ * unit that fits how the model said the food is given: a counted food is never poured, a drink never
+ * counted. The seed's, a label's or the family's unit is shown alone.
  * The parent's pick wins over the unit asked and is said with every answer; it lives here, so it
  * belongs to this question alone (the list keys this by question id).
  */
 function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
   const [chosen, setChosen] = useState<FoodUnit | null>(null);
   const unit = chosen ?? amountUnit(q);
-  const units = q.food.unitFromModel ? fittingUnits({ ...q.food, unit: undefined }) : unit ? [unit] : [];
+  const units = q.food.unitFromModel ? fittingUnits(q.food, unit ?? undefined) : unit ? [unit] : [];
   const picked = chosen ? { unit: chosen } : {};
   // One block under the question, spanning it: left to the grid, the picker fell into the Remove column.
   return (
@@ -139,8 +141,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
     if (!before) return;
     const added = questions.find((q) => !before.has(q.id) && groups.current.has(q.id));
     if (!added) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    groups.current.get(added.id)?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    groups.current.get(added.id)?.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() });
   }, [questions]);
 
   // The tapped button is gone after an answer: carry focus to the same question (now asking
@@ -179,6 +180,12 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
               role="group"
               aria-labelledby={lineId}
               tabIndex={-1}
+              // Still asking: where a tap on the waiting Save brings focus (see EventModal), and a
+              // pick of its food (see MealFields).
+              data-open
+              data-food={q.food?.foodId}
+              // Remove keeps focus on this question's amount field only (see keepFocus).
+              data-focus-scope
               className={styles.question}
             >
               <p id={lineId} className={styles.line}>

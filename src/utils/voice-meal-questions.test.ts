@@ -17,7 +17,7 @@ describe('answerQuestion', () => {
     const senbei: FoodChoice = { foodId: 'senbei-apple', name: 'Senbei, apple', label: 'Add “Senbei, apple”', isNew: true, unit: 'piece', gramsPerPiece: 1.7, product };
     const q = foodQuestion({ pick: { kind: 'unknown', choices: [senbei] }, quantity: 2, unit: 'piece', acceptance: undefined });
     expect(answerQuestion(q, { type: 'food', choice: senbei }).done)
-      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 2, unit: 'piece', product, foodUnit: 'piece' });
+      .toEqual({ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 2, unit: 'piece', acceptance: 'all', product, foodUnit: 'piece' });
   });
 
   it('should turn a food answer into a row when the amount is known', () => {
@@ -25,10 +25,9 @@ describe('answerQuestion', () => {
     expect(r).toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'most' } });
   });
 
-  it('should omit acceptance when absent', () => {
+  it('should record a kept amount as eaten, all of it, when nothing was heard about it', () => {
     const r = answerQuestion(foodQuestion({ acceptance: undefined }), { type: 'food', choice: carrot });
-    expect(r.done).toEqual({ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' });
-    expect(r.done).not.toHaveProperty('acceptance');
+    expect(r.done).toEqual({ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'all' });
   });
 
   it('should keep the question open for the amount after a food answer', () => {
@@ -65,10 +64,17 @@ describe('answerQuestion', () => {
     });
   });
 
-  it('should save not sure as eaten with no amount', () => {
-    const q: VoiceQuestion = { id: 'q6', heard: 'pea', food: pea, amountOpen: true, unit: 'ml', acceptance: 'most' };
+  // The amount is what is not known, not what she ate: what was heard (« elle a juste goûté ») stays,
+  // else eaten, all of it, as a typed row starts.
+  it('should save not sure with what she was heard to eat, and no amount', () => {
+    const q: VoiceQuestion = { id: 'q6', heard: 'pea', food: pea, amountOpen: true, unit: 'ml', acceptance: 'taste' };
     const { done } = answerQuestion(q, { type: 'unknown' });
-    expect(done).toEqual({ foodId: 'pea', name: 'Pea', quantity: 0, unit: 'ml', amountUnknown: true });
+    expect(done).toEqual({ foodId: 'pea', name: 'Pea', quantity: 0, unit: 'ml', acceptance: 'taste', amountUnknown: true });
+  });
+
+  it('should save not sure as eaten, all of it, when nothing was heard about it', () => {
+    const q: VoiceQuestion = { id: 'q6', heard: 'pea', food: pea, amountOpen: true, unit: 'ml' };
+    expect(answerQuestion(q, { type: 'unknown' }).done).toMatchObject({ acceptance: 'all', amountUnknown: true });
   });
 
   it.each([['ml', 100], ['piece', 2]] as const)('should turn an amount answer into a %s row when the question asks in it', (unit, quantity) => {
@@ -185,7 +191,7 @@ describe('answerQuestion — Refused', () => {
 
   it.each([
     ['refused', { acceptance: 'refused' as const }],
-    ['unknown', {}],
+    ['unknown', { acceptance: 'all' as const }],
   ] as const)('should keep the unit asked of a food with no known unit when %s, so the placeholder is never its unit', (type, extra) => {
     const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
     expect(answerQuestion(amountQuestion(biscuits), { type }).done)
@@ -253,7 +259,7 @@ describe('answerQuestion — how a family food is given, kept on its row', () =>
     });
 
     it.each([
-      ['unknown', {}],
+      ['unknown', { acceptance: 'all' as const }],
       ['refused', { acceptance: 'refused' as const }],
     ] as const)('should keep the unit picked on a %s row, and teach nothing from the model', (type, extra) => {
       expect(answerQuestion(asked(cakes), { type, unit: 'piece' }).done).toEqual({

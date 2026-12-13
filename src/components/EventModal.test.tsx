@@ -14,6 +14,18 @@ import { FOOD_SEED } from '../data/food-seed';
 import { buildCatalog } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
 import { parseVoiceMealResponse } from '../utils/voice-meal-response';
+import { watchScrolls, type ScrollCall } from '../../tests/scroll-watch';
+import { webkitTap } from '../../tests/webkit-tap';
+
+/**
+ * Save waiting for an answer: blocked in look only. A plain, enabled button, never announced as
+ * dimmed (a screen reader skips those), as a tap on it goes to the answer.
+ */
+function expectWaiting(save: HTMLElement) {
+  expect(save).toHaveClass('saveBtnBlocked');
+  expect(save).toBeEnabled();
+  expect(save).not.toHaveAttribute('aria-disabled');
+}
 
 const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[] }));
 vi.mock('../hooks/useFoods', () => ({
@@ -190,6 +202,15 @@ describe('EventModal', () => {
       expect(mockAddEvent).toHaveBeenCalledOnce();
       expect(mockAddEvent.mock.calls[0][0]).toBe('fam-1');
     });
+  });
+
+  // « Add Event » said nothing a meal form does not already show: the heading names what is logged.
+  it('should title a meal form « Add meal », and « Edit meal » once saved', () => {
+    const { unmount } = render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" />);
+    expect(screen.getByRole('heading', { name: 'Add meal' })).toBeInTheDocument();
+    unmount();
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    expect(screen.getByRole('heading', { name: 'Edit meal' })).toBeInTheDocument();
   });
 
   describe('edit mode', () => {
@@ -936,9 +957,9 @@ describe('EventModal — dictating a meal', () => {
     dictate({ ready: [kabochaRow], questions: [someCarrot, egg] });
 
     const save = screen.getByRole('button', { name: 'Save · 2 to answer' });
-    expect(save).toBeDisabled();
-    // Its own readable style, not the faded disabled one: the label is the only reason given.
-    expect(save).toHaveClass('saveBtnBlocked');
+    // Its own readable style, not the faded disabled one, still tappable: a tap goes to the first
+    // question (see 'a Save waiting for an answer').
+    expectWaiting(save);
     await user.click(save);
     expect(mockAddEvent).not.toHaveBeenCalled();
   });
@@ -951,7 +972,7 @@ describe('EventModal — dictating a meal', () => {
 
     expect(carrotQuestion()).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save · 2 to answer' })).toBeDisabled();
+    expectWaiting(screen.getByRole('button', { name: 'Save · 2 to answer' }));
   });
 
   it('should keep Dictate disabled while the food catalog loads', () => {
@@ -1039,7 +1060,7 @@ describe('EventModal — dictating a meal', () => {
 
     dictate({ questions: [someCarrot] });
 
-    expect(screen.getByRole('button', { name: 'Update · 1 to answer' })).toBeDisabled();
+    expectWaiting(screen.getByRole('button', { name: 'Update · 1 to answer' }));
   });
 
   it('should add the row and unblock Save once answered', async () => {
@@ -1058,6 +1079,146 @@ describe('EventModal — dictating a meal', () => {
 
     await user.click(save);
     expect(savedRows()).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'all' }]);
+  });
+
+  // A dead Save left the parent to hunt for what it waits for, often below the fold.
+  describe('a Save waiting for an answer', () => {
+    let scrolls: { calls: ScrollCall[]; restore: () => void };
+    let reducedMotion = false;
+    const formArea = () => document.querySelector('.scrollArea');
+    const openKabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' };
+    const kabochaCard = () => screen.getByRole('button', { name: 'Edit Kabocha' }).parentElement!;
+
+    beforeEach(() => {
+      scrolls = watchScrolls();
+      reducedMotion = false;
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query === '(prefers-reduced-motion: reduce)' }));
+    });
+
+    afterEach(() => {
+      scrolls.restore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+      mockFoods.loading = false;
+    });
+
+    it('should bring the first open question into view, focused, when tapped, and save nothing', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ ready: [kabochaRow], questions: [someCarrot, egg] });
+      scrolls.calls.length = 0;
+
+      await user.click(screen.getByRole('button', { name: 'Save · 2 to answer' }));
+
+      // The form's scroll area alone, never the page under the sheet.
+      expect(scrolls.calls).toEqual([{ target: carrotQuestion(), area: formArea(), options: expect.objectContaining({ behavior: 'smooth' }) }]);
+      expect(carrotQuestion()).toHaveFocus();
+      expect(mockAddEvent).not.toHaveBeenCalled();
+      expect(screen.queryByText('Answer the open questions first')).not.toBeInTheDocument();
+    });
+
+    it('should go to a row still asking how much before a question under it', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
+      dictate({ questions: [someCarrot] });
+      scrolls.calls.length = 0;
+
+      await user.click(screen.getByRole('button', { name: 'Save · 2 to answer' }));
+
+      expect(scrolls.calls.map((c) => c.target)).toEqual([kabochaCard()]);
+      expect(kabochaCard()).toHaveFocus();
+    });
+
+    // A ring (the CSS starts it once the scroll has settled), removed by a timer: no animationend
+    // fires for a ring held still, nor in a tab hidden meanwhile.
+    it('should ring what it goes to for a moment, a second tap meanwhile changing nothing', () => {
+      vi.useFakeTimers();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
+      const save = screen.getByRole('button', { name: 'Save · 1 to answer' });
+      fireEvent.click(save);
+      expect(kabochaCard()).toHaveAttribute('data-pulse', '');
+      act(() => vi.advanceTimersByTime(500));
+      fireEvent.click(save);
+      act(() => vi.advanceTimersByTime(400));
+      expect(kabochaCard()).not.toHaveAttribute('data-pulse');
+    });
+
+    // A colour held still is not motion: the ring shows all the same, for a second.
+    it('should jump there and hold the ring still when the system asks for less motion', () => {
+      reducedMotion = true;
+      vi.useFakeTimers();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      expect(scrolls.calls).toEqual([{ target: kabochaCard(), area: formArea(), options: expect.objectContaining({ behavior: 'auto' }) }]);
+      expect(kabochaCard()).toHaveFocus();
+      expect(kabochaCard()).toHaveAttribute('data-pulse', 'still');
+      act(() => vi.advanceTimersByTime(1000));
+      expect(kabochaCard()).not.toHaveAttribute('data-pulse');
+    });
+
+    it('should go to a photo line with a row still asking', async () => {
+      const user = userEvent.setup();
+      const line: MealItem = { ...openKabocha, scale: { one: 30, steps: 'fraction', estimated: true } };
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[line]} />);
+      await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      const card = screen.getByRole('group', { name: 'Kabocha' });
+      expect(card).toHaveFocus();
+      expect(card).toHaveAttribute('data-pulse');
+      expect(scrolls.calls.map((c) => c.target)).toEqual([card]);
+      expect(mockAddEvent).not.toHaveBeenCalled();
+    });
+
+    // A question with nothing to show: no card to go to, so it says why, where it is seen and heard.
+    it('should say a question is left when it has nothing to show', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [{ ...someCarrot, amountOpen: false }] });
+      scrolls.calls.length = 0;
+      await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Answer the open questions first');
+      expect(scrolls.calls).toEqual([{ target: alert, area: formArea(), options: expect.anything() }]);
+      expect(mockAddEvent).not.toHaveBeenCalled();
+    });
+
+    // On an iPhone the field is left as Save is pressed: its amount is recorded first, and the same
+    // tap saves, once.
+    it('should save once when tapped on an iPhone right after an amount is typed', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
+      await user.type(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' }), '15');
+      webkitTap(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      await vi.waitFor(() => expect(mockAddEvent).toHaveBeenCalledOnce());
+      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp', acceptance: 'all' }]);
+    });
+
+    it('should never update a meal while an answer is missing, and go to it', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+      await user.type(screen.getByRole('combobox'), 'kab');
+      await user.click(await screen.findByRole('option', { name: /^Kabocha/ }));
+      const update = screen.getByRole('button', { name: 'Update · 1 to answer' });
+      expectWaiting(update);
+      await user.click(update);
+      expect(screen.getByRole('group', { name: 'Kabocha, boiled, how much?' })).toHaveFocus();
+      expect(mockUpdateEvent).not.toHaveBeenCalled();
+    });
+
+    it('should mark only what still asks', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
+      expect(kabochaCard()).toHaveAttribute('data-open');
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      expect(kabochaCard()).not.toHaveAttribute('data-open');
+      expect(screen.getByRole('button', { name: /^save$/i })).not.toHaveClass('saveBtnBlocked');
+    });
+
+    // Waiting for the catalog is not an answer to give: nothing to go to, so Save stays truly off.
+    it('should stay truly disabled while the foods load, even with an answer missing', () => {
+      mockFoods.loading = true;
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
+      expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
+    });
   });
 
   it('should disable Update while a dictation is analysing', () => {
@@ -1085,7 +1246,7 @@ describe('EventModal — dictating a meal', () => {
 
     expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
+    expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
   });
 
   it('should create a food added as new from a question', async () => {
@@ -1172,8 +1333,8 @@ describe('EventModal — dictating a meal', () => {
 
       expect(mockUpsertFood).toHaveBeenCalledWith('fam-1',
         expect.objectContaining({ id: 'oat-biscuits', unit: 'piece', pieceName: BISCUIT }));
-      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountUnknown: true }]);
-      expect(Object.keys(savedMeal().items[0]).sort()).toEqual(['amountUnknown', 'firstTry', 'foodId', 'name', 'quantity', 'unit']);
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', acceptance: 'all', amountUnknown: true }]);
+      expect(Object.keys(savedMeal().items[0]).sort()).toEqual(['acceptance', 'amountUnknown', 'firstTry', 'foodId', 'name', 'quantity', 'unit']);
     });
 
     // The question asked « biscuits »: the row it becomes says it too, before the food is saved.
@@ -1217,7 +1378,7 @@ describe('EventModal — dictating a meal', () => {
         await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
         await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', amountUnknown: true }]);
+        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', acceptance: 'all', amountUnknown: true }]);
         expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cakes' }));
         expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
         expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
@@ -1455,7 +1616,7 @@ describe('EventModal — dictating a meal', () => {
 
     expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'milk', name: 'Milk', allergens: ['milk'] }));
     expect(mockUpsertFood).not.toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'milk-whole' }));
-    expect(savedRows()).toEqual([{ foodId: 'milk', name: 'Milk', quantity: 50, unit: 'ml' }]);
+    expect(savedRows()).toEqual([{ foodId: 'milk', name: 'Milk', quantity: 50, unit: 'ml', acceptance: 'all' }]);
   });
 
   it('should keep focus on the questions while some are still open', async () => {
@@ -1579,7 +1740,7 @@ describe('EventModal — dictating a meal', () => {
 
     await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
     const eggQuestion = screen.getByRole('group', { name: "« de l'œuf » — which one?" });
-    expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
+    expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
 
     await user.click(within(eggQuestion).getByRole('button', { name: 'Egg yolk' }));
     const eggAmount = screen.getByRole('group', { name: "Egg yolk · how much? heard « de l'œuf »" });
@@ -1605,22 +1766,23 @@ describe('EventModal — dictating a meal', () => {
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeInTheDocument();
     await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Kabocha{Enter}');
     // The row is open: no amount is ever invented, so Save waits for one.
-    expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
+    expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
     await user.click(within(screen.getByRole('group', { name: 'Kabocha, boiled amount' })).getByRole('button', { name: '2' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(mockAddEvent).toHaveBeenCalledOnce();
     const saved = savedMeal();
     expect(saved.mealSlot).toBe('lunch');
+    // Eaten, all of it, unless the parent says otherwise: the row starts there.
     expect(saved.items).toEqual([
-      expect.objectContaining({ foodId: 'kabocha', quantity: 2, unit: 'tsp' }),
+      expect.objectContaining({ foodId: 'kabocha', quantity: 2, unit: 'tsp', acceptance: 'all' }),
     ]);
     expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'kabocha' }));
     expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'kabocha', expect.anything());
   });
 
   describe('saving amounts', () => {
-    const openRow: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true };
+    const openRow: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' };
     const eggThird: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1 / 3, unit: 'piece' };
     const save = async () => userEvent.setup().click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1628,7 +1790,7 @@ describe('EventModal — dictating a meal', () => {
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openRow]} />);
 
       const blocked = screen.getByRole('button', { name: 'Save · 1 to answer' });
-      expect(blocked).toBeDisabled();
+      expectWaiting(blocked);
       await userEvent.setup().click(blocked);
       expect(mockAddEvent).not.toHaveBeenCalled();
     });
@@ -1642,13 +1804,13 @@ describe('EventModal — dictating a meal', () => {
       expect(field).toHaveFocus();
       // Nothing is recorded while typing: the row still asks, and Save still says so.
       const blocked = screen.getByRole('button', { name: 'Save · 1 to answer' });
-      expect(blocked).toBeDisabled();
+      expectWaiting(blocked);
 
       // Leaving the field records the amount before the tap lands, so this one tap saves.
       await user.click(blocked);
 
       expect(mockAddEvent).toHaveBeenCalledOnce();
-      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp' }]);
+      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp', acceptance: 'all' }]);
     });
 
     it('should save a refused food with no amount', async () => {
@@ -1690,6 +1852,18 @@ describe('EventModal — dictating a meal', () => {
 
       expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'egg-whole-boiled',
         { lastAmount: { quantity: 0.5, unit: 'piece', at: expect.anything() } });
+    });
+
+    // History is not rewritten: only a row added now starts as eaten, all of it.
+    it('should leave a stored row without acceptance unset when its meal is edited', async () => {
+      const user = userEvent.setup();
+      const meal = { ...makeMealEvent(), items: [eggThird] };
+      render(<EventModal {...baseProps} mode="edit" event={meal} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Whole egg' }));
+      await user.click(within(screen.getByRole('group', { name: 'Whole egg amount' })).getByRole('button', { name: '½' }));
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      expect((mockUpdateEvent.mock.calls[0][2] as SavedMeal).items[0]).not.toHaveProperty('acceptance');
     });
 
     describe('an old meal whose amount the old default invented', () => {
@@ -1820,34 +1994,33 @@ describe('EventModal — dictating a meal', () => {
     it('should let Not sure complete a food whose unit is asked, and learn no unit from it', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
-        initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true }]} />);
-      expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeDisabled();
+        initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true, acceptance: 'all' }]} />);
+      expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
 
       await user.click(screen.getByRole('button', { name: 'Not sure' }));
       expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', amountUnknown: true }]);
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
       expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
       expect(mockUpdateOwnFields).not.toHaveBeenCalled();
     });
 
-    it('should ask the unit of a not-sure row again when reopened, and learn the unit then chosen', async () => {
+    it('should still ask the unit of a not-sure row, kept open, and learn the unit then chosen', async () => {
       mockFoods.list = [familyFood('oat-biscuits')];
       try {
         const user = userEvent.setup();
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
-          initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true }]} />);
+          initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true, acceptance: 'all' }]} />);
         await user.click(screen.getByRole('button', { name: 'Not sure' }));
         expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
 
-        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
         expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).queryByRole('button', { name: '1' })).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Pieces' }));
         await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
         await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-        expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]);
+        expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all' }]);
         expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
         expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'tsp' });
       } finally {
@@ -1865,6 +2038,121 @@ describe('EventModal — dictating a meal', () => {
       } finally {
         mockFoods.list = [];
       }
+    });
+
+    // A stored meal keeps no « unit asked »: on edit, a row with no amount of a food of unknown unit
+    // holds a placeholder teaspoon, which the first amount given would teach the food.
+    describe('an old row with no amount of a food of unknown unit', () => {
+      const biscuits = (row: Partial<MealItem>) => ({
+        ...makeMealEvent(), items: [{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp' as const, ...row }],
+      });
+      afterEach(() => {
+        mockFoods.list = [];
+        mockFoods.loading = false;
+      });
+
+      it.each([
+        ['not sure', { amountUnknown: true as const, acceptance: 'all' as const }],
+        ['refused', { acceptance: 'refused' as const }],
+      ])('should ask how it is given before any amount on a %s row, and never teach the placeholder', async (_name, row) => {
+        mockFoods.list = [familyFood('oat-biscuits')];
+        const user = userEvent.setup();
+        render(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+
+        // She ate it after all (a refused row's amount teaches nothing), and how much.
+        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(picker().getByRole('button', { name: 'Pieces' }));
+        await user.click(picker().getByRole('button', { name: '2' }));
+        await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
+        expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', expect.objectContaining({ unit: 'tsp' }));
+      });
+
+      // The catalog arrives after the form opens. Until then a food that is not a seed food may have no
+      // unit: it is asked, so no teaspoon chip can be taken and taught meanwhile, whatever the timing.
+      it.each([
+        ['not sure', { amountUnknown: true as const, acceptance: 'all' as const }],
+        ['refused', { acceptance: 'refused' as const }],
+      ])('should ask how it is given on a %s row while the catalog loads, and never teach the placeholder', async (_name, row) => {
+        mockFoods.loading = true;
+        const user = userEvent.setup();
+        const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(picker().getByRole('button', { name: 'Pieces' }));
+        await user.click(picker().getByRole('button', { name: '2' }));
+
+        mockFoods.loading = false;
+        mockFoods.list = [familyFood('oat-biscuits')];
+        rerender(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
+        await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
+        expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', expect.objectContaining({ unit: 'tsp' }));
+      });
+
+      it('should offer the amount at once on a row left as it was, once the catalog gives the food a unit', async () => {
+        mockFoods.loading = true;
+        const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        mockFoods.loading = false;
+        mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'tsp' }];
+        rerender(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+      });
+
+      it('should keep what the parent chose while the catalog loaded', async () => {
+        mockFoods.loading = true;
+        const user = userEvent.setup();
+        const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Pieces' }));
+        mockFoods.loading = false;
+        mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'tsp' }];
+        rerender(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        expect(screen.getByRole('textbox', { name: 'Amount' }).parentElement).toHaveTextContent('pieces');
+      });
+
+      // Only the placeholder is asked again: a unit other than a teaspoon was the parent's.
+      it('should keep the unit of a stored not-sure row that is not a teaspoon', async () => {
+        mockFoods.list = [familyFood('oat-biscuits')];
+        render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true, unit: 'piece' })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        const picker = within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        expect(picker.getByRole('button', { name: '2' })).toBeInTheDocument();
+        expect(picker.getByRole('textbox', { name: 'Amount' }).parentElement).toHaveTextContent('pieces');
+      });
+
+      it('should never ask the unit of a seed food', async () => {
+        const meal = { ...makeMealEvent(), items: [{ foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp' as const, amountUnknown: true as const }] };
+        mockFoods.loading = true;
+        render(<EventModal {...baseProps} mode="edit" event={meal} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+        expect(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+      });
+
+      it('should offer the amount at once for a food whose unit is known', async () => {
+        mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'piece' }];
+        render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+      });
+
+      it('should save it unchanged when it is left as it was', async () => {
+        mockFoods.list = [familyFood('oat-biscuits')];
+        render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true, acceptance: 'all' })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: /^update$/i }));
+        const [saved] = mockUpdateEvent.mock.calls[0][2].items as MealItem[];
+        expect(saved).toMatchObject({ foodId: 'oat-biscuits', quantity: 0, unit: 'tsp', amountUnknown: true, acceptance: 'all' });
+        expect(saved).not.toHaveProperty('unitOpen');
+        expect(mockUpdateOwnFields).not.toHaveBeenCalled();
+      });
     });
 
     it('should keep an old teaspoon egg answered on edit', async () => {

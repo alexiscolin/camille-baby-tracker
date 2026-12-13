@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { ACCEPTANCE_LABELS, type MealItem, type PieceName } from '../../types/food';
 import { chipsFor, formatAmount, formatQuantity, sameQuantity } from '../../utils/amount-format';
 import { photoLines, removeLine, setLine, type LineFactor, type PhotoLine } from '../../utils/photo-lines';
+import { isUnanswered } from '../../utils/natural-unit';
 import styles from './PhotoLines.module.css';
 
 const FRACTIONS = [0.25, 0.5, 0.75, 1, 2];
@@ -100,7 +101,16 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
           const tap = (factor: LineFactor) => onChange(setLine(items, line.id, factor));
           return (
             <li key={line.id}>
-              <div role="group" aria-label={name} className={styles.line}>
+              {/* Where focus goes: a pick of a food on its own line (see MealFields; a pack's food is the
+                  pack's), and a tap on the waiting Save while a row of it still asks (see EventModal). */}
+              <div
+                role="group"
+                aria-label={name}
+                className={styles.line}
+                tabIndex={-1}
+                data-food={line.rows[0].scale!.pack ? undefined : line.rows[0].foodId}
+                data-open={line.rows.some(isUnanswered) || undefined}
+              >
                 <p className={styles.title}>{name}</p>
                 <button type="button" className={styles.remove} onClick={() => onChange(removeLine(items, line.id))}>
                   Remove

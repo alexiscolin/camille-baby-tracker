@@ -6,7 +6,7 @@ import { addEvent, updateEvent, deleteEvent, deleteMeal } from '../services/even
 import { upsertFood, updateFood, updateOwnFields, foodFromSeed } from '../services/food-catalog';
 import { inferCustomFood, productAllergens } from '../utils/custom-food';
 import { runAll } from '../utils/run-all';
-import { isUnanswered } from '../utils/natural-unit';
+import { isUnanswered, naturalUnit } from '../utils/natural-unit';
 import { changedRows, rememberedAmounts } from '../utils/last-amount';
 import { ownFieldUpdates } from '../utils/family-food-units';
 import { triedDates } from '../utils/tried-dates';
@@ -26,6 +26,8 @@ import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { joinLine } from '../utils/photo-lines';
+import { ring } from '../utils/ring';
+import { scrollIntoArea } from '../utils/scroll-into-area';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
@@ -81,6 +83,34 @@ function minimalFood(foodId: string, name: string): Food {
     reactionEventIds: [],
     nutrientSource: 'manual',
   };
+}
+
+/**
+ * What a meal's Save does while it waits for an answer, instead of nothing: brings the first row,
+ * photo line or question still asking (each marks itself `data-open`) into view, focused, and rings
+ * it once, so a parent who tapped Save sees where to answer. False when nothing asking is on
+ * screen to go to.
+ */
+function showFirstOpen(area: HTMLElement | null): boolean {
+  const open = area?.querySelector<HTMLElement>('[data-open]');
+  if (!area || !open) return false;
+  open.focus({ preventScroll: true });
+  scrollIntoArea(open, area, 'center');
+  ring(open);
+  return true;
+}
+
+/**
+ * A stored meal keeps no « unit asked ». A row of it with no amount (not sure, or refused with none)
+ * in a teaspoon, of a food that is not a seed food, may hold the placeholder of a family food of no
+ * unit, which the first amount given would teach the food: it asks how the food is given again,
+ * before any amount, from the moment the form opens. Only the placeholder: another unit was the
+ * parent's. Whether the food has a unit after all is known once the catalog has loaded.
+ */
+function askPlaceholderUnit(row: MealItem): MealItem {
+  const noAmount = row.amountUnknown || (row.acceptance === 'refused' && row.quantity === 0);
+  const placeholder = row.unit === 'tsp' && naturalUnit({ id: row.foodId }) === null;
+  return noAmount && placeholder && !row.unitOpen && !row.scale ? { ...row, unitOpen: true } : row;
 }
 
 /**
@@ -167,18 +197,20 @@ export function EventModal(props: EventModalProps) {
   );
   /** Until the parent picks a slot (or a meal brings its own), the slot follows the time. */
   const slotPicked = useRef(source?.type === 'meal');
-  const [mealItems, setMealItems] = useState<MealItem[]>(() => {
+  /** The rows as the form opened them: a stored meal's are told from the parent's changes by identity (see unitsChecked). */
+  const [openedItems] = useState<MealItem[]>(() => {
     if (source?.type !== 'meal') return mode === 'add' ? props.initialItems ?? [] : [];
     const items = (source as MealEvent).items;
     // On a copy the stored flag is about the original serving. Dropped so the
     // "new food" hint is re-derived from the catalog, which by now has the food.
-    if (editEvent) return items;
-    return items.map((item) => {
+    const kept = editEvent ? items : items.map((item) => {
       const copy = { ...item };
       delete copy.firstTry;
       return copy;
     });
+    return kept.map(askPlaceholderUnit);
   });
+  const [mealItems, setMealItems] = useState<MealItem[]>(openedItems);
   const [reaction, setReaction] = useState<Reaction | undefined>(
     editEvent?.type === 'meal' ? (editEvent as MealEvent).reaction : undefined,
   );
@@ -200,6 +232,8 @@ export function EventModal(props: EventModalProps) {
   const [deleting, setDeleting] = useState(false);
   const saveInFlight = useRef(false);
   const saveBtnRef = useRef<HTMLButtonElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const focusSaveNext = useRef(false);
 
   // Only meals need the catalog; passing undefined keeps the listener closed
@@ -208,6 +242,20 @@ export function EventModal(props: EventModalProps) {
     selectedType === 'meal' ? familyId : undefined,
   );
   const foodById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
+
+  // A stored row asking its placeholder unit again (askPlaceholderUnit) is asked before the catalog
+  // says whether its family food has a unit. Once it does, a row the parent left as it was stops
+  // asking when the food has one. Set while rendering, once.
+  const [unitsChecked, setUnitsChecked] = useState(source?.type !== 'meal');
+  if (!unitsChecked && !foodsLoading) {
+    setUnitsChecked(true);
+    setMealItems((rows) => rows.map((row) => {
+      if (!row.unitOpen || !openedItems.includes(row) || !foodById.get(row.foodId)?.unit) return row;
+      const asked = { ...row };
+      delete asked.unitOpen;
+      return asked;
+    }));
+  }
 
   /**
    * On edit the stored flag is a historical fact — "her first taste of natto"
@@ -268,6 +316,12 @@ export function EventModal(props: EventModalProps) {
     focusSaveNext.current = false;
     if (voiceQuestions.length === 0) saveBtnRef.current?.focus();
   }, [voiceQuestions]);
+
+  // The error line sits at the end of the form, which the parent tapping Save may have scrolled
+  // away from: brought into view as it is set, the form scrolling alone.
+  useEffect(() => {
+    if (error && errorRef.current && scrollAreaRef.current) scrollIntoArea(errorRef.current, scrollAreaRef.current, 'nearest');
+  }, [error]);
 
   /** Ready rows join the meal, questions wait under them; day, slot and time only move a new entry. */
   function handleVoiceDraft(draft: VoiceDraft) {
@@ -348,12 +402,12 @@ export function EventModal(props: EventModalProps) {
    * has to run before any `firstTriedAt` is written.
    */
   async function prepareMeal(eventDate: Date) {
-    // Save is disabled while any is open; an unanswered food must never be dropped silently.
+    // Save goes to an open one instead (handleSave); an unanswered food must never be dropped silently.
     if (voiceQuestions.length > 0) {
       setError('Answer the open questions first');
       return null;
     }
-    // Save is disabled while any is unanswered; no amount is ever invented for a food.
+    // Save goes to an unanswered one instead (handleSave); no amount is ever invented for a food.
     if (itemsWithFirstTry.some(isUnanswered)) {
       setError('Say how much of each food first');
       return null;
@@ -510,6 +564,12 @@ export function EventModal(props: EventModalProps) {
 
   async function handleSave() {
     if (!selectedType || saveInFlight.current) return;
+    if (openQuestions > 0) {
+      // A row of a photo's line, or a question with nothing to show, has no card to go to: say why.
+      const shown = showFirstOpen(scrollAreaRef.current);
+      setError(shown ? '' : voiceQuestions.length > 0 ? 'Answer the open questions first' : 'Say how much of each food first');
+      return;
+    }
     saveInFlight.current = true;
     setError('');
 
@@ -764,10 +824,10 @@ export function EventModal(props: EventModalProps) {
           sibling below, not inside this scrolling region — see its own
           comment for why that matters for the reaction alert.
         */}
-        <div className={styles.scrollArea}>
+        <div ref={scrollAreaRef} className={styles.scrollArea}>
           <div className={styles.modalHeader}>
             <h2 className={styles.modalTitle}>
-              {mode === 'edit' ? 'Edit Event' : 'Add Event'}
+              {`${mode === 'edit' ? 'Edit' : 'Add'} ${selectedType === 'meal' ? 'meal' : 'Event'}`}
             </h2>
             <button className={styles.closeBtn} onClick={onClose} aria-label="Close">
               <X size={20} />
@@ -924,7 +984,7 @@ export function EventModal(props: EventModalProps) {
               </div>
 
               {error && (
-                <div className={styles.error}>
+                <div ref={errorRef} role="alert" className={styles.error}>
                   <AlertCircle size={16} />
                   <span>{error}</span>
                 </div>
@@ -949,10 +1009,13 @@ export function EventModal(props: EventModalProps) {
               ref={saveBtnRef}
               className={saveBlocked ? `${styles.saveBtn} ${styles.saveBtnBlocked}` : styles.saveBtn}
               onClick={handleSave}
+              // Waiting for an answer, Save looks blocked but is a plain button (never announced as
+              // dimmed, which a screen reader skips): a tap goes to that answer. Saving, a dictation or
+              // photos being analysed, and the catalog loading truly disable it.
               disabled={
                 saving
                 || (selectedType === 'medication' && (!medicationName.trim() || !dose.trim()))
-                || (selectedType === 'meal' && (foodsLoading || voiceBusy !== null || openQuestions > 0))
+                || (selectedType === 'meal' && (foodsLoading || voiceBusy !== null))
               }
             >
               {saving

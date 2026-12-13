@@ -11,8 +11,18 @@ const egg = { id: 'egg-whole-boiled', name: 'Boiled egg', unit: 'piece' as const
 describe('newMealItem', () => {
   it('should open a counted food with no remembered amount in pieces, never at 1 piece', () => {
     const row = newMealItem(egg);
-    expect(row).toEqual({ foodId: 'egg-whole-boiled', name: 'Boiled egg', quantity: 0, unit: 'piece', amountOpen: true });
+    expect(row).toEqual({ foodId: 'egg-whole-boiled', name: 'Boiled egg', quantity: 0, unit: 'piece', amountOpen: true, acceptance: 'all' });
     expect(row).not.toHaveProperty('remembered');
+  });
+
+  // She ate it all unless the parent says otherwise: one tap fewer on the most common meal, and what
+  // nutrition already counts for a row without an answer, now shown and saved as such.
+  it.each([
+    ['a remembered amount', newMealItem(egg, { quantity: 1, unit: 'piece', at })],
+    ['an open amount', newMealItem(egg)],
+    ['an open unit', newMealItem({ id: 'oat-biscuits', name: 'Oat biscuits' })],
+  ])('should start a row with %s as eaten, all of it', (_name, row) => {
+    expect(row.acceptance).toBe('all');
   });
 
   it('should start at the remembered amount and say so', () => {
@@ -31,7 +41,7 @@ describe('newMealItem', () => {
 
   it('should open a spooned seed food in tsp', () => {
     expect(newMealItem({ id: 'kabocha', name: 'Kabocha' })).toEqual({
-      foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true,
+      foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all',
     });
   });
 

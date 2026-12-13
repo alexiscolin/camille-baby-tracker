@@ -101,10 +101,22 @@ describe('AmountPicker', () => {
 
   it('should not take focus from the field when a chip or Not sure is pressed', () => {
     setup({ onNotSure: vi.fn() });
+    screen.getByRole('textbox').focus();
     for (const name of ['¼', '⅓', '½', '¾', '1', '2', 'Not sure']) {
       // false: the mousedown default (moving focus off the field) was prevented.
       expect(fireEvent.mouseDown(screen.getByRole('button', { name })), name).toBe(false);
     }
+  });
+
+  // Another picker's field (another row's) is not this tap's to decide: it is left, and records its amount.
+  it('should let a field outside the picker be left when a chip is pressed', () => {
+    render(<input aria-label="Elsewhere" />);
+    setup({ onNotSure: vi.fn() });
+    screen.getByRole('textbox', { name: 'Elsewhere' }).focus();
+    for (const name of ['2', 'Not sure']) {
+      expect(fireEvent.mouseDown(screen.getByRole('button', { name })), name).toBe(true);
+    }
+    expect(fireEvent.mouseDown(within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'tsp' }))).toBe(true);
   });
 
   it('should drop the typed text for Not sure, never recording it', async () => {
@@ -168,6 +180,7 @@ describe('AmountPicker', () => {
 
   it('should not take focus from the field when a unit is pressed', () => {
     setup();
+    screen.getByRole('textbox').focus();
     for (const name of ['pieces', 'tsp']) {
       const button = within(screen.getByRole('group', { name: 'Unit' })).getByRole('button', { name });
       expect(fireEvent.mouseDown(button), name).toBe(false);
@@ -269,6 +282,7 @@ describe('AmountPicker', () => {
       const user = userEvent.setup();
       const onRefused = vi.fn();
       const props = setup({ onRefused });
+      screen.getByRole('textbox').focus();
       expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Refused' }))).toBe(false);
       await user.type(screen.getByRole('textbox'), '3');
       await user.click(screen.getByRole('button', { name: 'Refused' }));

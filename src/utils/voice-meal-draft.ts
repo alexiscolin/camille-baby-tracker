@@ -239,7 +239,11 @@ function withNewFood(
     siblings.filter((food) => food !== existing),
     told ?? toldFor(existing, item),
   );
-  if (name && !existing) {
+  // A way out named as a food already offered (« Chicken mince » beside « Chicken mince ») reads as that
+  // food twice. An unknown food keeps its Add beside a short label (« Soba » and « Add “soba” »).
+  const offeredAlready = label === escapeLabel
+    && choices.some((c) => nameKey(c.label) === nameKey(name) || nameKey(c.name) === nameKey(name));
+  if (name && !existing && !offeredAlready) {
     claimed.set(sameId, printed);
     choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...newFoodFields(item) });
   }
@@ -366,9 +370,11 @@ function settleItem(
     question.food = food;
     return { kind: 'question', settles: chosen.id, question };
   }
-  // In memory, for Save to teach the family food the unit and noun the model gave it.
-  const row: MealItem = { foodId: chosen.id, name: chosen.name, ...amount, ...(told ? givenFields(told.fields) : {}) };
-  if (item.acceptance) row.acceptance = item.acceptance;
+  // In memory, for Save to teach the family food the unit and noun the model gave it. What she ate:
+  // what was heard, else all of it, as every new row starts.
+  const row: MealItem = {
+    foodId: chosen.id, name: chosen.name, ...amount, acceptance: item.acceptance ?? 'all', ...(told ? givenFields(told.fields) : {}),
+  };
   return { kind: 'row', settles: chosen.id, row };
 }
 

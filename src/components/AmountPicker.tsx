@@ -101,6 +101,8 @@ export function AmountPicker({
       role="group"
       aria-label={`${name} amount`}
       className={styles.picker}
+      // The field its buttons keep focus on, and theirs alone (see keepFocus).
+      data-focus-scope
       onBlur={(e) => {
         // Moving within the picker is not leaving it: a unit, a chip, Not sure or Refused reached by
         // keyboard. None of them takes focus when pressed (keepFocus), so their tap decides

@@ -13,6 +13,8 @@ import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
 import { stageAtMonths } from '../../utils/weaning-stage';
+import { scrollIntoArea } from '../../utils/scroll-into-area';
+import { ring } from '../../utils/ring';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
@@ -89,6 +91,42 @@ function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: num
 
 const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
 
+/**
+ * Brings what a pick or a header opened into view, only as far as needed, by scrolling the form's
+ * scroll area alone. `focus`, when given, takes focus first without the browser's own scroll, which
+ * would pan the page under the sheet on iOS; leaving the food field drops a phone's keyboard off it.
+ */
+function bringIntoView(el: HTMLElement, focus?: HTMLElement | null) {
+  focus?.focus({ preventScroll: true });
+  const area = el.closest<HTMLElement>(`.${styles.scrollArea}`);
+  if (area) scrollIntoArea(el, area, 'nearest');
+}
+
+/** A row still asking is itself named for what it asks; a settled one opens under its header. */
+const focusTargetOf = (row: HTMLElement) =>
+  row.hasAttribute('data-open') ? row : row.querySelector<HTMLElement>('button[aria-expanded]');
+
+/** `keys` with `key` opened, or closed when it is open. */
+function toggled(keys: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  const next = new Set(keys);
+  if (!next.delete(key)) next.add(key);
+  return next;
+}
+
+/**
+ * Each typed row's key, in order: its food, which stays with it when another row is removed or a
+ * photo line changes. A meal saved before a food could be added only once may hold it twice: the
+ * later row is told apart by its rank.
+ */
+function rowKeys(rows: MealItem[]): string[] {
+  const seen = new Map<string, number>();
+  return rows.map(({ foodId }) => {
+    const rank = (seen.get(foodId) ?? 0) + 1;
+    seen.set(foodId, rank);
+    return rank === 1 ? foodId : `${foodId}#${rank}`;
+  });
+}
+
 const NEW_FOOD_HINT = 'New food. Best in the morning, alone, then wait 3 days.';
 
 interface MealFieldsProps {
@@ -128,7 +166,29 @@ export function MealFields({
   voice,
 }: MealFieldsProps) {
   const baseId = useId();
-  const [expandedItem, setExpandedItem] = useState<number | null>(null);
+  /**
+   * The open rows, by key (see rowKeys). A food picked opens alone: the thumb was on the list, the
+   * rows it left are done with. A header opens or closes its own row only, and an answer keeps its
+   * row open, never closing another: a card closing above would move the one under the thumb, and
+   * on an iPhone take away the button being tapped when the field left first records its amount.
+   */
+  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const rowEls = useRef(new Map<string, HTMLDivElement>());
+  const foodsField = useRef<HTMLDivElement>(null);
+  /**
+   * The row a pick or a header just opened, to bring into view once drawn; never one an answer kept
+   * open. `ring`: a food picked that was already in the meal, maybe in view already, where a scroll
+   * alone would show nothing.
+   */
+  const reveal = useRef<{ key: string; focus: boolean; ring: boolean } | null>(null);
+  useEffect(() => {
+    const opened = reveal.current;
+    reveal.current = null;
+    const row = opened && rowEls.current.get(opened.key);
+    if (!row) return;
+    bringIntoView(row, opened.focus ? focusTargetOf(row) : null);
+    if (opened.ring) ring(row);
+  }, [openKeys]);
   // The reaction is drafted locally and mirrored up on every change, so the
   // block stays interactive regardless of when the parent re-renders.
   const [draft, setDraft] = useState<Reaction | undefined>(reaction);
@@ -160,7 +220,14 @@ export function MealFields({
   const freeSlots = MAX_MEAL_ITEMS - questions.length;
   // A photo's rows are drawn as lines with chips: they are neither chips of the input nor rows to edit.
   const typedItems = items.filter((item) => !item.scale);
+  const typedKeys = rowKeys(typedItems);
   const lineItems = items.filter((item) => item.scale);
+  // In the meal as a photo's own line or a dictation's question: picked, the food is gone to, never
+  // added beside it to count twice. A pack's food is the pack's: a carrot eaten alone is another.
+  const elsewhere = [
+    ...lineItems.flatMap((item) => (item.scale?.pack ? [] : [item.foodId])),
+    ...questions.flatMap((q) => (q.food ? [q.food.foodId] : [])),
+  ];
   const stage = ageMonths === undefined ? null : stageAtMonths(ageMonths);
   const voiceContext = {
     existingFoodIds: [
@@ -221,7 +288,7 @@ export function MealFields({
         />
       </div>
 
-      <div className={styles.field}>
+      <div ref={foodsField} className={styles.field}>
         <div className={styles.foodsHeader}>
           <label className={styles.label}>Foods</label>
           <VoiceMealInput
@@ -234,11 +301,31 @@ export function MealFields({
         </div>
         <FoodTagInput
           items={typedItems}
+          elsewhere={elsewhere}
           onChange={(next) => {
-            // The open panel is keyed by array index. Removing a chip reindexes
-            // the list, so leaving it open would silently edit a different food.
-            setExpandedItem(null);
+            // A removal takes the removed rows' keys alone away, the others staying open on their own
+            // rows (a food held twice is keyed by rank, which a removal can change). A removed key
+            // would otherwise linger and open the next row of its food, a dictated one, unasked.
+            if (next.length < typedItems.length) {
+              const nextKeys = rowKeys(next);
+              setOpenKeys((open) => new Set(next.flatMap((item, row) => (open.has(typedKeys[typedItems.indexOf(item)]) ? [nextKeys[row]] : []))));
+            }
             onItemsChange([...next, ...lineItems]);
+          }}
+          onPick={(foodId, moveOn) => {
+            if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
+              const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
+                .find((el) => el.dataset.food === foodId);
+              if (there) {
+                bringIntoView(there, moveOn ? there : null);
+                ring(there);
+              }
+              return;
+            }
+            // A typed row's key is its food (the first of its rows), added now or already there; a
+            // new set, so one already open is brought back into view too.
+            reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };
+            setOpenKeys(new Set([foodId]));
           }}
           foods={foods}
           maxItems={freeSlots - lineItems.length}
@@ -249,8 +336,9 @@ export function MealFields({
 
       {typedItems.length > 0 && (
         <div className={styles.itemList}>
-          {items.map((item, index) => {
-            if (item.scale) return null;
+          {typedItems.map((item, row) => {
+            const key = typedKeys[row];
+            const index = items.indexOf(item);
             const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
             const hintId = `${baseId}-hint-${index}`;
             const food = foodById.get(item.foodId);
@@ -276,22 +364,43 @@ export function MealFields({
               item.remembered && !unanswered ? 'same as last time' : undefined,
               item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
             ].filter((part) => part !== undefined).join(' · ');
-            const expanded = expandedItem === index;
+            const expanded = openKeys.has(key);
+            // An answer keeps its row open, a row still asking included: what she ate is the next thing
+            // to say, and a row closing under the thumb hides it. It scrolls nothing.
+            const answer = (patch: Partial<MealItem>) => {
+              patchItem(index, patch);
+              if (!expanded) setOpenKeys((open) => new Set(open).add(key));
+            };
             return (
             // An open row is a card: dashed while it still asks how much and blocks Save, as a
             // dictation question; solid while a settled row is edited. A closed settled row is a bar.
             <div
-              key={`${item.foodId}-${index}`}
+              key={key}
+              ref={(el) => {
+                if (el) rowEls.current.set(key, el);
+                else rowEls.current.delete(key);
+              }}
               className={styles.item}
               data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
+              // Still asking: where a tap on the waiting Save or a pick brings focus (see EventModal),
+              // named for what it asks.
+              data-open={unanswered || undefined}
+              tabIndex={unanswered ? -1 : undefined}
+              role={unanswered ? 'group' : undefined}
+              aria-label={unanswered ? `${item.name}, how much?` : undefined}
             >
               <button
                 type="button"
                 className={styles.itemToggle}
                 aria-describedby={hint ? hintId : undefined}
                 aria-label={`Edit ${item.name}`}
-                aria-expanded={expanded}
-                onClick={() => setExpandedItem(expanded ? null : index)}
+                // Still asking, its panel shows whatever its header says: open, with nothing to close.
+                aria-expanded={expanded || unanswered}
+                onClick={() => {
+                  if (unanswered) return;
+                  if (!expanded) reveal.current = { key, focus: false, ring: false };
+                  setOpenKeys((open) => toggled(open, key));
+                }}
               >
                 <span>{item.name}</span>
                 <span className={styles.itemAmount}>
@@ -319,27 +428,26 @@ export function MealFields({
                     units={units}
                     {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
                     {...(pieceName ? { pieceName } : {})}
-                    onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
+                    onAmount={(quantity) => answer({ quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
                     // The parent's unit overrides the one the model gave: it is never taught to the food after this.
-                    onUnit={(unit) => patchItem(index, {
+                    onUnit={(unit) => answer({
                       unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
                     })}
                     // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
-                    onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
+                    onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
                   />
-                  {expanded && (
-                    <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
-                      <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
-                      {/* Nothing chosen is "not recorded": tapping the chosen answer again clears it. */}
-                      <SegmentedControl<Acceptance | 'none'>
-                        fill
-                        options={ACCEPTANCES}
-                        value={item.acceptance ?? 'none'}
-                        onChange={(next) => patchItem(index, { acceptance: next === item.acceptance ? undefined : (next as Acceptance) })}
-                        labels={ACCEPTANCE_SHORT}
-                      />
-                    </div>
-                  )}
+                  <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
+                    <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
+                    {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
+                        a double tap, or a second one to make sure, would silently record nothing. */}
+                    <SegmentedControl<Acceptance | 'none'>
+                      fill
+                      options={ACCEPTANCES}
+                      value={item.acceptance ?? 'none'}
+                      onChange={(next) => answer({ acceptance: next as Acceptance })}
+                      labels={ACCEPTANCE_SHORT}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -353,10 +461,7 @@ export function MealFields({
         hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
-        onChange={(next) => {
-          setExpandedItem(null);
-          onItemsChange(next);
-        }}
+        onChange={onItemsChange}
       />
 
       <VoiceQuestionList questions={questions} onAnswer={onAnswerQuestion} />
