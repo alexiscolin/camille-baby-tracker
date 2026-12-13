@@ -21,6 +21,11 @@ describe('FoodTagInput', () => {
     expect(screen.getByText(/Kabocha/)).toBeInTheDocument();
   });
 
+  it('should say what the empty input is for', () => {
+    render(<FoodTagInput items={[]} onChange={vi.fn()} foods={foods} />);
+    expect(screen.getByRole('combobox', { name: 'Add food' })).toHaveAttribute('placeholder', 'Search or add a food');
+  });
+
   it('should show suggestions when typing', async () => {
     const user = userEvent.setup();
     render(<FoodTagInput items={[]} onChange={vi.fn()} foods={foods} />);

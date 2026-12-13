@@ -767,7 +767,7 @@ export function EventModal(props: EventModalProps) {
         <div className={styles.scrollArea}>
           <div className={styles.modalHeader}>
             <h2 className={styles.modalTitle}>
-              {mode === 'edit' ? 'Edit Event' : 'Add Event'}
+              {`${mode === 'edit' ? 'Edit' : 'Add'} ${selectedType === 'meal' ? 'meal' : 'Event'}`}
             </h2>
             <button className={styles.closeBtn} onClick={onClose} aria-label="Close">
               <X size={20} />

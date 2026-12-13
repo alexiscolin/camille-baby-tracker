@@ -208,6 +208,15 @@ describe('VoiceQuestionList', () => {
       expect(cakesGroup().queryByRole('combobox')).not.toBeInTheDocument();
     });
 
+    // A rice cake the model counts is never poured: millilitres of it is no correction anyone makes.
+    it('should never offer millilitres of a food the model counts, nor pieces of one it pours', () => {
+      const { unmount } = render(<VoiceQuestionList questions={[{ ...riceCakes, food: { ...cakes, unit: 'piece' }, unit: 'piece' }]} onAnswer={vi.fn()} />);
+      expect(within(cakesGroup().getByRole('group', { name: 'Unit' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['tsp', 'g', 'pieces']);
+      unmount();
+      render(<VoiceQuestionList questions={[{ ...riceCakes, food: { ...cakes, unit: 'ml' }, unit: 'ml' }]} onAnswer={vi.fn()} />);
+      expect(within(cakesGroup().getByRole('group', { name: 'Unit' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['tsp', 'g', 'ml']);
+    });
+
     it('should answer in the unit the parent picks over it', async () => {
       const user = userEvent.setup();
       const onAnswer = vi.fn();

@@ -192,6 +192,15 @@ describe('EventModal', () => {
     });
   });
 
+  // « Add Event » said nothing a meal form does not already show: the heading names what is logged.
+  it('should title a meal form « Add meal », and « Edit meal » once saved', () => {
+    const { unmount } = render(<EventModal {...baseProps} mode="add" date={new Date()} initialType="meal" />);
+    expect(screen.getByRole('heading', { name: 'Add meal' })).toBeInTheDocument();
+    unmount();
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    expect(screen.getByRole('heading', { name: 'Edit meal' })).toBeInTheDocument();
+  });
+
   describe('edit mode', () => {
     it('should show pre-filled form in edit mode', () => {
       const event = makeFeedingEvent();

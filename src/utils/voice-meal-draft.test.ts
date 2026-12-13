@@ -264,6 +264,14 @@ describe('toVoiceDraft', () => {
       expect(d.questions[0].pick?.choices.at(-1))
         .toEqual({ isNew: true, foodId: 'turkey', name: 'Turkey', label: 'Something else: add “Turkey”' });
     });
+    // « Something else: add “Chicken mince” » beside « Chicken mince » reads as one food offered twice.
+    it('should offer no way out named as a food already offered', () => {
+      const d = toVoiceDraft(res({
+        items: [item({ heard: '鶏肉', foodId: 'chicken-mince-cooked', newFoodName: 'Chicken mince', alternatives: ['chicken-breast-boiled'] })],
+      }), ctx({ catalog: seed() }));
+      const labels = d.questions[0].pick?.choices.map((c) => c.label);
+      expect(labels).toEqual(['Chicken breast', 'Chicken mince']);
+    });
     it('should offer, on a first « du lait », a new food whose English name still reads as milk', () => {
       const d = toVoiceDraft(res({
         items: [item({ heard: 'du lait', foodId: 'milk-whole', newFoodName: 'Milk', quantity: 50, unit: 'ml' })],

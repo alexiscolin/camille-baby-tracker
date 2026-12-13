@@ -102,7 +102,8 @@ interface AmountQuestionProps {
 function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
   const [chosen, setChosen] = useState<FoodUnit | null>(null);
   const unit = chosen ?? amountUnit(q);
-  const units = q.food.unitFromModel ? fittingUnits({ ...q.food, unit: undefined }) : unit ? [unit] : [];
+  // The model's unit may be wrong, but never from solid to drink: a counted food is not poured, nor a drink counted.
+  const units = q.food.unitFromModel ? fittingUnits(q.food, unit ?? undefined) : unit ? [unit] : [];
   const picked = chosen ? { unit: chosen } : {};
   // One block under the question, spanning it: left to the grid, the picker fell into the Remove column.
   return (

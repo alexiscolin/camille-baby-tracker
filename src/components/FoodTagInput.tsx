@@ -109,6 +109,7 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
           type="text"
           role="combobox"
           aria-label="Add food"
+          placeholder="Search or add a food"
           aria-autocomplete="list"
           aria-expanded={showList}
           aria-controls={showList ? listboxId : undefined}

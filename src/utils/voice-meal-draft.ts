@@ -239,7 +239,11 @@ function withNewFood(
     siblings.filter((food) => food !== existing),
     told ?? toldFor(existing, item),
   );
-  if (name && !existing) {
+  // A way out named as a food already offered (« Chicken mince » beside « Chicken mince ») reads as that
+  // food twice. An unknown food keeps its Add beside a short label (« Soba » and « Add “soba” »).
+  const offeredAlready = label === escapeLabel
+    && choices.some((c) => nameKey(c.label) === nameKey(name) || nameKey(c.name) === nameKey(name));
+  if (name && !existing && !offeredAlready) {
     claimed.set(sameId, printed);
     choices.push({ isNew: true, foodId: sameId, name, label: label(name), ...newFoodFields(item) });
   }
