@@ -40,15 +40,18 @@
   }
 }
 
-/* A choice answered by thumb in a form: the track spans its row and the segments share it
-   equally (never narrower than their label: nowrap keeps min-content), 44 px tall at every width.
+/* A choice answered by thumb in a form: the track spans its row and the segments share it, 44 px
+   tall at every width. A row holds as many as fit at 44 px each, or at their label's width when it is
+   longer (never cut: nowrap keeps min-content); with larger text (a phone's text size raised) the
+   rest go on to a second row instead of being cut or pushed past the form's edge.
    (0,2,0) beats `.segmentBtn` inside both media queries above. */
 .fill {
   width: 100%;
+  flex-wrap: wrap;
 }
 
 .fill .segmentBtn {
-  flex: 1 1 0;
+  flex: 1 1 44px;
   min-height: 44px;
   font-size: var(--font-size-sm);
 }
@@ -68,6 +71,10 @@
    (« Refused ») is never cut. */
 @media (max-width: 339px) {
   .fill .segmentBtn {
+    /* At 320 px four 44 px segments and « Refused » fill the track to the pixel: from a 44 px basis,
+       rounding alone would send « Refused » to a row of its own. From 40 px they keep one row, still
+       44 px wide each once they share it. */
+    flex-basis: 40px;
     padding-left: var(--space-2xs);
     padding-right: var(--space-2xs);
     white-space: normal;
