@@ -739,7 +739,7 @@ export function MealFields({
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
           {/* Its own line, whatever the amount: the header keeps its height as an amount is given. */}
-          {item.partOf && <span id={partOfId} className={styles.partOf}>part of {item.partOf.name}</span>}
+          {item.partOf && <span id={partOfId} className={styles.partOf}>part of {item.partOf.map((pack) => pack.name).join(' and ')}</span>}
           <span id={summaryId} className={styles.itemAmount}>
             {summary}
           </span>
@@ -861,11 +861,11 @@ export function MealFields({
             // The next entry slides up, its own Remove in the same corner, under the finger.
             holdList();
             const pack = line.rows[0].scale?.pack;
-            // The line, its pack's foods picked apart (their rows) and its questions: all go (removeLine).
+            // The line, its pack's foods picked apart from it alone (their rows) and its questions: all go (removeLine).
             keepPlaces(new Map([
               [`line:${line.id}`, pack?.name ?? line.rows[0].name],
               ...entries.flatMap((e): [string, string][] => (
-                (e.kind === 'row' && pack && e.item.partOf?.key === pack.key) ? [[entryKeyOf(e), e.item.name]]
+                (e.kind === 'row' && pack && e.item.partOf?.every((of) => of.key === pack.key)) ? [[entryKeyOf(e), e.item.name]]
                   : (e.kind === 'question' && pack && e.question.pack?.key === pack.key) ? [[entryKeyOf(e), `« ${e.question.heard} »`]]
                     : [])),
             ]));
@@ -974,15 +974,9 @@ export function MealFields({
               }
               return;
             }
-            // A pack's food asked apart, picked by hand too: a food she ate of its own, which no
-            // refused or removed pack takes back; the label's words go with the pack.
-            const ofAPack = typedItems.find((item) => item.foodId === foodId && item.partOf);
-            if (ofAPack) {
-              const own = { ...ofAPack };
-              delete own.partOf;
-              delete own.heard;
-              onItemsChange(items.map((item) => (item === ofAPack ? own : item)));
-            }
+            // A food already in the meal is only brought up: a pack's food asked apart stays the
+            // pack's, refused with it. Cut loose, a pack refused later would leave a first exposure
+            // that never happened.
             // A typed row's key is its food (the first of its rows), added now or already there; a
             // new set, so one already open is brought back into view too.
             reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };

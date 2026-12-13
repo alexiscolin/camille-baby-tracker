@@ -466,7 +466,7 @@ describe('MealFields', () => {
       const user = userEvent.setup();
       const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
       const apple: MealItem = { foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'all', scale: { one: 20, steps: 'fraction', estimated: true, pack } };
-      const chicken: MealItem = { foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'jar', name: 'Jar' } };
+      const chicken: MealItem = { foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: [{ key: 'jar', name: 'Jar' }] };
       render(<Meal initial={[apple, chicken, rice]} />);
       layout(700, 1200);
       await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
@@ -2037,18 +2037,19 @@ describe('MealFields', () => {
         expect(onItems).toHaveBeenCalledWith([pouch, expect.objectContaining({ foodId: 'carrot', amountOpen: true })]);
       });
 
-      // Picked by hand too, the jar's chicken is chicken she ate, not the jar's alone: no refused or
-      // removed jar takes it back, and the label's words go with the jar.
-      it('should make a pack\'s food asked apart a food of its own when it is picked by hand', async () => {
+      // Picked by hand too, the jar's chicken is only brought up: still the jar's, refused with it. Cut
+      // loose, a jar refused later would leave a first exposure that never happened.
+      it('should only open a pack\'s food asked apart when it is picked by hand, still the pack\'s', async () => {
         const user = userEvent.setup();
         const onItems = vi.fn();
         const chicken: MealItem = {
           foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true,
-          heard: '鶏肉', partOf: { key: 'jar', name: 'Jar' },
+          heard: '鶏肉', partOf: [{ key: 'jar', name: 'Jar' }],
         };
         render(<div className={styles.scrollArea}><KeptMeal initial={[chicken]} onItems={onItems} /></div>);
         await pick(user, 'mince', /^Chicken mince/);
-        expect(onItems).toHaveBeenLastCalledWith([{ foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
+        expect(onItems).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Edit Chicken mince, cooked' })).toHaveAttribute('aria-expanded', 'true');
       });
     });
   });
@@ -2180,7 +2181,7 @@ describe('MealFields', () => {
       it('should tell a jar\'s food\'s pack and that its amount is not known, first', () => {
         const mince: MealItem = {
           foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all',
-          amountUnknown: true, partOf: { key: 'jar', name: 'Jar' }, heard: '鶏肉',
+          amountUnknown: true, partOf: [{ key: 'jar', name: 'Jar' }], heard: '鶏肉',
         };
         render(<MealFields {...base} items={[mince]} />);
         expect(header('Chicken mince')).toHaveAccessibleDescription(/^part of Jar amount not known · Ate it all/);
@@ -2280,13 +2281,13 @@ describe('MealFields', () => {
       const onItems = vi.fn();
       const refused: MealItem = {
         foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'refused', ownAcceptance: 'all',
-        amountUnknown: true, partOf: { key: 'jar', name: 'Jar' },
+        amountUnknown: true, partOf: [{ key: 'jar', name: 'Jar' }],
       };
       render(<KeptMeal initial={[refused]} onItems={onItems} />);
       await user.click(screen.getByRole('button', { name: 'Edit Chicken mince, cooked' }));
       await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'Half' }));
       const [row] = onItems.mock.lastCall![0] as MealItem[];
-      expect(row).toMatchObject({ acceptance: 'half', partOf: { key: 'jar', name: 'Jar' } });
+      expect(row).toMatchObject({ acceptance: 'half', partOf: [{ key: 'jar', name: 'Jar' }] });
       expect(row).not.toHaveProperty('ownAcceptance');
     });
 

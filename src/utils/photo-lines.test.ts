@@ -47,7 +47,7 @@ describe('joinLine', () => {
 // A pack's food asked apart (a first allergen): its own row, its amount not known, part of the pack.
 describe('a row part of a pack', () => {
   const chicken = (over: Partial<MealItem> = {}): MealItem => ({
-    foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'pouch', name: 'Pouch' }, ...over,
+    foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: [{ key: 'pouch', name: 'Pouch' }], ...over,
   });
 
   it('should join the meal eaten as its pack\'s line is: refused with a refused pack', () => {
@@ -104,11 +104,48 @@ describe('a row part of a pack', () => {
     const jar = { key: 'jar', name: 'Jar' };
     const said = (over: Partial<MealItem> = {}): MealItem => ({ foodId: 'chicken', name: 'Chicken', quantity: 2, unit: 'tsp', acceptance: 'all', heard: 'poulet', ...over });
 
-    it('should be one row of no single pack when a second pack holds it', () => {
-      const next = joinLine([inPouch('apple', 35), chicken({ heard: '鶏肉' })], chicken({ partOf: jar, heard: 'とり' }));
-      expect(next).toEqual([inPouch('apple', 35), { foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
+    it('should be one row of both packs when a second pack holds it, eaten while either is', () => {
+      const next = joinLine([inPouch('apple', 35), chicken({ heard: '鶏肉' })], chicken({ partOf: [jar], heard: 'とり' }));
+      expect(next).toEqual([inPouch('apple', 35), {
+        foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: [{ key: 'pouch', name: 'Pouch' }, jar],
+      }]);
       expect(setLine(next, 'pack|pouch', 'refused')[1]).toMatchObject({ acceptance: 'all' });
-      expect(removeLine(next, 'pack|pouch')).toHaveLength(1);
+      expect(removeLine(next, 'pack|pouch')).toEqual([{ ...next[1], partOf: [jar] }]);
+    });
+
+    // Both jars hold it: refused, it was refused, never a false first exposure.
+    describe('from two jars', () => {
+      const JAR = { ...PACK, key: 'jar', name: 'Jar' };
+      const inJar = (foodId: string): MealItem => ({ ...inPouch(foodId, 20), scale: { one: 20, steps: 'fraction', estimated: true, pack: JAR } });
+      const both = () => joinLine([inPouch('apple', 35), inJar('pea'), chicken()], chicken({ partOf: [jar] }));
+
+      it('should be refused once both jars are, and eaten again with either', () => {
+        const one = setLine(both(), 'pack|pouch', 'refused');
+        expect(one[2]).toMatchObject({ acceptance: 'all' });
+        const none = setLine(one, 'pack|jar', 'refused');
+        expect(none[2]).toMatchObject({ acceptance: 'refused', ownAcceptance: 'all' });
+        expect(setLine(none, 'pack|pouch', 1)[2]).toMatchObject({ acceptance: 'all' });
+      });
+
+      // Jar A refused with its chicken picked, then jar B's picked, then B refused.
+      it('should stay tied to a jar refused before the other jar\'s pick', () => {
+        const first = setLine([inPouch('apple', 35), inJar('pea'), chicken()], 'pack|pouch', 'refused');
+        const then = joinLine(first, chicken({ partOf: [jar] }));
+        expect(then[2]).toMatchObject({ acceptance: 'all', partOf: [{ key: 'pouch', name: 'Pouch' }, jar] });
+        expect(setLine(then, 'pack|jar', 'refused')[2]).toMatchObject({ acceptance: 'refused' });
+      });
+
+      it('should go once both jars are removed, and only then', () => {
+        const one = removeLine(both(), 'pack|pouch');
+        expect(one.map((i) => i.foodId)).toEqual(['pea', 'chicken']);
+        expect(removeLine(one, 'pack|jar')).toEqual([]);
+      });
+
+      // The jar left was refused: it is all she had it from.
+      it('should be refused when the jar left is refused', () => {
+        const refusedJar = setLine(both(), 'pack|jar', 'refused');
+        expect(removeLine(refusedJar, 'pack|pouch')[1]).toMatchObject({ acceptance: 'refused', partOf: [jar] });
+      });
     });
 
     it('should take the amount said on its own when the pack\'s was not known', () => {

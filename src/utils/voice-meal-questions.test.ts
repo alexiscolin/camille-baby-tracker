@@ -48,7 +48,7 @@ describe('answerQuestion', () => {
     const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined, acceptance: undefined, pack: { key: 'jar', name: 'Jar' } });
     expect(answerQuestion(q, { type: 'food', choice: { ...pea, seed: true } }).done).toEqual({
       foodId: 'pea', name: 'Pea', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true,
-      heard: 'carrot', choices: [carrot, pea], partOf: { key: 'jar', name: 'Jar' },
+      heard: 'carrot', choices: [carrot, pea], partOf: [{ key: 'jar', name: 'Jar' }],
     });
   });
 
@@ -57,13 +57,13 @@ describe('answerQuestion', () => {
     const q = foodQuestion({ pack: { key: 'jar', name: 'Jar' } });
     expect(answerQuestion(q, { type: 'food', choice: pea }).done).toEqual({
       foodId: 'pea', name: 'Pea', quantity: 2, unit: 'tsp', acceptance: 'most',
-      heard: 'carrot', choices: [carrot, pea], partOf: { key: 'jar', name: 'Jar' },
+      heard: 'carrot', choices: [carrot, pea], partOf: [{ key: 'jar', name: 'Jar' }],
     });
   });
 
   it('should keep asking how a pack\'s food is given when its unit is not known, its amount still not known', () => {
     const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined, pack: { key: 'jar', name: 'Jar' } });
-    expect(answerQuestion(q, { type: 'food', choice: pea }).done).toMatchObject({ amountUnknown: true, unitOpen: true, partOf: { key: 'jar', name: 'Jar' } });
+    expect(answerQuestion(q, { type: 'food', choice: pea }).done).toMatchObject({ amountUnknown: true, unitOpen: true, partOf: [{ key: 'jar', name: 'Jar' }] });
   });
 
   it('should keep no variants on a row picked from a single answer', () => {
@@ -283,7 +283,7 @@ describe('splitAsked', () => {
       const q = unknown([extract], { heard: 'チキンエキス', pack: { key: 'jar', name: 'Jar' } });
       expect(splitAsked([q])).toEqual({ rows: [], picks: [q] });
       expect(answerQuestion(q, { type: 'food', choice: extract }).done)
-        .toMatchObject({ foodId: 'chicken-extract', amountUnknown: true, partOf: { key: 'jar', name: 'Jar' } });
+        .toMatchObject({ foodId: 'chicken-extract', amountUnknown: true, partOf: [{ key: 'jar', name: 'Jar' }] });
     });
   });
 });
@@ -312,7 +312,7 @@ describe('swapChoice', () => {
   // A jar's chicken swapped for another: still the jar's, its amount still not known, never asked again
   // even when the food swapped in takes another unit.
   it('should keep a jar food\'s amount not known, and its jar, when the variant swapped in takes another unit', () => {
-    const partOf = { key: 'jar', name: 'Jar' };
+    const partOf = [{ key: 'jar', name: 'Jar' }];
     const swapped = swapChoice(row({ quantity: 0, amountUnknown: true, partOf }), shoyu);
     expect(swapped).toMatchObject({ foodId: 'senbei-shoyu', amountUnknown: true, partOf });
     expect(swapped).not.toHaveProperty('amountOpen');

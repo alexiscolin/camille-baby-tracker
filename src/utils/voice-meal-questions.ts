@@ -181,7 +181,7 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
   // A pack's food (a first allergen in a jar), whatever was said of it: the tap confirms the food,
   // and the row is the pack's, eaten, refused and removed with it.
-  if (q.pack && !a.choice.scale) return { done: { ...packRow(q, a.choice, q.pick.choices, kept), partOf: q.pack } };
+  if (q.pack && !a.choice.scale) return { done: { ...packRow(q, a.choice, q.pick.choices, kept), partOf: [q.pack] } };
   // A new row: what was heard, else eaten, all of it.
   if (kept) return { done: toRow(a.choice, { ...q, acceptance: q.acceptance ?? 'all' }, kept.quantity, kept.unit) };
   if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
