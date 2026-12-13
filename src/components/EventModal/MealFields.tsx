@@ -446,6 +446,9 @@ export function MealFields({
     const adviceId = `${baseId}-advice-${index}`;
     const heardId = `${baseId}-heard-${index}`;
     const variantsId = `${baseId}-variants-${index}`;
+    const notInListId = `${baseId}-unlisted-${index}`;
+    const partOfId = `${baseId}-part-${index}`;
+    const summaryId = `${baseId}-summary-${index}`;
     const food = foodById.get(item.foodId);
     // A product read from its pack and not yet in the catalog: what its pack gives, to check before Save creates it.
     const facts = item.product && !food ? labelLines(item.product) : [];
@@ -494,6 +497,10 @@ export function MealFields({
       hint ? hintId : null,
       ...(unanswered || expanded ? factIds : []),
     ].filter((id) => id !== null).join(' ');
+    // The header is labelled by its name alone (« Edit Kabocha »): what it shows beside the name is
+    // told first, « amount not known » included. The card still asking is named for it already.
+    const headerDescribedBy = [notInList ? notInListId : null, item.partOf ? partOfId : null, summaryId, describedBy]
+      .filter((id) => id).join(' ');
     // An answer keeps its row open, a row still asking included: what she ate is the next thing
     // to say, and a row closing under the thumb hides it. It scrolls nothing. Any tap on the row is
     // the parent's: a refusal only heard is theirs once they tap, and what they say she ate is no
@@ -541,7 +548,7 @@ export function MealFields({
         <button
           type="button"
           className={styles.itemToggle}
-          aria-describedby={describedBy || undefined}
+          aria-describedby={headerDescribedBy}
           aria-label={`Edit ${item.name}`}
           // Still asking, its panel shows whatever its header says: open, with nothing to close.
           aria-expanded={expanded || unanswered}
@@ -556,12 +563,12 @@ export function MealFields({
         >
           <span className={styles.itemName}>
             <span id={nameId}>{item.name}</span>
-            {notInList && <span className={styles.notInList}>· not in your list</span>}
+            {notInList && <span id={notInListId} className={styles.notInList}><span aria-hidden="true">· </span>not in your list</span>}
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
           {/* Its own line, whatever the amount: the header keeps its height as an amount is given. */}
-          {item.partOf && <span className={styles.partOf}>part of {item.partOf.name}</span>}
-          <span className={styles.itemAmount}>
+          {item.partOf && <span id={partOfId} className={styles.partOf}>part of {item.partOf.name}</span>}
+          <span id={summaryId} className={styles.itemAmount}>
             {summary}
           </span>
         </button>

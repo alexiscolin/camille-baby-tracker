@@ -245,7 +245,7 @@ describe('MealFields', () => {
     it('should give the advice under its bar and on its card, said with its header', async () => {
       const user = userEvent.setup();
       render(<MealFields {...base} items={[natto]} />);
-      const described = `First time ${ADVICE} Pour boiling water over and chop, until 18 months.`;
+      const described = `1 tsp · Ate it all First time ${ADVICE} Pour boiling water over and chop, until 18 months.`;
       expect(screen.getByText(ADVICE)).toBeInTheDocument();
       expect(toggle('Natto')).toHaveAccessibleDescription(described);
       await user.click(toggle('Natto'));
@@ -291,7 +291,7 @@ describe('MealFields', () => {
       expect(toggle('Natto').parentElement).toHaveTextContent(ADVICE);
       expect(within(toggle('Egg yolk')).getByText('First time')).toBeInTheDocument();
       // Said by its tag and its own hint alone.
-      expect(toggle('Egg yolk')).toHaveAccessibleDescription(/^First time Hard-boil/);
+      expect(toggle('Egg yolk')).toHaveAccessibleDescription(/^1 tsp · Ate it all First time Hard-boil/);
       expect(toggle('Egg yolk')).not.toHaveAccessibleDescription(new RegExp(ADVICE));
     });
 
@@ -1910,6 +1910,33 @@ describe('MealFields', () => {
       render(<MealFields {...base} items={[cakes]} />);
       const row = screen.getByRole('group', { name: 'Rice cakes, not in your list, how much?' });
       expect(within(row).getByRole('button', { name: 'Edit Rice cakes' })).toHaveTextContent(/^Rice cakes\s*· not in your list/);
+    });
+
+    // The header is labelled by its name alone: what it says beside the name is told with it, first.
+    describe('what its header tells a screen reader', () => {
+      const header = (name: string) => screen.getByRole('button', { name: `Edit ${name}` });
+
+      it('should tell a jar\'s food\'s pack and that its amount is not known, first', () => {
+        const mince: MealItem = {
+          foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all',
+          amountUnknown: true, partOf: { key: 'jar', name: 'Jar' }, heard: '鶏肉',
+        };
+        render(<MealFields {...base} items={[mince]} />);
+        expect(header('Chicken mince')).toHaveAccessibleDescription(/^part of Jar amount not known · Ate it all/);
+      });
+
+      it('should tell a dictated food is not in the list, first', () => {
+        const cakes: MealItem = { foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', acceptance: 'all', amountOpen: true, heard: 'des galettes de riz' };
+        render(<MealFields {...base} items={[cakes]} />);
+        expect(header('Rice cakes')).toHaveAccessibleDescription(/^not in your list how much\? · Ate it all/);
+        // The card is already named for it: said once.
+        expect(screen.getByRole('group', { name: 'Rice cakes, not in your list, how much?' })).not.toHaveAccessibleDescription(/not in your list/);
+      });
+
+      it('should tell a settled bar its amount and what she ate', () => {
+        render(<MealFields {...base} items={[{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp', acceptance: 'most' }]} />);
+        expect(header('Kabocha')).toHaveAccessibleDescription(/^2 tsp · Most of it/);
+      });
     });
 
     it('should not call a food of the list or of the seed new', () => {
