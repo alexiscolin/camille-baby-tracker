@@ -1,4 +1,4 @@
-import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, PackRef, PieceName, PortionFood, NaturalUnit, ProductLabel, WeaningStage } from './food';
+import type { Acceptance, FoodChoice, FoodUnit, MealItem, MealSlot, PackRef, PieceName, PortionFood, NaturalUnit, ProductLabel, WeaningStage } from './food';
 import type { Allergen } from '../utils/allergens';
 
 /** Typed meal descriptions are cut to this many characters before they reach the model. */
@@ -24,17 +24,8 @@ export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday'
 export interface VoiceMealResponseItem { heard: string; foodId: string | null; newFoodName: string | null; alternatives: string[]; quantity: number | null; unit: FoodUnit | null; acceptance: Acceptance | null; foodUnit: NaturalUnit | null; pieceName: string | null; product?: ProductLabel; pack?: string; packContent?: string; share?: number }
 /** `labelAllergens`: photos only, the allergens a label declares (its allergen box, 「一部に〇〇を含む」). */
 export interface VoiceMealResponse { transcript: string; mealSlot: MealSlot | null; time: string | null; daysAgo: number | null; weekday: Weekday | null; dayOfMonth: number | null; month: number | null; dayVague: boolean; multipleMeals: boolean; mentionsReaction: boolean; items: VoiceMealResponseItem[]; labelAllergens?: Allergen[] }
-/**
- * `unit`: the food's natural unit, which its amount is asked in once it is picked. `unit`,
- * `gramsPerPiece` and `seed`: what an amount kept on the question is checked against once picked.
- * `sibling`: offered only because its name holds the words heard, not named by the model.
- * `product`: a new food read from its pack (photos), created with its label on Save. `fromLabel`:
- * counted from a pack label, so never in pieces without a piece weight.
- * `scale`: photos only, the line its row joins once picked, at `factor` (default 1) times its `one`.
- * `unitFromModel`: `unit` is the model's judgment (a new food, or a family food with no unit yet),
- * not the seed's, its label's or one the family gave: the parent may switch it, and the switch wins.
- */
-export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: NaturalUnit; gramsPerPiece?: number; pieceName?: PieceName; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number; unitFromModel?: true }
+// FoodChoice lives with MealItem (a row keeps its variants): food.ts imports nothing from here.
+export type { FoodChoice } from './food';
 export interface VoiceQuestion {
   id: string;                       // stable key, never an array index
   heard: string;

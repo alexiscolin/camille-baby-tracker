@@ -1,4 +1,3 @@
-import type { FoodChoice } from './voice-meal';
 import type { Timestamp } from 'firebase/firestore';
 import type { Allergen } from '../utils/allergens';
 import type { BaseEvent } from './events';
@@ -124,6 +123,18 @@ export interface Reaction {
 /** How a counted food's piece is named, singular and plural: « egg » / « eggs ». */
 export interface PieceName { one: string; other: string }
 
+/**
+ * `unit`: the food's natural unit, which its amount is asked in once it is picked. `unit`,
+ * `gramsPerPiece` and `seed`: what an amount kept on the question is checked against once picked.
+ * `sibling`: offered only because its name holds the words heard, not named by the model.
+ * `product`: a new food read from its pack (photos), created with its label on Save. `fromLabel`:
+ * counted from a pack label, so never in pieces without a piece weight.
+ * `scale`: photos only, the line its row joins once picked, at `factor` (default 1) times its `one`.
+ * `unitFromModel`: `unit` is the model's judgment (a new food, or a family food with no unit yet),
+ * not the seed's, its label's or one the family gave: the parent may switch it, and the switch wins.
+ */
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: NaturalUnit; gramsPerPiece?: number; pieceName?: PieceName; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number; unitFromModel?: true }
+
 export interface MealItem {
   foodId: string;
   /** Denormalised label at logging time, so history survives a rename. */
@@ -183,6 +194,14 @@ export interface MealItem {
    */
   ownAcceptance?: Acceptance;
 }
+
+/** The fields a row keeps in memory only, to ask and draw it while the meal is edited (see each). */
+type InMemoryMealFields =
+  | 'product' | 'scale' | 'amountOpen' | 'unitOpen' | 'remembered' | 'refusalHeard' | 'pieceGrams'
+  | 'foodUnit' | 'pieceName' | 'seq' | 'heard' | 'choices' | 'partOf' | 'ownAcceptance';
+
+/** A meal's row as saved: by its type, nothing the form keeps in memory is ever saved by mistake. */
+export type StoredMealItem = Omit<MealItem, InMemoryMealFields>;
 
 /**
  * What a food's plausible amount is sized from: its seed row's portion fields. `gramsPerTsp` is
@@ -304,7 +323,7 @@ export interface SeedFood {
 export interface MealEvent extends BaseEvent {
   type: 'meal';
   mealSlot: MealSlot;
-  items: MealItem[];
+  items: StoredMealItem[];
   reaction?: Reaction;
 }
 

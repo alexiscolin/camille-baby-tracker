@@ -30,7 +30,7 @@ import { inListOrder, placeDraft } from '../utils/meal-order';
 import { ring } from '../utils/ring';
 import { scrollIntoArea } from '../utils/scroll-into-area';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH, MEAL_SLOT_LABELS } from '../types/food';
-import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
+import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction, StoredMealItem } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 import type { EventType, FeedingType, BabyEvent, FeedingEvent, PoopEvent, MedicationEvent } from '../types/events';
 import { getTimeString, addMinutesToTime, computeDurationMinutes } from '../utils/time';
@@ -478,7 +478,8 @@ export function EventModal(props: EventModalProps) {
     }
 
     const stamp = Timestamp.fromDate(eventDate);
-    const payloadItems: MealItem[] = items.map((i) => {
+    // Typed on the row itself: a field kept in memory (heard, partOf…) is refused here, never saved.
+    const payloadItems = items.map((i): StoredMealItem => {
       // A food never given an amount (refused, or "not sure") records none: a placeholder unit never carries one.
       const noAmount = i.amountUnknown || i.amountOpen || i.unitOpen;
       return {
