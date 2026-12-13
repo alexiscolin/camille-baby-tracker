@@ -501,6 +501,23 @@
   gap: var(--space-sm);
 }
 
+/* The place of an entry just removed near the end of the form (see MealFields' keepPlace): blank,
+   so the finger that removed it finds nothing to tap, but for a quiet line saying what went, at its
+   bottom, where the Remove was: a tall card's top is often above the view. */
+.kept {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.keptNote {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 /* What a photo line's « ≈ » means, said once above the list while any line is an estimate. */
 .linesLegend {
   margin: 0;

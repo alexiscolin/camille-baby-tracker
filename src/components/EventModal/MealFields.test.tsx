@@ -412,6 +412,99 @@ describe('MealFields', () => {
 
   // One food, one place: its row. Removing it is rare, so it lives on the open card, a 44 px target
   // in its corner, never on a closed bar (a tap there opens it) nor as a chip above the input.
+  // Scrolled to the end of the form, a removal makes the browser clamp the scroll: what lay above
+  // slid down under the finger (another Remove, a header), for a second tap to take. Its place is kept.
+  describe('a removal the form would scroll back over', () => {
+    const asking = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
+    const rice = asking('rice', 'Rice');
+    const pea = asking('pea', 'Pea');
+    function Meal() {
+      const [items, setItems] = useState<MealItem[]>([rice, pea]);
+      return <div className={styles.scrollArea}><MealFields {...base} items={items} onItemsChange={setItems} /></div>;
+    }
+    const area = () => document.querySelector<HTMLElement>(`.${styles.scrollArea}`)!;
+    const list = () => [...document.querySelector(`.${styles.itemList}`)!.children] as HTMLElement[];
+    const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    /** The form scrolled to `top` of `height`, 500 px shown; each entry 300 px tall; the kept place at `keptTop`. */
+    function layout(top: number, height: number, keptTop = 0) {
+      let scrollTop = top;
+      Object.defineProperty(area(), 'scrollTop', { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
+      Object.defineProperty(area(), 'clientHeight', { configurable: true, value: 500 });
+      Object.defineProperty(area(), 'scrollHeight', { configurable: true, value: height });
+      return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.hasAttribute('data-entry')) return box(0, 300);
+        if (this.hasAttribute('data-kept')) return box(keptTop, 300);
+        return box(0, 500);
+      });
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it('should keep the place of the last entry, blank, when the form would scroll back', async () => {
+      const user = userEvent.setup();
+      render(<Meal />);
+      layout(700, 1200);
+      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice', 'kept']);
+      // Blank but for what went: nothing to tap there.
+      expect(list()[1]).toHaveTextContent(/^Pea removed$/);
+      expect(within(list()[1]).queryByRole('button')).not.toBeInTheDocument();
+      expect(list()[1]).toHaveStyle({ height: '300px' });
+      expect(area().scrollTop).toBe(700);
+    });
+
+    it('should keep the place where the entry was, the next one staying under it', async () => {
+      const user = userEvent.setup();
+      render(<Meal />);
+      layout(500, 1100);
+      await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['kept', 'row:pea']);
+    });
+
+    it('should keep no place when the form would not scroll back', async () => {
+      const user = userEvent.setup();
+      render(<Meal />);
+      layout(100, 1200);
+      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice']);
+    });
+
+    // The list moves anyway: a food added takes it back, wherever it is.
+    it('should give the place back when a food is added', async () => {
+      const user = userEvent.setup();
+      render(<Meal />);
+      layout(700, 1200);
+      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
+      await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Kabocha{Enter}');
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice', 'row:kabocha']);
+    });
+
+    it('should never draw a place kept for an earlier removal again', async () => {
+      const user = userEvent.setup();
+      render(<Meal />);
+      const spy = layout(700, 1200);
+      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
+      await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Kabocha{Enter}');
+      spy.mockRestore();
+      layout(100, 1200);
+      await user.click(await screen.findByRole('button', { name: 'Edit Kabocha' }));
+      await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice']);
+    });
+
+    // Out of view below, taking it away moves nothing on screen; in view, it would.
+    it('should give the place back once it is scrolled out of view below, not before', async () => {
+      const user = userEvent.setup();
+      render(<Meal />);
+      layout(700, 1200, 200);
+      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
+      fireEvent.scroll(area());
+      expect(list()).toHaveLength(2);
+      layout(400, 1200, 520);
+      fireEvent.scroll(area());
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice']);
+    });
+  });
+
   describe('removing a food', () => {
     const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp', acceptance: 'all' };
     const photoKabocha: MealItem = {

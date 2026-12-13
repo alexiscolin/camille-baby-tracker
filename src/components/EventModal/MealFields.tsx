@@ -19,7 +19,7 @@ import { touchScreen } from '../../utils/touch-screen';
 import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { isRefusedPack, lineKey } from '../../utils/photo-lines';
-import { mealEntries } from '../../utils/meal-order';
+import { mealEntries, type MealEntry } from '../../utils/meal-order';
 import { answerQuestion, swapChoice } from '../../utils/voice-meal-questions';
 import { labelLines } from '../../utils/label-lines';
 import { ProductFacts } from '../ProductFacts';
@@ -265,6 +265,47 @@ export function MealFields({
   /** Where an entry stands in the list as drawn, before an answer changes it. */
   const drawnAt = (entry: string) => drawnEntries(listRef.current).findIndex((el) => el.dataset.entry === entry);
   /**
+   * The place of an entry just removed, kept blank before the entry that followed it (`before`, null
+   * at the end), while the list holds the `count` entries left then: see keepPlace. `label`: what went.
+   */
+  const [kept, setKept] = useState<{ before: string | null; height: number; count: number; label: string } | null>(null);
+  /**
+   * Scrolled near the end of the form, a removal leaves it shorter than where it is scrolled: the
+   * browser clamps the scroll, and what lay above the entry slides down under the finger (another
+   * Remove, a header) for a second tap to take, the hold long past. The entry's place is kept
+   * instead, blank, so nothing on screen moves, until it is scrolled out of view below (see the
+   * effect under) or the list changes again (a food added, an answer), which moves it anyway.
+   * Elsewhere what follows slides up into it, as after any removal. Blank but for what went: a
+   * sheet emptied under the finger would read as the meal lost. `gone`: the entries removed with it
+   * (a jar's questions go with its line).
+   */
+  function keepPlace(entry: string, label: string, gone = 1) {
+    const area = scrollArea();
+    const el = drawnEntries(listRef.current).find((e) => e.dataset.entry === entry);
+    if (!area || !el) return;
+    // A place already kept right under it goes with it: one blank place, from its top to that one's bottom.
+    const after = el.nextElementSibling instanceof HTMLElement ? el.nextElementSibling : null;
+    const merged = after?.hasAttribute('data-kept') && kept ? kept : null;
+    const height = (merged && after ? after : el).getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+    // No clamp: nothing to keep, and a place kept for an earlier removal is never drawn again.
+    if (area.scrollTop + area.clientHeight <= area.scrollHeight - height) {
+      setKept(null);
+      return;
+    }
+    setKept({ before: merged ? merged.before : after?.dataset.entry ?? null, height, count: drawnEntries(listRef.current).length - gone, label });
+  }
+  useEffect(() => {
+    const area = scrollArea();
+    if (!kept || !area) return;
+    // Out of view below, taking the place away moves nothing on screen; in view or above, it would.
+    const release = () => {
+      const place = listRef.current?.querySelector('[data-kept]');
+      if (!place || place.getBoundingClientRect().top >= area.getBoundingClientRect().bottom) setKept(null);
+    };
+    area.addEventListener('scroll', release, { passive: true });
+    return () => area.removeEventListener('scroll', release);
+  }, [kept]);
+  /**
    * The entries on screen as a draft lands: once it is in, the first one it added that asks is
    * brought into view. A draft lands under what is there, often below the fold, and Save only says
    * how many are left to answer.
@@ -394,6 +435,7 @@ export function MealFields({
     // What lay under the card slides up under the finger (a question's « Something else », a
     // bar's header): the meal takes no tap for a moment, as after every removal.
     holdList();
+    keepPlace(`row:${typedKeys[row]}`, typedItems[row].name);
     const removed = typedItems[row];
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
@@ -666,6 +708,84 @@ export function MealFields({
     );
   }
 
+  /** An entry's key in the list as drawn: its `data-entry`. */
+  function entryKeyOf(entry: MealEntry): string {
+    if (entry.kind === 'row') return `row:${typedKeys[typedItems.indexOf(entry.item)]}`;
+    return entry.kind === 'line' ? `line:${entry.line.id}` : `q:${entry.question.id}`;
+  }
+
+  /** One entry of the meal's list: a typed row, a photo's line, or an open question. */
+  function drawnEntry(entry: MealEntry) {
+    if (entry.kind === 'row') return typedRow(entry.item);
+    if (entry.kind === 'line') {
+      const { line } = entry;
+      return (
+        <PhotoLineCard
+          key={`line:${line.id}`}
+          entry={`line:${line.id}`}
+          line={line}
+          items={items}
+          // The same advice as a typed row's, first, said in full: a line has no tag. Every other new food
+          // on a line still says it is one, where a typed row has its tag.
+          hintOf={(item) => [
+            item === advised ? FIRST_TIME_LINE_ADVICE : item.firstTry && !editing ? FIRST_TIME_LINE_TAG : null,
+            foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true),
+          ].filter((part) => part !== null).join(' ') || null}
+          pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
+          gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
+          asked={questions}
+          onChange={onItemsChange}
+          onRemoved={() => {
+            // The next entry slides up, its own Remove in the same corner, under the finger.
+            holdList();
+            const pack = line.rows[0].scale?.pack;
+            keepPlace(`line:${line.id}`, pack?.name ?? line.rows[0].name, 1 + (pack ? questions.filter((q) => q.pack?.key === pack.key).length : 0));
+            removedAt.current = drawnAt(`line:${line.id}`);
+            if (pack) onPackRemoved(pack.key);
+          }}
+        />
+      );
+    }
+    const { question } = entry;
+    return (
+      <VoiceQuestionCard
+        key={`q:${question.id}`}
+        entry={`q:${question.id}`}
+        question={question}
+        packRefused={isRefusedPack(question.pack, items)}
+        onAnswer={(answer) => {
+          // Its card becomes a row, or goes: what lies under the finger changes, so the meal
+          // takes no tap for a moment, whatever the answer.
+          holdList();
+          const at = drawnAt(`q:${question.id}`);
+          if (answer.type === 'remove') {
+            removedAt.current = at;
+            keepPlace(`q:${question.id}`, `« ${question.heard} »`);
+          } else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
+          // The row a food picked becomes (a typed row, its key its food) opens where the card
+          // was while it still asks how much: its amount is the next thing to say. With nothing
+          // left to answer (an amount said, a pack's food), it is a bar, its header focused.
+          const became = answer.type === 'food' ? answerQuestion(question, answer).done : undefined;
+          if (answer.type === 'food' && became && !became.scale && isUnanswered(became)) {
+            setOpenKeys((open) => new Set(open).add(answer.choice.foodId));
+          }
+          onAnswerQuestion(question.id, answer);
+        }}
+      />
+    );
+  }
+
+  // Before the entry that followed the one removed (see keepPlace), at the end when none did; gone
+  // once the list has changed again.
+  const keeping = kept !== null && kept.count === entries.length;
+  const keptKeys = keeping ? entries.map(entryKeyOf) : [];
+  const keptAt = !keeping ? -1 : kept.before !== null && keptKeys.includes(kept.before) ? keptKeys.indexOf(kept.before) : entries.length;
+  const keptPlace = keeping && (
+    <div key="kept" data-kept className={styles.kept} style={{ height: kept.height }}>
+      <p className={styles.keptNote}>{kept.label} removed</p>
+    </div>
+  );
+
   return (
     <>
       <div className={styles.field}>
@@ -733,64 +853,10 @@ export function MealFields({
       {/* What the ≈ of a photo's estimates means, once, above the list that shows them. */}
       {items.some((item) => item.scale?.estimated) && <p className={styles.linesLegend}>{LINES_LEGEND}</p>}
 
-      {entries.length > 0 && (
+      {(entries.length > 0 || keeping) && (
         <div ref={listRef} className={styles.itemList}>
-          {entries.map((entry) => {
-            if (entry.kind === 'row') return typedRow(entry.item);
-            if (entry.kind === 'line') {
-              const { line } = entry;
-              return (
-                <PhotoLineCard
-                  key={`line:${line.id}`}
-                  entry={`line:${line.id}`}
-                  line={line}
-                  items={items}
-                  // The same advice as a typed row's, first, said in full: a line has no tag. Every other new food
-                  // on a line still says it is one, where a typed row has its tag.
-                  hintOf={(item) => [
-                    item === advised ? FIRST_TIME_LINE_ADVICE : item.firstTry && !editing ? FIRST_TIME_LINE_TAG : null,
-                    foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true),
-                  ].filter((part) => part !== null).join(' ') || null}
-                  pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
-                  gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
-                  asked={questions}
-                  onChange={onItemsChange}
-                  onRemoved={() => {
-                    // The next entry slides up, its own Remove in the same corner, under the finger.
-                    holdList();
-                    removedAt.current = drawnAt(`line:${line.id}`);
-                    const pack = line.rows[0].scale?.pack;
-                    if (pack) onPackRemoved(pack.key);
-                  }}
-                />
-              );
-            }
-            const { question } = entry;
-            return (
-              <VoiceQuestionCard
-                key={`q:${question.id}`}
-                entry={`q:${question.id}`}
-                question={question}
-                packRefused={isRefusedPack(question.pack, items)}
-                onAnswer={(answer) => {
-                  // Its card becomes a row, or goes: what lies under the finger changes, so the meal
-                  // takes no tap for a moment, whatever the answer.
-                  holdList();
-                  const at = drawnAt(`q:${question.id}`);
-                  if (answer.type === 'remove') removedAt.current = at;
-                  else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
-                  // The row a food picked becomes (a typed row, its key its food) opens where the card
-                  // was while it still asks how much: its amount is the next thing to say. With nothing
-                  // left to answer (an amount said, a pack's food), it is a bar, its header focused.
-                  const became = answer.type === 'food' ? answerQuestion(question, answer).done : undefined;
-                  if (answer.type === 'food' && became && !became.scale && isUnanswered(became)) {
-                    setOpenKeys((open) => new Set(open).add(answer.choice.foodId));
-                  }
-                  onAnswerQuestion(question.id, answer);
-                }}
-              />
-            );
-          })}
+          {entries.map((entry, i) => [i === keptAt ? keptPlace : null, drawnEntry(entry)])}
+          {keptAt === entries.length && keptPlace}
         </div>
       )}
 
