@@ -171,6 +171,16 @@
   color: var(--color-text-secondary);
 }
 
+/* Focused from script once the last food is removed on a phone: no ring for a tap; one for a keyboard. */
+.foodsField:focus {
+  outline: none;
+}
+
+.foodsField:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 /* The Foods label and the Dictate control share a row; the control's state
    panel (flex-basis 100%) wraps under them at full width. */
 .foodsHeader {

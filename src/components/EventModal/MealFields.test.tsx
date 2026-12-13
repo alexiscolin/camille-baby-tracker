@@ -353,6 +353,84 @@ describe('MealFields', () => {
       expect(screen.getByRole('button', { name: 'Edit Rice' })).toHaveAttribute('aria-expanded', 'false');
     });
 
+    // The tapped button is gone with its card: focus stays in the meal, on what took the card's place,
+    // never back to the page; and on a phone it never lands in a field, whose keyboard would rise.
+    describe('focus after a removal', () => {
+      const natto: MealItem = { foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp', acceptance: 'all' };
+      let touchScreen = false;
+      beforeEach(() => {
+        touchScreen = false;
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: touchScreen && query === '(pointer: coarse)' }));
+      });
+      afterEach(() => vi.unstubAllGlobals());
+      const removeFood = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+        await user.click(screen.getByRole('button', { name: `Edit ${name}` }));
+        await user.click(screen.getByRole('button', { name: `Remove ${name}` }));
+      };
+
+      it('should keep focus in the meal when a food is removed', async () => {
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[rice, natto]} onItems={vi.fn()} />);
+        await removeFood(user, 'Rice');
+        expect(document.body).not.toHaveFocus();
+      });
+
+      it('should focus the header of the row that moved into its place', async () => {
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[rice, natto]} onItems={vi.fn()} />);
+        await removeFood(user, 'Rice');
+        expect(screen.getByRole('button', { name: 'Edit Natto' })).toHaveFocus();
+      });
+
+      it('should focus the row before when the last one is removed', async () => {
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[rice, natto]} onItems={vi.fn()} />);
+        await removeFood(user, 'Natto');
+        expect(screen.getByRole('button', { name: 'Edit Rice' })).toHaveFocus();
+      });
+
+      it('should focus the row before as a card when it still asks how much', async () => {
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[openKabocha, rice]} onItems={vi.fn()} />);
+        await removeFood(user, 'Rice');
+        expect(screen.getByRole('group', { name: 'Kabocha, how much?' })).toHaveFocus();
+      });
+
+      it('should focus the Foods input when the last food goes, at a keyboard', async () => {
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[rice]} onItems={vi.fn()} />);
+        await removeFood(user, 'Rice');
+        expect(screen.getByRole('combobox')).toHaveFocus();
+      });
+
+      it('should focus the first question still open when the last food goes, on a phone', async () => {
+        touchScreen = true;
+        const user = userEvent.setup();
+        const Meal = () => {
+          const [items, setItems] = useState([rice]);
+          return <MealFields {...base} items={items} onItemsChange={setItems} questions={[someCarrot]} />;
+        };
+        render(<Meal />);
+        await removeFood(user, 'Rice');
+        expect(screen.getByRole('group', { name: /^Carrot · how much\?/ })).toHaveFocus();
+      });
+
+      it('should focus the Foods field, never its input, when the last food goes on a phone', async () => {
+        touchScreen = true;
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[rice]} onItems={vi.fn()} />);
+        await removeFood(user, 'Rice');
+        const input = screen.getByRole('combobox');
+        expect(input).not.toHaveFocus();
+        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement).toContainElement(input);
+        // Focusable only while it holds focus: a tap on the food list it holds still picks.
+        await user.type(input, 'kab');
+        await user.click(await screen.findByRole('option', { name: /^Kabocha/ }));
+        expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toBeInTheDocument();
+      });
+    });
+
     // Refused is what she ate, said once: never also an amount.
     it('should say Refused in what she ate alone', async () => {
       const user = userEvent.setup();

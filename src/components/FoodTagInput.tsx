@@ -4,6 +4,8 @@ import { FOOD_SEED } from '../data/food-seed';
 import { slugify } from '../utils/slugify';
 import { rankSuggestions } from '../utils/food-search';
 import { newMealItem } from '../utils/natural-unit';
+// On a phone, its return key leaves a keyboard over what was just opened.
+import { touchScreen } from '../utils/touch-screen';
 import type { FoodSuggestion } from '../utils/food-search';
 import { MAX_MEAL_ITEMS } from '../types/food';
 import type { Food, MealItem } from '../types/food';
@@ -26,9 +28,6 @@ interface FoodTagInputProps {
   foods: Food[];
   maxItems?: number;
 }
-
-/** A phone or tablet: its return key leaves a keyboard over what was just opened. */
-const touchScreen = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
 export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, maxItems = MAX_MEAL_ITEMS }: FoodTagInputProps) {
   const [query, setQuery] = useState('');
