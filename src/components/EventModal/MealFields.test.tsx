@@ -82,21 +82,30 @@ describe('MealFields', () => {
     };
     const pea: MealItem = { foodId: 'pea', name: 'Pea', quantity: 1, unit: 'tsp' };
 
-    it('should draw a photo row as a line, never as a chip or a row to edit', () => {
+    it('should draw a photo row as a line, never as a row to edit', () => {
       render(<MealFields {...base} items={[photoKabocha, pea]} />);
       expect(screen.getByRole('group', { name: 'Kabocha' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Edit Kabocha' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /remove kabocha/i })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Edit Pea' })).toBeInTheDocument();
     });
 
-    it('should keep the photo lines when a food is typed in beside them', async () => {
+    // The meal keeps the order it was given in: a food typed in comes after a photo's lines.
+    it('should keep the photo lines, in their place, when a food is typed in beside them', async () => {
       const user = userEvent.setup();
       const onItemsChange = vi.fn();
-      render(<MealFields {...base} items={[photoKabocha]} onItemsChange={onItemsChange} />);
+      render(<MealFields {...base} items={[photoKabocha, pea]} onItemsChange={onItemsChange} />);
       await user.type(screen.getByRole('combobox'), 'carr');
       await user.click(await screen.findByRole('option', { name: /^Carrot, boiled/ }));
-      expect(onItemsChange).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'carrot' }), photoKabocha]);
+      expect(onItemsChange).toHaveBeenCalledWith([photoKabocha, pea, expect.objectContaining({ foodId: 'carrot' })]);
+    });
+
+    // A photo's rows take their slots of the 12 as typed rows do.
+    it('should count a photo\'s rows toward the meal\'s 12 foods', () => {
+      const ten = Array.from({ length: 10 }, (_, i): MealItem => ({ foodId: `f${i}`, name: `F${i}`, quantity: 1, unit: 'tsp', acceptance: 'all' }));
+      const { rerender } = render(<MealFields {...base} items={[...ten, photoKabocha]} />);
+      expect(screen.getByRole('combobox')).toBeInTheDocument();
+      rerender(<MealFields {...base} items={[...ten, photoKabocha, { ...photoKabocha, foodId: 'apple', name: 'Apple' }]} />);
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
 
     it('should show a photo food\'s age advice on its line', () => {
@@ -327,6 +336,28 @@ describe('MealFields', () => {
       await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
       expect(onItems).toHaveBeenLastCalledWith([photoKabocha]);
       expect(screen.queryByRole('button', { name: 'Edit Rice' })).not.toBeInTheDocument();
+    });
+
+    // A removal takes its row out and moves no other: the old chip path put typed rows before the photo's.
+    it('should keep the meal in its order when a typed food is removed', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      const natto: MealItem = { foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp', acceptance: 'all' };
+      render(<KeptMeal initial={[photoKabocha, rice, natto]} onItems={onItems} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Natto' }));
+      await user.click(screen.getByRole('button', { name: 'Remove Natto' }));
+      expect(onItems).toHaveBeenLastCalledWith([photoKabocha, rice]);
+    });
+
+    // Remove is the one way back to the input once the meal holds 12 foods.
+    it('should give the Foods input back when a food is removed from a full meal', async () => {
+      const user = userEvent.setup();
+      const twelve = Array.from({ length: 12 }, (_, i): MealItem => ({ foodId: `f${i}`, name: `F${i}`, quantity: 1, unit: 'tsp', acceptance: 'all' }));
+      render(<KeptMeal initial={twelve} onItems={vi.fn()} />);
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Edit F3' }));
+      await user.click(screen.getByRole('button', { name: 'Remove F3' }));
+      expect(screen.getByRole('combobox')).toBeInTheDocument();
     });
 
     // Never where the header was: the bar a thumb just opened would have it under the second tap of a
@@ -1297,7 +1328,7 @@ describe('MealFields', () => {
         };
         render(<KeptMeal initial={[pouch]} onItems={onItems} />);
         await pick(user, 'carr', /^Carrot, boiled/);
-        expect(onItems).toHaveBeenCalledWith([expect.objectContaining({ foodId: 'carrot', amountOpen: true }), pouch]);
+        expect(onItems).toHaveBeenCalledWith([pouch, expect.objectContaining({ foodId: 'carrot', amountOpen: true })]);
       });
     });
   });

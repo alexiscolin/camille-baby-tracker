@@ -359,7 +359,8 @@ export function MealFields({
         <FoodTagInput
           items={typedItems}
           elsewhere={elsewhere}
-          onChange={(next) => onItemsChange([...next, ...lineItems])}
+          // The food added goes last: the meal keeps its order, a photo's lines included.
+          onChange={(next) => onItemsChange([...items, ...next.slice(typedItems.length)])}
           onPick={(foodId, moveOn) => {
             if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
               const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
