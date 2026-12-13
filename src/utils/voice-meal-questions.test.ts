@@ -52,6 +52,15 @@ describe('answerQuestion', () => {
     });
   });
 
+  // A note on the jar said how much: kept, still the jar's, refused and removed with it.
+  it('should keep an amount said of a pack\'s food, still part of its pack', () => {
+    const q = foodQuestion({ pack: { key: 'jar', name: 'Jar' } });
+    expect(answerQuestion(q, { type: 'food', choice: pea }).done).toEqual({
+      foodId: 'pea', name: 'Pea', quantity: 2, unit: 'tsp', acceptance: 'most',
+      heard: 'carrot', choices: [carrot, pea], partOf: { key: 'jar', name: 'Jar' },
+    });
+  });
+
   it('should keep asking how a pack\'s food is given when its unit is not known, its amount still not known', () => {
     const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined, pack: { key: 'jar', name: 'Jar' } });
     expect(answerQuestion(q, { type: 'food', choice: pea }).done).toMatchObject({ amountUnknown: true, unitOpen: true, partOf: { key: 'jar', name: 'Jar' } });

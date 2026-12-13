@@ -179,14 +179,24 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };
   // A kept amount was checked against the model's guess: 30 baby senbei are not 30 shoyu senbei.
   const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
+  // A pack's food (a first allergen in a jar), whatever was said of it: the tap confirms the food,
+  // and the row is the pack's, eaten, refused and removed with it.
+  if (q.pack && !a.choice.scale) return { done: { ...packRow(q, a.choice, q.pick.choices, kept), partOf: q.pack } };
   // A new row: what was heard, else eaten, all of it.
   if (kept) return { done: toRow(a.choice, { ...q, acceptance: q.acceptance ?? 'all' }, kept.quantity, kept.unit) };
   if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
-  const row = pickedRow(q, a.choice, q.pick.choices);
-  if (!q.pack) return { done: row };
-  // A pack's food (a first allergen in a jar): the tap confirms the food; its amount inside the
-  // pack is not known, and a number would be a guess. Said so, and it blocks nothing; the parent who
-  // knows can still give one on the row.
+  return { done: pickedRow(q, a.choice, q.pick.choices) };
+}
+
+/**
+ * A pack's food picked: its amount as a note on the pack said it, checked; else not known, which a
+ * number would only guess. Said so, and it blocks nothing; the parent who knows gives one on the row.
+ */
+function packRow(q: VoiceQuestion, choice: FoodChoice, choices: FoodChoice[], kept: ReturnType<typeof validAmount>): MealItem {
+  const row = pickedRow(q, choice, choices);
   delete row.amountOpen;
-  return { done: { ...row, amountUnknown: true, partOf: q.pack } };
+  if (!kept) return { ...row, amountUnknown: true };
+  const said: MealItem = { ...row, ...toRow(choice, { ...q, acceptance: row.acceptance }, kept.quantity, kept.unit) };
+  delete said.unitOpen;
+  return said;
 }
