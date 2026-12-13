@@ -373,15 +373,15 @@ export function EventModal(props: EventModalProps) {
     const question = voiceQuestions.find((q) => q.id === id);
     if (!question) return;
     const { done, next } = answerQuestion(question, answer);
+    // A choice the question does not offer (a stale tap) changes nothing: it is the question as it was.
+    if (next) return;
     if (done) {
       // The food may have been typed in by hand while its question was open: never a second row.
       // A pack's food joins its line as the line stands now. It takes the question's place.
       const row = { ...done, seq: question.seq ?? nextSeq.current++ };
       setMealItems((items) => joinLine(items, row));
     }
-    setVoiceQuestions((questions) => (next
-      ? questions.map((q) => (q.id === id ? next : q))
-      : questions.filter((q) => q.id !== id)));
+    setVoiceQuestions((questions) => questions.filter((q) => q.id !== id));
   }
 
   function handleFeedingTypeChange(ft: FeedingType) {

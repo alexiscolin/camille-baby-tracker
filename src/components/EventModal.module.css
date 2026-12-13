@@ -643,11 +643,11 @@
   padding: var(--space-sm) var(--space-md) var(--space-md);
 }
 
-/* The words a dictated or photographed food was heard as, under its name: what to check it heard right. */
+/* The words a dictated or photographed food was heard or read as, under its name: what to check
+   it heard right. Said as its question card said them (one style), indented as the card's content. */
 .heard {
+  composes: heard from './VoiceQuestionCard.module.css';
   padding: 0 var(--space-md);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
 }
 
 /* The foods its question offered, wrapping: a label such as « Something else: add “Egg” » is long. */
