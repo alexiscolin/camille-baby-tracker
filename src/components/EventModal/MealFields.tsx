@@ -117,6 +117,13 @@ function holdFocus(el: HTMLElement) {
 const focusTargetOf = (row: HTMLElement) =>
   row.hasAttribute('data-open') ? row : row.querySelector<HTMLElement>('button[aria-expanded]');
 
+/**
+ * How long a card just opened by a tap takes no tap. Opening scrolls its bottom into view, under the
+ * finger: the second tap of a double tap, 150 to 350 ms later, would land on Remove, an answer or
+ * the amount field, or close the bar it opened when nothing scrolled.
+ */
+const SETTLE_MS = 400;
+
 /** `keys` with `key` opened, or closed when it is open. */
 function toggled(keys: ReadonlySet<string>, key: string): ReadonlySet<string> {
   const next = new Set(keys);
@@ -218,6 +225,29 @@ export function MealFields({
    * alone would show nothing.
    */
   const reveal = useRef<{ key: string; focus: boolean; ring: boolean } | null>(null);
+  /**
+   * The cards a tap just opened (a pick, a header), which take no tap for SETTLE_MS (see the
+   * stylesheet's .item[data-settling]); never one already open. The keyboard, which nothing moves
+   * under, is never held.
+   */
+  const [settling, setSettling] = useState<ReadonlySet<string>>(() => new Set());
+  const settleTimers = useRef(new Map<string, number>());
+  useEffect(() => {
+    const timers = settleTimers.current;
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, []);
+  function settle(key: string) {
+    setSettling((keys) => new Set(keys).add(key));
+    window.clearTimeout(settleTimers.current.get(key));
+    settleTimers.current.set(key, window.setTimeout(() => {
+      settleTimers.current.delete(key);
+      setSettling((keys) => {
+        const next = new Set(keys);
+        next.delete(key);
+        return next;
+      });
+    }, SETTLE_MS));
+  }
   useEffect(() => {
     const opened = reveal.current;
     reveal.current = null;
@@ -373,7 +403,10 @@ export function MealFields({
             }
             // A typed row's key is its food (the first of its rows), added now or already there; a
             // new set, so one already open is brought back into view too.
-            reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };
+            const at = typedKeys.indexOf(foodId);
+            const shown = at !== -1 && (openKeys.has(foodId) || isUnanswered(typedItems[at]));
+            if (!shown) settle(foodId);
+            reveal.current = { key: foodId, focus: moveOn, ring: at !== -1 };
             setOpenKeys(new Set([foodId]));
           }}
           foods={foods}
@@ -442,6 +475,7 @@ export function MealFields({
               }}
               className={styles.item}
               data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
+              data-settling={settling.has(key) || undefined}
               // Still asking: where a tap on the waiting Save or a pick brings focus (see EventModal),
               // named for what it asks.
               data-open={unanswered || undefined}
@@ -459,7 +493,10 @@ export function MealFields({
                 aria-expanded={expanded || unanswered}
                 onClick={() => {
                   if (unanswered) return;
-                  if (!expanded) reveal.current = { key, focus: false, ring: false };
+                  if (!expanded) {
+                    reveal.current = { key, focus: false, ring: false };
+                    settle(key);
+                  }
                   setOpenKeys((open) => toggled(open, key));
                 }}
               >

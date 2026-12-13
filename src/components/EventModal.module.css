@@ -539,6 +539,12 @@
   background: transparent;
 }
 
+/* Just opened (see MealFields' settle): the second tap of a double tap, landing on what the opening
+   scrolled under the finger, or on the header again, falls through the card to nothing. */
+.item[data-settling] {
+  pointer-events: none;
+}
+
 /* On a card the summary always sits under the name: its line never changes the header's height
    as the answers change it. */
 .item[data-state] .itemAmount {
