@@ -1854,7 +1854,7 @@ describe('EventModal — dictating a meal', () => {
       expect(mockUpdateOwnFields).not.toHaveBeenCalled();
     });
 
-    it('should ask the unit of a not-sure row again when reopened, and learn the unit then chosen', async () => {
+    it('should still ask the unit of a not-sure row, kept open, and learn the unit then chosen', async () => {
       mockFoods.list = [familyFood('oat-biscuits')];
       try {
         const user = userEvent.setup();
@@ -1863,7 +1863,6 @@ describe('EventModal — dictating a meal', () => {
         await user.click(screen.getByRole('button', { name: 'Not sure' }));
         expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
 
-        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
         expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).queryByRole('button', { name: '1' })).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Pieces' }));
         await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));

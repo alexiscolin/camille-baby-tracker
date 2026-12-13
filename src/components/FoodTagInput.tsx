@@ -13,11 +13,13 @@ import styles from './FoodTagInput.module.css';
 interface FoodTagInputProps {
   items: MealItem[];
   onChange: (items: MealItem[]) => void;
+  /** The food just picked, whether added now or already in the meal: its row is the one to open. */
+  onPick?: (foodId: string) => void;
   foods: Food[];
   maxItems?: number;
 }
 
-export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS }: FoodTagInputProps) {
+export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_MEAL_ITEMS }: FoodTagInputProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
@@ -49,7 +51,9 @@ export function FoodTagInput({ items, onChange, foods, maxItems = MAX_MEAL_ITEMS
   };
 
   const commitItem = (newItem: MealItem) => {
-    onChange([...items, newItem]);
+    // A food is in the meal once: picked again, its row opens rather than a second one.
+    if (!items.some((item) => item.foodId === newItem.foodId)) onChange([...items, newItem]);
+    onPick?.(newItem.foodId);
     setQuery('');
     setOpen(false);
     setHighlightIndex(0);

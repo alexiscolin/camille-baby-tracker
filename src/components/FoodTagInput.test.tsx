@@ -44,6 +44,44 @@ describe('FoodTagInput', () => {
     ]);
   });
 
+  it('should say which food was picked once it is added, so its row can open', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onPick = vi.fn();
+    render(<FoodTagInput items={[]} onChange={onChange} onPick={onPick} foods={foods} />);
+    await user.type(screen.getByRole('combobox'), 'kab');
+    await user.click(await screen.findByRole('option', { name: /Kabocha/ }));
+    expect(onPick).toHaveBeenCalledWith('kabocha');
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  describe('a food already in the meal', () => {
+    const kabocha = { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' } as MealItem;
+
+    it('should be opened when picked again, never added twice', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const onPick = vi.fn();
+      render(<FoodTagInput items={[kabocha]} onChange={onChange} onPick={onPick} foods={foods} />);
+      await user.type(screen.getByRole('combobox'), 'kab');
+      await user.click(await screen.findByRole('option', { name: /Kabocha/ }));
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onPick).toHaveBeenCalledWith('kabocha');
+      expect(screen.getByRole('combobox')).toHaveValue('');
+    });
+
+    it('should be opened when typed again by hand, never added twice', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const onPick = vi.fn();
+      const biscuit = { foodId: 'zzz-biscuit-maison', name: 'zzz biscuit maison', quantity: 2, unit: 'piece' } as MealItem;
+      render(<FoodTagInput items={[biscuit]} onChange={onChange} onPick={onPick} foods={foods} />);
+      await user.type(screen.getByRole('combobox'), 'zzz biscuit maison{Enter}');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onPick).toHaveBeenCalledWith('zzz-biscuit-maison');
+    });
+  });
+
   it('should start a food at the amount last logged for it', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

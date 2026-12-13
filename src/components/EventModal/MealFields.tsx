@@ -89,6 +89,20 @@ function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: num
 
 const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
 
+/**
+ * Each typed row's key, in order: its food, which stays with it when another row is removed or a
+ * photo line changes. A meal saved before a food could be added only once may hold it twice: the
+ * later row is told apart by its rank.
+ */
+function rowKeys(rows: MealItem[]): string[] {
+  const seen = new Map<string, number>();
+  return rows.map(({ foodId }) => {
+    const rank = (seen.get(foodId) ?? 0) + 1;
+    seen.set(foodId, rank);
+    return rank === 1 ? foodId : `${foodId}#${rank}`;
+  });
+}
+
 const NEW_FOOD_HINT = 'New food. Best in the morning, alone, then wait 3 days.';
 
 interface MealFieldsProps {
@@ -128,7 +142,8 @@ export function MealFields({
   voice,
 }: MealFieldsProps) {
   const baseId = useId();
-  const [expandedItem, setExpandedItem] = useState<number | null>(null);
+  /** The open row, by its key (see rowKeys). One at a time; an answer never closes it, only its header or another row. */
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   // The reaction is drafted locally and mirrored up on every change, so the
   // block stays interactive regardless of when the parent re-renders.
   const [draft, setDraft] = useState<Reaction | undefined>(reaction);
@@ -160,6 +175,7 @@ export function MealFields({
   const freeSlots = MAX_MEAL_ITEMS - questions.length;
   // A photo's rows are drawn as lines with chips: they are neither chips of the input nor rows to edit.
   const typedItems = items.filter((item) => !item.scale);
+  const typedKeys = rowKeys(typedItems);
   const lineItems = items.filter((item) => item.scale);
   const stage = ageMonths === undefined ? null : stageAtMonths(ageMonths);
   const voiceContext = {
@@ -235,11 +251,13 @@ export function MealFields({
         <FoodTagInput
           items={typedItems}
           onChange={(next) => {
-            // The open panel is keyed by array index. Removing a chip reindexes
-            // the list, so leaving it open would silently edit a different food.
-            setExpandedItem(null);
+            // A removal closes the open row: the removed one's key would otherwise linger and open
+            // the next row of its food (a dictated one) unasked.
+            if (next.length < typedItems.length) setExpandedKey(null);
             onItemsChange([...next, ...lineItems]);
           }}
+          // A typed row's key is its food (the first of its rows): the food picked opens.
+          onPick={setExpandedKey}
           foods={foods}
           maxItems={freeSlots - lineItems.length}
         />
@@ -249,8 +267,9 @@ export function MealFields({
 
       {typedItems.length > 0 && (
         <div className={styles.itemList}>
-          {items.map((item, index) => {
-            if (item.scale) return null;
+          {typedItems.map((item, row) => {
+            const key = typedKeys[row];
+            const index = items.indexOf(item);
             const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
             const hintId = `${baseId}-hint-${index}`;
             const food = foodById.get(item.foodId);
@@ -276,12 +295,18 @@ export function MealFields({
               item.remembered && !unanswered ? 'same as last time' : undefined,
               item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
             ].filter((part) => part !== undefined).join(' · ');
-            const expanded = expandedItem === index;
+            const expanded = expandedKey === key;
+            // An answer keeps its row open, even a row still asking that was not the open one:
+            // what she ate is the next thing to say, and a row closing under the thumb hides it.
+            const answer = (patch: Partial<MealItem>) => {
+              patchItem(index, patch);
+              if (!expanded) setExpandedKey(key);
+            };
             return (
             // An open row is a card: dashed while it still asks how much and blocks Save, as a
             // dictation question; solid while a settled row is edited. A closed settled row is a bar.
             <div
-              key={`${item.foodId}-${index}`}
+              key={key}
               className={styles.item}
               data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
             >
@@ -291,7 +316,7 @@ export function MealFields({
                 aria-describedby={hint ? hintId : undefined}
                 aria-label={`Edit ${item.name}`}
                 aria-expanded={expanded}
-                onClick={() => setExpandedItem(expanded ? null : index)}
+                onClick={() => setExpandedKey(expanded ? null : key)}
               >
                 <span>{item.name}</span>
                 <span className={styles.itemAmount}>
@@ -319,28 +344,26 @@ export function MealFields({
                     units={units}
                     {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
                     {...(pieceName ? { pieceName } : {})}
-                    onAmount={(quantity) => patchItem(index, { quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
+                    onAmount={(quantity) => answer({ quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
                     // The parent's unit overrides the one the model gave: it is never taught to the food after this.
-                    onUnit={(unit) => patchItem(index, {
+                    onUnit={(unit) => answer({
                       unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
                     })}
                     // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
-                    onNotSure={() => patchItem(index, { quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
+                    onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
                   />
-                  {expanded && (
-                    <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
-                      <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
-                      {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
-                          a double tap, or a second one to make sure, would silently record nothing. */}
-                      <SegmentedControl<Acceptance | 'none'>
-                        fill
-                        options={ACCEPTANCES}
-                        value={item.acceptance ?? 'none'}
-                        onChange={(next) => patchItem(index, { acceptance: next as Acceptance })}
-                        labels={ACCEPTANCE_SHORT}
-                      />
-                    </div>
-                  )}
+                  <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
+                    <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
+                    {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
+                        a double tap, or a second one to make sure, would silently record nothing. */}
+                    <SegmentedControl<Acceptance | 'none'>
+                      fill
+                      options={ACCEPTANCES}
+                      value={item.acceptance ?? 'none'}
+                      onChange={(next) => answer({ acceptance: next as Acceptance })}
+                      labels={ACCEPTANCE_SHORT}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -354,10 +377,7 @@ export function MealFields({
         hintOf={(item) => foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
-        onChange={(next) => {
-          setExpandedItem(null);
-          onItemsChange(next);
-        }}
+        onChange={onItemsChange}
       />
 
       <VoiceQuestionList questions={questions} onAnswer={onAnswerQuestion} />
