@@ -243,18 +243,46 @@ describe('MealFields', () => {
       expect(within(toggle('Natto')).getByText('First time')).toBeInTheDocument();
     });
 
-    it('should give the same advice on a photo line, on its food', () => {
-      const photo = (over: Partial<MealItem>): MealItem => ({
-        foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', firstTry: true,
-        scale: { one: 30, steps: 'fraction', estimated: true }, ...over,
-      });
-      const jar = { key: 'jar', name: 'Veggie jar', grams: 70, guessed: false };
+    // Under every new food it would repeat, and its « alone » would contradict the others: it is said
+    // once, under the first one as drawn. Each new food keeps its tag.
+    it('should give the advice once, under the first new food, and tag every new food', () => {
+      const egg: MealItem = { foodId: 'egg-yolk', name: 'Egg yolk', quantity: 1, unit: 'tsp', acceptance: 'all', firstTry: true };
+      render(<MealFields {...base} items={[rice, natto, egg]} />);
+      expect(screen.getAllByText(ADVICE)).toHaveLength(1);
+      expect(toggle('Natto').parentElement).toHaveTextContent(ADVICE);
+      expect(within(toggle('Egg yolk')).getByText('First time')).toBeInTheDocument();
+      // Said by its tag and its own hint alone.
+      expect(toggle('Egg yolk')).toHaveAccessibleDescription(/^First time Hard-boil/);
+      expect(toggle('Egg yolk')).not.toHaveAccessibleDescription(new RegExp(ADVICE));
+    });
+
+    it('should give the advice to the next new food when the first one is removed', () => {
+      const egg: MealItem = { foodId: 'egg-yolk', name: 'Egg yolk', quantity: 1, unit: 'tsp', acceptance: 'all', firstTry: true };
+      const { rerender } = render(<MealFields {...base} items={[natto, egg]} />);
+      rerender(<MealFields {...base} items={[egg]} />);
+      expect(toggle('Egg yolk').parentElement).toHaveTextContent(ADVICE);
+    });
+
+    const photo = (over: Partial<MealItem>): MealItem => ({
+      foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', firstTry: true,
+      scale: { one: 30, steps: 'fraction', estimated: true }, ...over,
+    });
+    const jar = { key: 'jar', name: 'Veggie jar', grams: 70, guessed: false };
+
+    it('should give the same advice on a photo line, on the first new food alone', () => {
       render(<MealFields {...base} items={[
         photo({}),
         photo({ foodId: 'cabbage', name: 'Cabbage', scale: { one: 10, steps: 'fraction', estimated: true, pack: jar } }),
       ]} />);
       expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent(LINE_ADVICE);
-      expect(screen.getByRole('group', { name: 'Veggie jar · 70 g' })).toHaveTextContent(`Cabbage · ${LINE_ADVICE}`);
+      expect(screen.getByRole('group', { name: 'Veggie jar · 70 g' })).not.toHaveTextContent('First time');
+    });
+
+    // Typed rows are drawn first: their first new food has it.
+    it('should not repeat it on a photo line once a typed food has it', () => {
+      render(<MealFields {...base} items={[photo({}), natto]} />);
+      expect(toggle('Natto').parentElement).toHaveTextContent(ADVICE);
+      expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('First time');
     });
 
     it('should give no advice on a photo line of a meal being edited', () => {

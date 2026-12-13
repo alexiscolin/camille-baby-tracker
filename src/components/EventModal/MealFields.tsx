@@ -311,8 +311,12 @@ export function MealFields({
     ...(stage ? { stage } : {}),
   };
 
-  /** Whether to say what to do with a food she has never had: only while the meal is still to be given. */
-  const advise = (item: MealItem) => item.firstTry === true && !editing;
+  /**
+   * The food under which to say what to do with a food she has never had: only while the meal is
+   * still to be given, and once, under the first new food as drawn (typed rows, then photo lines).
+   * Under every one it would repeat, and its « alone » would contradict the others.
+   */
+  const advised = editing ? undefined : [...typedItems, ...lineItems].find((item) => item.firstTry === true);
 
   function patchItem(index: number, patch: Partial<MealItem>) {
     // A key set to undefined means "remove it": an item never holds `key: undefined`.
@@ -452,7 +456,7 @@ export function MealFields({
             // The advice is the row's first hint line, under a bar as on a card: a row born of a
             // dictation's or a photo's answer lands closed. The tag sits inside the header, whose label
             // (its name) would leave it unsaid: said with the header, then the advice and the hint.
-            const advice = advise(item);
+            const advice = item === advised;
             const describedBy = [
               item.firstTry ? tagId : null,
               advice ? adviceId : null,
@@ -572,7 +576,7 @@ export function MealFields({
       <PhotoLines
         items={items}
         // The same advice as a typed row's, first, said in full: a line has no tag.
-        hintOf={(item) => [advise(item) ? FIRST_TIME_LINE_ADVICE : null, foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)]
+        hintOf={(item) => [item === advised ? FIRST_TIME_LINE_ADVICE : null, foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)]
           .filter((part) => part !== null).join(' ') || null}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
