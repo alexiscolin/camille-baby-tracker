@@ -1,3 +1,4 @@
+import type { FoodChoice } from './voice-meal';
 import type { Timestamp } from 'firebase/firestore';
 import type { Allergen } from '../utils/allergens';
 import type { BaseEvent } from './events';
@@ -159,6 +160,13 @@ export interface MealItem {
    * Never saved on the meal: the meal is saved in this order instead.
    */
   seq?: number;
+  /** In memory only: the words a dictated or photographed food was heard or read as. Never saved on the meal. */
+  heard?: string;
+  /**
+   * In memory only: the foods its question offered, the one picked among them, kept on the row so
+   * a wrong one is swapped in place. Never saved on the meal.
+   */
+  choices?: FoodChoice[];
 }
 
 /**

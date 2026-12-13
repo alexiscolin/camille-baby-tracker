@@ -20,10 +20,8 @@ export interface AmountPickerProps {
   pieceName?: PieceName;
   onAmount: (quantity: number) => void;
   onUnit: (unit: FoodUnit) => void;
-  /** Absent: no "Not sure" button. */
+  /** Absent: no "Not sure" button. Refused is not an amount: a meal row says it in what she ate. */
   onNotSure?: () => void;
-  /** Absent: no "Refused" button. A dictation question's answer; a meal row says it in what she ate. */
-  onRefused?: () => void;
 }
 
 const UNIT_CHOICES: readonly { unit: FoodUnit; label: string }[] = [
@@ -43,7 +41,6 @@ export function AmountPicker({
   onAmount,
   onUnit,
   onNotSure,
-  onRefused,
 }: AmountPickerProps) {
   /**
    * A recorded amount no chip shows (« 23 g » off a scale) stays in the field, or the picker reopens
@@ -78,25 +75,19 @@ export function AmountPicker({
   const invalid = text !== '' && parseQuantity(text) === null;
   const unitLabel = (u: FoodUnit) => (u === 'piece' ? (pieceName?.other ?? 'pieces') : u);
 
-  /** Answers that are not an amount. They never take focus either: a half-typed number goes with them, unrecorded. */
-  const outcome = (label: string, answer: () => void) => (
+  /** The answer that is not an amount. It never takes focus either: a half-typed number goes with it, unrecorded. */
+  const notSure = onNotSure && (
     <button
       type="button"
       className={styles.outcome}
       onMouseDown={keepFocus}
       onClick={() => {
         setText('');
-        answer();
+        onNotSure();
       }}
     >
-      {label}
+      Not sure
     </button>
-  );
-  const outcomes = (
-    <>
-      {onNotSure && outcome('Not sure', onNotSure)}
-      {onRefused && outcome('Refused', onRefused)}
-    </>
   );
 
   return (
@@ -108,7 +99,7 @@ export function AmountPicker({
       // The field its buttons keep focus on, and theirs alone (see keepFocus).
       data-focus-scope
       onBlur={(e) => {
-        // Moving within the picker is not leaving it: a unit, a chip, Not sure or Refused reached by
+        // Moving within the picker is not leaving it: a unit, a chip or Not sure reached by
         // keyboard. None of them takes focus when pressed (keepFocus), so their tap decides
         // alone: « 20 » typed, then g tapped, never records 20 tsp on the way.
         if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
@@ -129,7 +120,7 @@ export function AmountPicker({
               </button>
             ))}
           </div>
-          {(onNotSure || onRefused) && <div className={styles.row}>{outcomes}</div>}
+          {notSure && <div className={styles.row}>{notSure}</div>}
         </>
       ) : (
         <>
@@ -183,7 +174,7 @@ export function AmountPicker({
               />
               <span className={styles.unit}>{unitLabel(unit)}</span>
             </label>
-            {outcomes}
+            {notSure}
           </div>
           {invalid && (
             <p id={hintId} className={styles.hint}>

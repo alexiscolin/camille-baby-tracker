@@ -44,10 +44,6 @@
   overflow-wrap: anywhere;
 }
 
-.lineFood {
-  font-weight: 600;
-}
-
 /* The parent's own words, under the food: what to check it heard right. */
 .heard {
   display: block;
@@ -78,36 +74,11 @@
   padding-right: calc(var(--space-md) - var(--space-2xs));
 }
 
-/* An amount question's picker, on the row a choice question gives its options. */
-.answer {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  /* + the card's 2 px = 16, as on the left. */
-  padding-right: calc(var(--space-md) - var(--space-2xs));
-}
-
-/*
- * What a new product's pack gives, under its Add (always the last answer): quieter than the
- * answers, set off by a rule on its left like a note on the pack. A line that must not be missed
- * (it won't count, its allergens are unknown) is in the text colour, not the quiet one.
- */
+/* A new product's pack facts (see ProductFacts), under its Add, always the last answer. */
 .card {
   grid-column: 1 / -1;
   grid-row: 3;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
   margin: var(--space-sm) var(--space-sm) 0 0;
-  padding: var(--space-2xs) 0 var(--space-2xs) var(--space-sm);
-  border-left: 2px solid var(--color-primary-light);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
-}
-
-.cardWarning {
-  color: var(--color-text);
-  font-weight: 500;
 }
 
 /* All answers look alike and none is lit: nothing is pre-selected. */

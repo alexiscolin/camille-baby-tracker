@@ -24,7 +24,7 @@ import { MealFields } from './EventModal/MealFields';
 import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
 import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
-import { answerQuestion } from '../utils/voice-meal-questions';
+import { answerQuestion, splitAsked } from '../utils/voice-meal-questions';
 import { joinLine } from '../utils/photo-lines';
 import { inListOrder, placeDraft } from '../utils/meal-order';
 import { ring } from '../utils/ring';
@@ -238,10 +238,8 @@ export function EventModal(props: EventModalProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const saveInFlight = useRef(false);
-  const saveBtnRef = useRef<HTMLButtonElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const focusSaveNext = useRef(false);
 
   // Only meals need the catalog; passing undefined keeps the listener closed
   // for every other event type.
@@ -321,14 +319,6 @@ export function EventModal(props: EventModalProps) {
     };
   }, [onClose]);
 
-  // Answering or removing the last question takes the tapped button away with it: hand focus to
-  // Save, the next step, rather than letting it fall back to the page.
-  useEffect(() => {
-    if (!focusSaveNext.current) return;
-    focusSaveNext.current = false;
-    if (voiceQuestions.length === 0) saveBtnRef.current?.focus();
-  }, [voiceQuestions]);
-
   // The error line sits at the end of the form, which the parent tapping Save may have scrolled
   // away from: brought into view as it is set, the form scrolling alone.
   useEffect(() => {
@@ -342,8 +332,11 @@ export function EventModal(props: EventModalProps) {
   function handleVoiceDraft(draft: VoiceDraft) {
     const placed = placeDraft(draft, nextSeq.current);
     nextSeq.current = placed.next;
-    setMealItems((items) => [...items, ...placed.ready]);
-    setVoiceQuestions((questions) => [...questions, ...placed.questions]);
+    // A food already settled asks how much on its own row, as a food typed in does.
+    const { rows, picks } = splitAsked(placed.questions);
+    // A food typed in while the words were analysed is not added twice (as an answer, below).
+    setMealItems((items) => rows.reduce(joinLine, [...items, ...placed.ready]));
+    setVoiceQuestions((questions) => [...questions, ...picks]);
     if (!allowSlotTime) return;
     if (draft.mealSlot) {
       slotPicked.current = true;
@@ -381,7 +374,6 @@ export function EventModal(props: EventModalProps) {
     setVoiceQuestions((questions) => (next
       ? questions.map((q) => (q.id === id ? next : q))
       : questions.filter((q) => q.id !== id)));
-    focusSaveNext.current = true; // acted on only if this leaves no question open
   }
 
   function handleFeedingTypeChange(ft: FeedingType) {
@@ -1034,7 +1026,6 @@ export function EventModal(props: EventModalProps) {
         {selectedType && (
           <div className={`${styles.actions} ${styles.stickyActions}`}>
             <button
-              ref={saveBtnRef}
               className={saveBlocked ? `${styles.saveBtn} ${styles.saveBtnBlocked}` : styles.saveBtn}
               onClick={handleSave}
               // Waiting for an answer, Save looks blocked but is a plain button (never announced as

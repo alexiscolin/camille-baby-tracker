@@ -20,6 +20,9 @@ import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { lineKey } from '../../utils/photo-lines';
 import { mealEntries } from '../../utils/meal-order';
+import { swapChoice } from '../../utils/voice-meal-questions';
+import { labelLines } from '../../utils/label-lines';
+import { ProductFacts } from '../ProductFacts';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
@@ -30,7 +33,7 @@ import type {
   ReactionSeverity,
   ReactionSymptom,
 } from '../../types/food';
-import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../../types/voice-meal';
+import type { FoodChoice, VoiceAnswer, VoiceDraft, VoiceQuestion } from '../../types/voice-meal';
 import styles from '../EventModal.module.css';
 
 /** What she ate, short enough for one row of a phone: the full labels show on the row itself. */
@@ -336,18 +339,12 @@ export function MealFields({
   const rowsOf = new Map<string, number>();
   for (const { foodId } of typedItems) rowsOf.set(foodId, (rowsOf.get(foodId) ?? 0) + 1);
   const lineItems = items.filter((item) => item.scale);
-  // In the meal as a photo's own line or a dictation's question: picked, the food is gone to, never
-  // added beside it to count twice. A pack's food is the pack's: a carrot eaten alone is another.
-  const elsewhere = [
-    ...lineItems.flatMap((item) => (item.scale?.pack ? [] : [item.foodId])),
-    ...questions.flatMap((q) => (q.food ? [q.food.foodId] : [])),
-  ];
+  // In the meal as a photo's own line: picked, the food is gone to, never added beside it to count
+  // twice. A pack's food is the pack's: a carrot eaten alone is another.
+  const elsewhere = lineItems.flatMap((item) => (item.scale?.pack ? [] : [item.foodId]));
   const stage = ageMonths === undefined ? null : stageAtMonths(ageMonths);
   const voiceContext = {
-    existingFoodIds: [
-      ...items.map((item) => lineKey(item.foodId, item.scale)),
-      ...questions.flatMap((q) => (q.food ? [q.food.foodId] : [])),
-    ],
+    existingFoodIds: items.map((item) => lineKey(item.foodId, item.scale)),
     capacity: freeSlots - items.length,
     allowSlotTime: voice.allowSlotTime,
     formDay: voice.formDay,
@@ -387,6 +384,19 @@ export function MealFields({
     onItemsChange(items.filter((item) => item !== removed));
   }
 
+  /**
+   * Another of a row's variants, in place (swapChoice). Its food is its key: the key moves with it,
+   * so the card stays open. Its amount may be asked again under the finger: the meal is held.
+   */
+  function swapRow(item: MealItem, choice: FoodChoice) {
+    const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
+    if (area) holdTaps(area);
+    const next = items.map((i) => (i === item ? swapChoice(item, choice) : i));
+    const nextKeys = rowKeys(next.filter((i) => !i.scale));
+    setOpenKeys((open) => new Set(typedKeys.flatMap((key, i) => (open.has(key) ? [nextKeys[i]] : []))));
+    onItemsChange(next);
+  }
+
   function setReaction(next: Reaction | undefined) {
     setDraft(next);
     onReactionChange(next);
@@ -424,7 +434,14 @@ export function MealFields({
     const nameId = `${baseId}-name-${index}`;
     const servedId = `${baseId}-served-${index}`;
     const adviceId = `${baseId}-advice-${index}`;
+    const heardId = `${baseId}-heard-${index}`;
+    const variantsId = `${baseId}-variants-${index}`;
     const food = foodById.get(item.foodId);
+    // A product read from its pack and not yet in the catalog: what its pack gives, to check before Save creates it.
+    const facts = item.product && !food ? labelLines(item.product) : [];
+    const factIds = facts.map((_, i) => `${baseId}-fact-${index}-${i}`);
+    // Every other food in the meal: a variant already there is not offered again.
+    const taken = new Set(items.filter((i) => i !== item).map((i) => i.foodId));
     const seed = seedById.get(item.foodId);
     // A dictated food not saved yet has no catalog row: the noun its question was asked in.
     const pieceName = food?.pieceName ?? seed?.pieceName ?? item.pieceName;
@@ -432,7 +449,8 @@ export function MealFields({
     // Every unit that fits the food (an egg is never poured), from the catalog, else the seed,
     // else a photo or pack product's own label; and always the row's own unit, so an old row shows it.
     const fitFood: AmountFood = {
-      unit: food?.unit ?? seed?.unit ?? item.product?.unit,
+      // A dictated new food: how the model said it is given, until the parent switches the unit.
+      unit: food?.unit ?? seed?.unit ?? item.product?.unit ?? item.foodUnit,
       gramsPerPiece: food?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.product?.gramsPerPiece ?? undefined,
       ...(seed ? { seed: true as const } : {}),
     };
@@ -454,8 +472,10 @@ export function MealFields({
     const advice = item === advised;
     const describedBy = [
       item.firstTry ? tagId : null,
+      item.heard && (unanswered || expanded) ? heardId : null,
       advice ? adviceId : null,
       hint ? hintId : null,
+      ...(unanswered || expanded ? factIds : []),
     ].filter((id) => id !== null).join(' ');
     // An answer keeps its row open, a row still asking included: what she ate is the next thing
     // to say, and a row closing under the thumb hides it. It scrolls nothing.
@@ -467,7 +487,8 @@ export function MealFields({
       // An open row is a card: dashed while it still asks how much and blocks Save, as a
       // dictation question; solid while a settled row is edited. A closed settled row is a bar.
       <div
-        key={`${key}/${rowsOf.get(item.foodId)}`}
+        // Its place in the list when it has one: a variant swapped in keeps the card, and the focus on it.
+        key={item.seq !== undefined ? `seq:${item.seq}` : `${key}/${rowsOf.get(item.foodId)}`}
         data-entry={`row:${key}`}
         ref={(el) => {
           if (el) rowEls.current.set(key, el);
@@ -509,6 +530,7 @@ export function MealFields({
           </span>
         </button>
 
+        {item.heard && (unanswered || expanded) && <p id={heardId} className={styles.heard}>heard « {item.heard} »</p>}
         {advice && <p id={adviceId} className={styles.foodHint}>{FIRST_TIME_ADVICE}</p>}
         {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
 
@@ -523,6 +545,27 @@ export function MealFields({
         {/* One panel: a row that settles while open keeps its picker, and the field its focus. */}
         {(unanswered || expanded) && (
           <div className={styles.itemPanel}>
+            {/* The food first: a wrong variant is the first thing to see, and swapped here. */}
+            {item.choices && (
+              <div className={styles.field} role="group" aria-labelledby={variantsId}>
+                <span id={variantsId} className={styles.label}>Which one</span>
+                <div className={styles.variants}>
+                  {item.choices.map((choice) => (
+                    <button
+                      key={choice.foodId}
+                      type="button"
+                      className={styles.variant}
+                      aria-pressed={choice.foodId === item.foodId}
+                      disabled={choice.foodId !== item.foodId && taken.has(choice.foodId)}
+                      onClick={() => choice.foodId !== item.foodId && swapRow(item, choice)}
+                    >
+                      {choice.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {facts.length > 0 && <ProductFacts facts={facts} ids={factIds} />}
             {/* Served, then what she ate of it: a count is the two together, never the amount alone. */}
             <div className={styles.field}>
               <span id={servedId} className={styles.label}>Served</span>
@@ -661,6 +704,10 @@ export function MealFields({
                 entry={`q:${question.id}`}
                 question={question}
                 onAnswer={(answer) => {
+                  // Its card becomes a row, or goes: what lies under the finger changes, so the meal
+                  // takes no tap for a moment, whatever the answer.
+                  const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
+                  if (area) holdTaps(area);
                   const at = drawnAt(`q:${question.id}`);
                   if (answer.type === 'remove') removedAt.current = at;
                   else answered.current = { entry: `q:${question.id}`, at };

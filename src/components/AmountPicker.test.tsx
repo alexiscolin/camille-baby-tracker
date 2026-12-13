@@ -284,37 +284,10 @@ describe('AmountPicker', () => {
     expect(screen.getByRole('group', { name: 'Unit' }).className).toContain('fill');
   });
 
-  describe('Refused', () => {
-    it('should be offered only when it is an answer: a row says it in what she ate', () => {
-      setup({ onNotSure: vi.fn() });
-      expect(screen.queryByRole('button', { name: 'Refused' })).not.toBeInTheDocument();
-    });
-
-    it('should come after Not sure, the answers that are not an amount', () => {
-      setup({ onNotSure: vi.fn(), onRefused: vi.fn() });
-      expect(screen.getAllByRole('button').slice(-2).map((b) => b.textContent)).toEqual(['Not sure', 'Refused']);
-    });
-
-    it('should drop the typed text and never record it, nor take focus from the field', async () => {
-      const user = userEvent.setup();
-      const onRefused = vi.fn();
-      const props = setup({ onRefused });
-      screen.getByRole('textbox').focus();
-      expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Refused' }))).toBe(false);
-      await user.type(screen.getByRole('textbox'), '3');
-      await user.click(screen.getByRole('button', { name: 'Refused' }));
-      await user.click(document.body);
-      expect(onRefused).toHaveBeenCalledTimes(1);
-      expect(props.onAmount).not.toHaveBeenCalled();
-      expect(screen.getByRole('textbox')).toHaveValue('');
-    });
-
-    it('should answer before the unit is known', async () => {
-      const onRefused = vi.fn();
-      setup({ unit: null, onRefused });
-      await userEvent.click(screen.getByRole('button', { name: 'Refused' }));
-      expect(onRefused).toHaveBeenCalledTimes(1);
-    });
+  // Refused is what she ate, said beside the amount on a row: never an answer of the amount itself.
+  it('should offer no Refused', () => {
+    setup({ onNotSure: vi.fn() });
+    expect(screen.queryByRole('button', { name: 'Refused' })).not.toBeInTheDocument();
   });
 
   // A scale reads 23 g, never a chip: reopened, the row must show it, or it looks unanswered.

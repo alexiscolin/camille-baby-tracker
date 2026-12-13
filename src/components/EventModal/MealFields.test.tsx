@@ -56,9 +56,16 @@ const base = {
 const someCarrot: VoiceQuestion = {
   id: 'q-carrot',
   heard: 'un peu de carotte',
-  food: { foodId: 'carrot', name: 'Carrot', label: 'Carrot', seed: true },
   amountOpen: true,
+  pick: {
+    kind: 'variant',
+    choices: [
+      { foodId: 'carrot', name: 'Carrot, boiled', label: 'Carrot, boiled', seed: true },
+      { foodId: 'carrot-raw', name: 'Carrot, raw', label: 'Carrot, raw' },
+    ],
+  },
 };
+const CARROT_LINE = '« un peu de carotte » — which one?';
 const egg: VoiceQuestion = {
   id: 'q-egg',
   heard: "de l'œuf",
@@ -595,7 +602,7 @@ describe('MealFields', () => {
         };
         render(<Meal />);
         await removeFood(user, 'Rice');
-        expect(screen.getByRole('group', { name: /^Carrot · how much\?/ })).toHaveFocus();
+        expect(screen.getByRole('group', { name: CARROT_LINE })).toHaveFocus();
       });
 
       it('should focus the Foods field, never its input, when the last food goes on a phone', async () => {
@@ -1001,23 +1008,47 @@ describe('MealFields', () => {
         await user.click(within(group).getByRole('button', { name: '½' }));
         expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 15 })]);
       });
+    });
 
-      it('should hold the meal when a question\'s food is picked again', async () => {
+    // A question's answer turns its card into a row in place, a variant swapped can ask the amount
+    // again: what lies under the finger has changed, so the meal takes no tap for a moment.
+    describe('an answer that changes its card', () => {
+      it('should hold the meal for 400 ms after a question\'s variant is tapped', async () => {
         const user = setup();
         const onAnswer = vi.fn();
+        // The questions handed in never change: the card stays, as if the second tap landed first.
         render(
           <div className={styles.scrollArea}>
-            <MealFields {...base} questions={[someCarrot]} onAnswerQuestion={onAnswer} />
+            <MealFields {...base} questions={[egg]} onAnswerQuestion={onAnswer} />
           </div>,
         );
-        await pick(user, 'carr', /^Carrot, boiled/);
-        const question = screen.getByRole('group', { name: /^Carrot · how much\?/ });
-        await expect(user.click(within(question).getByRole('button', { name: 'Refused' }))).rejects.toThrow(refused);
+        const question = screen.getByRole('group', { name: "« de l'œuf » — which one?" });
+        await user.click(within(question).getByRole('button', { name: 'Egg yolk' }));
+        almost();
+        await expect(user.click(within(question).getByRole('button', { name: 'Whole egg' }))).rejects.toThrow(refused);
         await expect(user.click(within(question).getByRole('button', { name: 'Remove' }))).rejects.toThrow(refused);
-        expect(onAnswer).not.toHaveBeenCalled();
-        act(() => vi.advanceTimersByTime(400));
-        await user.click(within(question).getByRole('button', { name: 'Refused' }));
-        expect(onAnswer).toHaveBeenCalled();
+        expect(onAnswer).toHaveBeenCalledTimes(1);
+        over();
+        await user.click(within(question).getByRole('button', { name: 'Whole egg' }));
+        expect(onAnswer).toHaveBeenCalledTimes(2);
+      });
+
+      it('should hold the meal for 400 ms after a variant is swapped on its row', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        const [yolk, whole] = egg.pick!.choices;
+        const row: MealItem = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', quantity: 0, unit: 'piece', acceptance: 'all', amountOpen: true, heard: "de l'œuf", choices: [yolk, whole] };
+        render(<InForm initial={[row]} onItems={onItems} />);
+        const variants = () => within(screen.getByRole('group', { name: 'Which one' }));
+        await user.click(variants().getByRole('button', { name: 'Whole egg' }));
+        expect(onItems).toHaveBeenCalledTimes(1);
+        almost();
+        await expect(user.click(variants().getByRole('button', { name: 'Egg yolk' }))).rejects.toThrow(refused);
+        await expect(user.click(screen.getByRole('button', { name: 'Remove Whole egg (boiled)' }))).rejects.toThrow(refused);
+        expect(onItems).toHaveBeenCalledTimes(1);
+        over();
+        await user.click(variants().getByRole('button', { name: 'Egg yolk' }));
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'egg-yolk' })]);
       });
     });
   });
@@ -1119,7 +1150,7 @@ describe('MealFields', () => {
     expect(screen.queryByText('Acceptance')).not.toBeInTheDocument();
   });
 
-  it('should render the questions under the food rows', async () => {
+  it('should render a question with no place yet under the food rows', async () => {
     const user = userEvent.setup();
     const onAnswerQuestion = vi.fn();
     const items = [{ foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp' }] as MealItem[];
@@ -1128,14 +1159,14 @@ describe('MealFields', () => {
     );
 
     const row = screen.getByRole('button', { name: /edit rice/i });
-    const question = screen.getByRole('group', { name: 'Carrot · how much? heard « un peu de carotte »' });
+    const question = screen.getByRole('group', { name: CARROT_LINE });
     const reactionToggle = screen.getByRole('button', { name: /log a reaction/i });
     // Rows, then the open questions, then the reaction block.
     expect(row.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(question.compareDocumentPosition(reactionToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    await user.click(within(question).getByRole('button', { name: '2' }));
-    expect(onAnswerQuestion).toHaveBeenCalledWith('q-carrot', { type: 'amount', quantity: 2, unit: 'tsp' });
+    await user.click(within(question).getByRole('button', { name: 'Carrot, raw' }));
+    expect(onAnswerQuestion).toHaveBeenCalledWith('q-carrot', { type: 'food', choice: someCarrot.pick!.choices[1] });
   });
 
   it('should pass the remaining capacity, counting open questions', () => {
@@ -1155,8 +1186,8 @@ describe('MealFields', () => {
     const { context, foods: sent } = mockUseVoiceMeal.mock.lastCall![0];
     // 12 − 2 rows − 2 open questions.
     expect(context.capacity).toBe(8);
-    // Rows and the food a question already settled; the egg is still a choice, so not taken.
-    expect(context.existingFoodIds).toEqual(['rice', 'kabocha', 'carrot']);
+    // The rows: a question's food is still a choice, so not taken.
+    expect(context.existingFoodIds).toEqual(['rice', 'kabocha']);
     expect(context.allowSlotTime).toBe(false);
     expect(context.formDay).toBe('2026-11-30');
     expect(context.formTime).toBe('19:15');
@@ -1695,18 +1726,6 @@ describe('MealFields', () => {
         expect(line).toHaveAttribute('data-pulse');
       });
 
-      it('should go to the question asking how much of it, never add it', async () => {
-        const user = userEvent.setup();
-        const onItems = vi.fn();
-        render(<div className={styles.scrollArea}><MealFields {...base} questions={[someCarrot]} onItemsChange={onItems} /></div>);
-        await pick(user, 'carr', /^Carrot, boiled/);
-        expect(onItems).not.toHaveBeenCalled();
-        const question = screen.getByRole('group', { name: /^Carrot · how much\?/ });
-        expect(question).toHaveFocus();
-        expect(scrolls.calls.map((c) => c.target)).toEqual([question]);
-        expect(question).toHaveAttribute('data-pulse');
-      });
-
       // A pouch's carrot and a carrot eaten alone are two things.
       it('should add a food that is only inside a pack', async () => {
         const user = userEvent.setup();
@@ -1746,6 +1765,15 @@ describe('MealFields', () => {
     it('should read an egg\'s unit from the seed when it is not in the catalog yet', () => {
       render(<MealFields {...base} foods={[]} items={[{ foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1, unit: 'piece' }]} />);
       expect(unitOptions('Whole egg')).toEqual(['tsp', 'g', 'eggs']);
+    });
+
+    // « des galettes de riz », counted by the model: a rice cake is never poured, nor a drink counted.
+    it('should offer a new food only the units that fit how the model said it is given', () => {
+      const { unmount } = render(<MealFields {...base} items={[{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 2, unit: 'piece', foodUnit: 'piece' }]} />);
+      expect(unitOptions('Rice cakes')).toEqual(['tsp', 'g', 'pieces']);
+      unmount();
+      render(<MealFields {...base} items={[{ foodId: 'oat-drink', name: 'Oat drink', quantity: 50, unit: 'ml', foodUnit: 'ml' }]} />);
+      expect(unitOptions('Oat drink')).toEqual(['tsp', 'g', 'ml']);
     });
   });
 
@@ -1798,6 +1826,71 @@ describe('MealFields', () => {
     it('should keep pieces on a row already in pieces, so its unit still shows', () => {
       render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Rice cracker', quantity: 2, unit: 'piece' }]} />);
       expect(unitOptions('Rice cracker')).toContain('pieces');
+    });
+  });
+  // A pick's food becomes its row where the question stood, the meal's one amount UI: the variants
+  // stay on it, so a wrong one is swapped there, and the words heard say what it was picked for.
+  describe('a row a question became', () => {
+    const [yolk, whole] = egg.pick!.choices;
+    const eggRow = (over: Partial<MealItem> = {}): MealItem => ({
+      foodId: 'egg-yolk', name: 'Egg yolk (boiled)', quantity: 0, unit: 'piece', acceptance: 'all', amountOpen: true,
+      heard: "de l'œuf", choices: [yolk, whole], seq: 0, ...over,
+    });
+    const answered = (): MealItem => {
+      const row = eggRow({ quantity: 0.5, acceptance: 'half' });
+      delete row.amountOpen;
+      return row;
+    };
+    const variants = () => within(screen.getByRole('group', { name: 'Which one' }));
+
+    it('should say the words heard and offer its variants, the one picked pressed', () => {
+      render(<MealFields {...base} items={[eggRow()]} />);
+      const row = screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' });
+      expect(row).toHaveTextContent("heard « de l'œuf »");
+      expect(within(row).getByRole('group', { name: 'Which one' })).toBeInTheDocument();
+      expect(variants().getByRole('button', { name: 'Egg yolk' })).toHaveAttribute('aria-pressed', 'true');
+      expect(variants().getByRole('button', { name: 'Whole egg' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('should offer no variants on a row typed in', () => {
+      render(<MealFields {...base} items={[{ foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' }]} />);
+      expect(screen.queryByRole('group', { name: 'Which one' })).not.toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Kabocha, how much?' })).not.toHaveTextContent('heard');
+    });
+
+    it('should swap the food in place on another variant, keeping what was said of it and the card open', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      render(<KeptMeal initial={[answered()]} onItems={onItems} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Egg yolk (boiled)' }));
+      const tapped = variants().getByRole('button', { name: 'Whole egg' });
+      await user.click(tapped);
+      expect(onItems).toHaveBeenLastCalledWith([{ ...answered(), foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)' }]);
+      expect(screen.getByRole('button', { name: 'Edit Whole egg (boiled)' })).toHaveAttribute('aria-expanded', 'true');
+      expect(variants().getByRole('button', { name: 'Whole egg' })).toHaveAttribute('aria-pressed', 'true');
+      expect(tapped).toHaveFocus();
+    });
+
+    it('should not offer a variant already in the meal as another row', () => {
+      const typed: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', quantity: 1, unit: 'piece', acceptance: 'all' };
+      render(<MealFields {...base} items={[eggRow(), typed]} />);
+      expect(variants().getByRole('button', { name: 'Whole egg' })).toBeDisabled();
+    });
+
+    // What the parent checks before a new product exists moves with its Add onto its row.
+    it('should show a new product\'s label on its row, and describe the row by it', () => {
+      const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, gramsPerPiece: null, issue: 'no-weight' };
+      render(<MealFields {...base} items={[{ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all', product }]} />);
+      const row = screen.getByRole('group', { name: 'Senbei, apple, how much?' });
+      expect(row).toHaveTextContent("The table gives no serving weight: it won't count in the nutrient charts.");
+      expect(row).toHaveAccessibleDescription(expect.stringContaining('Label allergens: apple.'));
+    });
+
+    it('should show no label for a product already in the catalog', () => {
+      const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, gramsPerPiece: null };
+      const saved = { id: 'senbei-apple', name: 'Senbei, apple', group: 'grain', usageCount: 1 } as Food;
+      render(<MealFields {...base} foods={[...foods, saved]} items={[{ foodId: 'senbei-apple', name: 'Senbei, apple', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all', product }]} />);
+      expect(screen.getByRole('group', { name: 'Senbei, apple, how much?' })).not.toHaveTextContent('Label allergens');
     });
   });
 });

@@ -79,42 +79,86 @@ export function questionSubject(q: Pick<VoiceQuestion, 'firstAllergens' | 'heard
   return first ? `${first[0].toUpperCase()}${first.slice(1)}` : `« ${q.heard} »`;
 }
 
-/** Applies one tap to a question: a finished row, a still-open question, or nothing (removed). */
+/**
+ * A food that is settled but whose amount is still to say, as the row it is: asking how much in the
+ * unit the question asks in, else how it is given, as a food typed in does (one amount UI for the
+ * meal). What was heard stays, else all of it, as every row starts; the words heard go with it, and
+ * `choices`, the variants it was picked among, so a wrong one is swapped on the row itself.
+ */
+export function askRow(q: VoiceQuestion & { food: FoodChoice }, choices?: FoodChoice[]): MealItem {
+  const unit = amountUnit(q);
+  return {
+    // The unit is a placeholder while it is asked: never taught to the food.
+    ...askedRow(q.food, { ...q, acceptance: q.acceptance ?? 'all' }, 0, unit ?? 'tsp'),
+    amountOpen: true,
+    ...(unit ? {} : { unitOpen: true as const }),
+    heard: q.heard,
+    // One answer offered is no choice: nothing to swap to.
+    ...(choices && choices.length > 1 ? { choices } : {}),
+    ...(q.seq !== undefined ? { seq: q.seq } : {}),
+  };
+}
+
+/**
+ * A draft's questions as the form keeps them: a food already settled asks only how much, on its own
+ * row (askRow); a food still to pick stays a question.
+ */
+export function splitAsked(questions: VoiceQuestion[]): { rows: MealItem[]; picks: VoiceQuestion[] } {
+  const rows: MealItem[] = [];
+  const picks: VoiceQuestion[] = [];
+  for (const q of questions) {
+    if (q.food && !q.pick) rows.push(askRow({ ...q, food: q.food }));
+    else picks.push(q);
+  }
+  return { rows, picks };
+}
+
+/**
+ * Another of a row's variants (`choices`), swapped in place: the food and how it is given change,
+ * what she ate stays, and the amount with it when the new food takes it (an egg's ½ is half a yolk
+ * too; 3 eggs are not 3 shoyu senbei). Otherwise the amount is asked again, in the unit it was in
+ * when the new food takes it, else in the new food's own. An amount not known stays not known.
+ */
+export function swapChoice(row: MealItem, choice: FoodChoice): MealItem {
+  const swapped: MealItem = { ...row, foodId: choice.foodId, name: choice.name };
+  // What belonged to the food swapped out goes with it: how it is given, its pack, its piece
+  // weight, an amount remembered from its last meal.
+  delete swapped.foodUnit;
+  delete swapped.pieceName;
+  delete swapped.product;
+  delete swapped.pieceGrams;
+  delete swapped.remembered;
+  if (choice.product) swapped.product = choice.product;
+  const settled = !row.amountOpen && !row.unitOpen && !row.amountUnknown;
+  const kept = settled ? validAmount(row.quantity, row.unit, choice) !== null : !row.unitOpen && fitsFood(row.unit, choice);
+  if (!kept) {
+    const unit = askedUnit(row.unitOpen ? undefined : row.unit, choice) ?? (choice.seed ? 'tsp' : undefined);
+    swapped.quantity = 0;
+    swapped.unit = unit ?? 'tsp';
+    if (unit) delete swapped.unitOpen;
+    else swapped.unitOpen = true;
+    if (!row.amountUnknown) swapped.amountOpen = true;
+  }
+  // Taught to the food only in its own unit, as on a row answered from a question (askedRow).
+  return swapped.unitOpen || swapped.unit !== choice.unit ? swapped : { ...swapped, ...givenFields(choice) };
+}
+
+/**
+ * Applies one tap to a question: a row (finished, or asking how much where the question stood), the
+ * question as it was, or nothing (removed).
+ */
 export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealItem; next?: VoiceQuestion } {
   if (a.type === 'remove') return {};
-
-  // The amount asked is what she ate, all of it: it answers any acceptance heard with it, and says
-  // so, or the eaten share would only ever count refusals.
-  if (a.type === 'amount') {
-    if (!q.food) return { next: q };
-    const unit = a.unit ?? amountUnit(q);
-    if (!unit) return { next: q };
-    return { done: askedRow(q.food, { ...q, acceptance: 'all' }, a.quantity, unit) };
-  }
-
-  // Refused, or eaten with no amount known: nothing is invented, the row says so. Not knowing the
-  // amount says nothing of what she ate: what was heard stays, else all of it, as a typed row starts.
-  // It is in the unit the parent picked, if any. A food of unknown unit keeps its unit asked (`tsp`
-  // is then a placeholder), so a later answer on the row asks it first.
-  if (a.type === 'refused' || a.type === 'unknown') {
-    if (!q.food) return { next: q };
-    const unit = a.unit ?? amountUnit(q);
-    const row = askedRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : q.acceptance ?? 'all' }, 0, unit ?? 'tsp');
-    return { done: { ...row, amountUnknown: true, ...(unit ? {} : { unitOpen: true as const }) } };
-  }
-
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };
   // A kept amount was checked against the model's guess: 30 baby senbei are not 30 shoyu senbei.
   const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
   // A new row: what was heard, else eaten, all of it.
   if (kept) return { done: toRow(a.choice, { ...q, acceptance: q.acceptance ?? 'all' }, kept.quantity, kept.unit) };
   if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
-  const next: VoiceQuestion = { ...q, food: a.choice, amountOpen: true };
-  delete next.pick;
-  delete next.quantity;
   // In the unit said when it fits the picked food, else in its natural unit (a senbei in pieces).
+  const asked: VoiceQuestion & { food: FoodChoice } = { ...q, food: a.choice };
   const unit = askedUnit(q.unit, a.choice);
-  if (unit) next.unit = unit;
-  else delete next.unit;
-  return { next };
+  if (unit) asked.unit = unit;
+  else delete asked.unit;
+  return { done: askRow(asked, q.pick.choices) };
 }

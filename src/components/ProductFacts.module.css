@@ -1,0 +1,20 @@
+/*
+ * What a new product's pack gives: quieter than the answers, set off by a rule on its left like a
+ * note on the pack. A line that must not be missed (it won't count, its allergens are unknown) is
+ * in the text colour, not the quiet one.
+ */
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) 0 var(--space-2xs) var(--space-sm);
+  border-left: 2px solid var(--color-primary-light);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  color: var(--color-text);
+  font-weight: 500;
+}
