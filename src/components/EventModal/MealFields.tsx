@@ -3,8 +3,8 @@ import { FoodTagInput } from '../FoodTagInput';
 import { SegmentedControl } from '../SegmentedControl';
 import { AmountPicker } from '../AmountPicker';
 import { VoiceMealInput } from '../VoiceMealInput';
-import { VoiceQuestionList } from '../VoiceQuestionList';
-import { PhotoLines } from './PhotoLines';
+import { VoiceQuestionCard } from '../VoiceQuestionCard';
+import { LINES_LEGEND, PhotoLineCard } from './PhotoLineCard';
 import { FOOD_SEED } from '../../data/food-seed';
 import { foodHint } from '../../utils/food-hint';
 import { novelFoodIds } from '../../utils/food-status';
@@ -19,6 +19,7 @@ import { touchScreen } from '../../utils/touch-screen';
 import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { lineKey } from '../../utils/photo-lines';
+import { mealEntries } from '../../utils/meal-order';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
@@ -119,6 +120,13 @@ function holdFocus(el: HTMLElement) {
 const focusTargetOf = (row: HTMLElement) =>
   row.hasAttribute('data-open') ? row : row.querySelector<HTMLElement>('button[aria-expanded]');
 
+/** Where focus lands on an entry of the meal's list: a row as above; a line or a question is its own group. */
+const entryTargetOf = (entry: HTMLElement) => focusTargetOf(entry) ?? entry;
+
+/** The entries of the meal's list as drawn, each its own element (see `data-entry`). */
+const drawnEntries = (list: HTMLElement | null) =>
+  [...(list?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute('data-entry'));
+
 /** `keys` with `key` opened, or closed when it is open. */
 function toggled(keys: ReadonlySet<string>, key: string): ReadonlySet<string> {
   const next = new Set(keys);
@@ -196,39 +204,62 @@ export function MealFields({
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
   const rowEls = useRef(new Map<string, HTMLDivElement>());
   const foodsField = useRef<HTMLDivElement>(null);
+  /** The meal's one list: typed rows, a photo's lines and open questions, in the order they came. */
+  const listRef = useRef<HTMLDivElement>(null);
   /**
-   * Where the typed row or photo line a Remove took away stood: its Remove went with it, so focus
-   * goes on to what is now in its place in the order they are drawn (typed rows, then photo lines),
-   * else the one before (a row's card while it still asks). With nothing left: the Foods input at a
-   * keyboard, its list left closed; on a phone, whose keyboard a field would raise over the form,
-   * the first question still open, else the Foods field itself. Never the page.
+   * Where the entry a Remove took away stood in the list as drawn: its Remove went with it, so focus
+   * goes on to what is now in its place, else the one before (a row's card while it still asks).
+   * With nothing left: the Foods input at a keyboard, its list left closed; on a phone, whose
+   * keyboard a field would raise over the form, the Foods field itself. Never the page.
    */
-  const removedAt = useRef<{ row: number } | { line: number } | null>(null);
+  const removedAt = useRef<number | null>(null);
+  /**
+   * The question an answer was tapped on, and where it stood: its button is gone with the answer, so
+   * focus goes to the same question (still asking) or to what took its place, never the page.
+   */
+  const answered = useRef<{ entry: string; at: number } | null>(null);
   useEffect(() => {
     const at = removedAt.current;
+    const question = answered.current;
     removedAt.current = null;
-    if (at === null) return;
-    const field = foodsField.current;
-    const rows = rowKeys(items.filter((item) => !item.scale))
-      .flatMap((key) => {
-        const row = rowEls.current.get(key);
-        const target = row && focusTargetOf(row);
-        return target ? [target] : [];
-      });
-    const lines = [...(field?.parentElement?.querySelectorAll<HTMLElement>('[data-line]') ?? [])];
-    const drawn = [...rows, ...lines];
-    const place = 'row' in at ? at.row : rows.length + at.line;
-    const next = drawn[place] ?? drawn[place - 1];
-    if (next) {
-      next.focus({ preventScroll: true });
+    answered.current = null;
+    const drawn = drawnEntries(listRef.current);
+    if (question) {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      const same = drawn.find((el) => el.dataset.entry === question.entry);
+      const next = same ?? drawn[question.at] ?? drawn[question.at - 1];
+      if (next) entryTargetOf(next).focus({ preventScroll: true });
       return;
     }
+    if (at === null) return;
+    const next = drawn[at] ?? drawn[at - 1];
+    if (next) {
+      entryTargetOf(next).focus({ preventScroll: true });
+      return;
+    }
+    const field = foodsField.current;
     const input = touchScreen() ? null : field?.querySelector<HTMLElement>('[role="combobox"]');
-    const question = field?.parentElement?.querySelector<HTMLElement>('[data-open]');
     if (input) focusQuietly(input);
-    else if (question) question.focus({ preventScroll: true });
     else if (field) holdFocus(field);
-  }, [items]);
+  }, [items, questions]);
+  /** Where an entry stands in the list as drawn, before an answer changes it. */
+  const drawnAt = (entry: string) => drawnEntries(listRef.current).findIndex((el) => el.dataset.entry === entry);
+  /**
+   * The entries on screen as a draft lands: once it is in, the first one it added that asks is
+   * brought into view. A draft lands under what is there, often below the fold, and Save only says
+   * how many are left to answer.
+   */
+  const landed = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const before = landed.current;
+    landed.current = null;
+    const list = listRef.current;
+    const area = list?.closest<HTMLElement>(`.${styles.scrollArea}`);
+    if (!before || !area) return;
+    const added = drawnEntries(list).find((el) => el.hasAttribute('data-open') && !before.has(el.dataset.entry ?? ''));
+    if (added) scrollIntoArea(added, area, 'nearest');
+  }, [items, questions]);
   /**
    * The row a pick or a header just opened, to bring into view once drawn; never one an answer kept
    * open. `ring`: a food picked that was already in the meal, maybe in view already, where a scroll
@@ -289,7 +320,9 @@ export function MealFields({
   // who has already scrolled past this point isn't left to find it by luck.
   const emergencyNoteRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (isSystemic) emergencyNoteRef.current?.scrollIntoView?.({ block: 'nearest' });
+    const note = emergencyNoteRef.current;
+    const area = note?.closest<HTMLElement>(`.${styles.scrollArea}`);
+    if (isSystemic && note && area) scrollIntoArea(note, area, 'nearest');
   }, [isSystemic]);
 
   // Rows and open questions share the meal's 12 slots: a dictation never fills more than is
@@ -322,12 +355,15 @@ export function MealFields({
     ...(stage ? { stage } : {}),
   };
 
+  const entries = mealEntries(items, questions);
   /**
    * The food under which to say what to do with a food she has never had: only while the meal is
-   * still to be given, and once, under the first new food as drawn (typed rows, then photo lines).
-   * Under every one it would repeat, and its « alone » would contradict the others.
+   * still to be given, and once, under the first new food as drawn. Under every one it would
+   * repeat, and its « alone » would contradict the others.
    */
-  const advised = editing ? undefined : [...typedItems, ...lineItems].find((item) => item.firstTry === true);
+  const advised = editing ? undefined : entries
+    .flatMap((entry) => (entry.kind === 'row' ? [entry.item] : entry.kind === 'line' ? entry.line.rows : []))
+    .find((item) => item.firstTry === true);
 
   function patchItem(index: number, patch: Partial<MealItem>) {
     // A key set to undefined means "remove it": an item never holds `key: undefined`.
@@ -347,7 +383,7 @@ export function MealFields({
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
     setOpenKeys((open) => new Set(keptKeys.flatMap((key, i) => (open.has(key) ? [nextKeys[i]] : []))));
-    removedAt.current = { row };
+    removedAt.current = drawnAt(`row:${typedKeys[row]}`);
     onItemsChange(items.filter((item) => item !== removed));
   }
 
@@ -377,6 +413,160 @@ export function MealFields({
     });
   }
 
+  /** A row typed in or answered: a bar, or open, a card (see the stylesheet's `.item`). */
+  function typedRow(item: MealItem) {
+    const row = typedItems.indexOf(item);
+    const key = typedKeys[row];
+    const index = items.indexOf(item);
+    const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
+    const hintId = `${baseId}-hint-${index}`;
+    const tagId = `${baseId}-first-${index}`;
+    const nameId = `${baseId}-name-${index}`;
+    const servedId = `${baseId}-served-${index}`;
+    const adviceId = `${baseId}-advice-${index}`;
+    const food = foodById.get(item.foodId);
+    const seed = seedById.get(item.foodId);
+    // A dictated food not saved yet has no catalog row: the noun its question was asked in.
+    const pieceName = food?.pieceName ?? seed?.pieceName ?? item.pieceName;
+    const unanswered = isUnanswered(item);
+    // Every unit that fits the food (an egg is never poured), from the catalog, else the seed,
+    // else a photo or pack product's own label; and always the row's own unit, so an old row shows it.
+    const fitFood: AmountFood = {
+      unit: food?.unit ?? seed?.unit ?? item.product?.unit,
+      gramsPerPiece: food?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.product?.gramsPerPiece ?? undefined,
+      ...(seed ? { seed: true as const } : {}),
+    };
+    const units = fittingUnits(fitFood, item.unit);
+    const gramsPerPiece = food?.gramsPerPiece ?? item.product?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.pieceGrams;
+    const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
+    const askWeight = item.unit === 'piece' && !seed && !weightKnown;
+    const asking = item.unitOpen === true || item.amountOpen === true;
+    // A row never given an amount shows no placeholder: refused, only the acceptance; not sure, says so.
+    const summary = [
+      unanswered ? 'how much?' : asking && !item.amountUnknown ? undefined : formatAmount(item, pieceName),
+      item.remembered && !unanswered ? 'same as last time' : undefined,
+      item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
+    ].filter((part) => part !== undefined).join(' · ');
+    const expanded = openKeys.has(key);
+    // The advice is the row's first hint line, under a bar as on a card: a row born of a
+    // dictation's or a photo's answer lands closed. The tag sits inside the header, whose label
+    // (its name) would leave it unsaid: said with the header, then the advice and the hint.
+    const advice = item === advised;
+    const describedBy = [
+      item.firstTry ? tagId : null,
+      advice ? adviceId : null,
+      hint ? hintId : null,
+    ].filter((id) => id !== null).join(' ');
+    // An answer keeps its row open, a row still asking included: what she ate is the next thing
+    // to say, and a row closing under the thumb hides it. It scrolls nothing.
+    const answer = (patch: Partial<MealItem>) => {
+      patchItem(index, patch);
+      if (!expanded) setOpenKeys((open) => new Set(open).add(key));
+    };
+    return (
+      // An open row is a card: dashed while it still asks how much and blocks Save, as a
+      // dictation question; solid while a settled row is edited. A closed settled row is a bar.
+      <div
+        key={`${key}/${rowsOf.get(item.foodId)}`}
+        data-entry={`row:${key}`}
+        ref={(el) => {
+          if (el) rowEls.current.set(key, el);
+          else rowEls.current.delete(key);
+        }}
+        className={styles.item}
+        data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
+        data-settling={settling.has(key) || undefined}
+        // Still asking: where a tap on the waiting Save or a pick brings focus (see EventModal),
+        // named for what it asks.
+        data-open={unanswered || undefined}
+        tabIndex={unanswered ? -1 : undefined}
+        role={unanswered ? 'group' : undefined}
+        aria-label={unanswered ? `${item.name}, how much?` : undefined}
+        aria-describedby={unanswered && describedBy ? describedBy : undefined}
+      >
+        <button
+          type="button"
+          className={styles.itemToggle}
+          aria-describedby={describedBy || undefined}
+          aria-label={`Edit ${item.name}`}
+          // Still asking, its panel shows whatever its header says: open, with nothing to close.
+          aria-expanded={expanded || unanswered}
+          onClick={() => {
+            if (unanswered) return;
+            if (!expanded) {
+              reveal.current = { key, focus: false, ring: false };
+              settle(key);
+            }
+            setOpenKeys((open) => toggled(open, key));
+          }}
+        >
+          <span className={styles.itemName}>
+            <span id={nameId}>{item.name}</span>
+            {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
+          </span>
+          <span className={styles.itemAmount}>
+            {summary}
+          </span>
+        </button>
+
+        {advice && <p id={adviceId} className={styles.foodHint}>{FIRST_TIME_ADVICE}</p>}
+        {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
+
+        {askWeight && (
+          <PieceWeightField
+            id={`${baseId}-weight-${index}`}
+            {...(item.pieceGrams !== undefined ? { initial: item.pieceGrams } : {})}
+            onWeight={(pieceGrams) => patchItem(index, { pieceGrams })}
+          />
+        )}
+
+        {/* One panel: a row that settles while open keeps its picker, and the field its focus. */}
+        {(unanswered || expanded) && (
+          <div className={styles.itemPanel}>
+            {/* Served, then what she ate of it: a count is the two together, never the amount alone. */}
+            <div className={styles.field}>
+              <span id={servedId} className={styles.label}>Served</span>
+              <AmountPicker
+                name={item.name}
+                // Heard as seen: « Kabocha Served ».
+                labelledBy={`${nameId} ${servedId}`}
+                unit={item.unitOpen ? null : item.unit}
+                quantity={asking || item.amountUnknown ? null : item.quantity}
+                units={units}
+                {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
+                {...(pieceName ? { pieceName } : {})}
+                onAmount={(quantity) => answer({ quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
+                // The parent's unit overrides the one the model gave: it is never taught to the food after this.
+                onUnit={(unit) => answer({
+                  unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
+                })}
+                // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
+                onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
+              />
+            </div>
+            <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
+              <span id={`${baseId}-acc-${index}`} className={styles.label}>She ate</span>
+              {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
+                  a double tap, or a second one to make sure, would silently record nothing. */}
+              <SegmentedControl<Acceptance | 'none'>
+                fill
+                options={ACCEPTANCES}
+                value={item.acceptance ?? 'none'}
+                onChange={(next) => answer({ acceptance: next as Acceptance })}
+                labels={ACCEPTANCE_SHORT}
+              />
+            </div>
+            {/* The card's last row, after the answers: never where its header was, which a second
+                tap of a double tap on a bar would land on. A closed bar has none: a tap opens it. */}
+            <button type="button" className={styles.itemRemove} aria-label={`Remove ${item.name}`} onClick={() => removeRow(row)}>
+              Remove
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <>
       <div className={styles.field}>
@@ -397,7 +587,10 @@ export function MealFields({
             foods={foods}
             disabled={voice.disabled}
             context={voiceContext}
-            onDraft={onVoiceDraft}
+            onDraft={(draft) => {
+              landed.current = new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? ''));
+              onVoiceDraft(draft);
+            }}
             onBusyChange={onVoiceBusyChange}
           />
         </div>
@@ -430,179 +623,54 @@ export function MealFields({
         />
       </div>
 
-      {typedItems.length > 0 && (
-        <div className={styles.itemList}>
-          {typedItems.map((item, row) => {
-            const key = typedKeys[row];
-            const index = items.indexOf(item);
-            const hint = foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true);
-            const hintId = `${baseId}-hint-${index}`;
-            const tagId = `${baseId}-first-${index}`;
-            const nameId = `${baseId}-name-${index}`;
-            const servedId = `${baseId}-served-${index}`;
-            const adviceId = `${baseId}-advice-${index}`;
-            const food = foodById.get(item.foodId);
-            const seed = seedById.get(item.foodId);
-            // A dictated food not saved yet has no catalog row: the noun its question was asked in.
-            const pieceName = food?.pieceName ?? seed?.pieceName ?? item.pieceName;
-            const unanswered = isUnanswered(item);
-            // Every unit that fits the food (an egg is never poured), from the catalog, else the seed,
-            // else a photo or pack product's own label; and always the row's own unit, so an old row shows it.
-            const fitFood: AmountFood = {
-              unit: food?.unit ?? seed?.unit ?? item.product?.unit,
-              gramsPerPiece: food?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.product?.gramsPerPiece ?? undefined,
-              ...(seed ? { seed: true as const } : {}),
-            };
-            const units = fittingUnits(fitFood, item.unit);
-            const gramsPerPiece = food?.gramsPerPiece ?? item.product?.gramsPerPiece ?? seed?.gramsPerPiece ?? item.pieceGrams;
-            const weightKnown = food?.gramsPerPiece !== undefined || item.product?.gramsPerPiece != null;
-            const askWeight = item.unit === 'piece' && !seed && !weightKnown;
-            const asking = item.unitOpen === true || item.amountOpen === true;
-            // A row never given an amount shows no placeholder: refused, only the acceptance; not sure, says so.
-            const summary = [
-              unanswered ? 'how much?' : asking && !item.amountUnknown ? undefined : formatAmount(item, pieceName),
-              item.remembered && !unanswered ? 'same as last time' : undefined,
-              item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
-            ].filter((part) => part !== undefined).join(' · ');
-            const expanded = openKeys.has(key);
-            // The advice is the row's first hint line, under a bar as on a card: a row born of a
-            // dictation's or a photo's answer lands closed. The tag sits inside the header, whose label
-            // (its name) would leave it unsaid: said with the header, then the advice and the hint.
-            const advice = item === advised;
-            const describedBy = [
-              item.firstTry ? tagId : null,
-              advice ? adviceId : null,
-              hint ? hintId : null,
-            ].filter((id) => id !== null).join(' ');
-            // An answer keeps its row open, a row still asking included: what she ate is the next thing
-            // to say, and a row closing under the thumb hides it. It scrolls nothing.
-            const answer = (patch: Partial<MealItem>) => {
-              patchItem(index, patch);
-              if (!expanded) setOpenKeys((open) => new Set(open).add(key));
-            };
-            return (
-            // An open row is a card: dashed while it still asks how much and blocks Save, as a
-            // dictation question; solid while a settled row is edited. A closed settled row is a bar.
-            <div
-              key={`${key}/${rowsOf.get(item.foodId)}`}
-              ref={(el) => {
-                if (el) rowEls.current.set(key, el);
-                else rowEls.current.delete(key);
-              }}
-              className={styles.item}
-              data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
-              data-settling={settling.has(key) || undefined}
-              // Still asking: where a tap on the waiting Save or a pick brings focus (see EventModal),
-              // named for what it asks.
-              data-open={unanswered || undefined}
-              tabIndex={unanswered ? -1 : undefined}
-              role={unanswered ? 'group' : undefined}
-              aria-label={unanswered ? `${item.name}, how much?` : undefined}
-              aria-describedby={unanswered && describedBy ? describedBy : undefined}
-            >
-              <button
-                type="button"
-                className={styles.itemToggle}
-                aria-describedby={describedBy || undefined}
-                aria-label={`Edit ${item.name}`}
-                // Still asking, its panel shows whatever its header says: open, with nothing to close.
-                aria-expanded={expanded || unanswered}
-                onClick={() => {
-                  if (unanswered) return;
-                  if (!expanded) {
-                    reveal.current = { key, focus: false, ring: false };
-                    settle(key);
-                  }
-                  setOpenKeys((open) => toggled(open, key));
-                }}
-              >
-                <span className={styles.itemName}>
-                  <span id={nameId}>{item.name}</span>
-                  {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
-                </span>
-                <span className={styles.itemAmount}>
-                  {summary}
-                </span>
-              </button>
+      {/* What the ≈ of a photo's estimates means, once, above the list that shows them. */}
+      {items.some((item) => item.scale?.estimated) && <p className={styles.linesLegend}>{LINES_LEGEND}</p>}
 
-              {advice && <p id={adviceId} className={styles.foodHint}>{FIRST_TIME_ADVICE}</p>}
-              {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
-
-              {askWeight && (
-                <PieceWeightField
-                  id={`${baseId}-weight-${index}`}
-                  {...(item.pieceGrams !== undefined ? { initial: item.pieceGrams } : {})}
-                  onWeight={(pieceGrams) => patchItem(index, { pieceGrams })}
+      {entries.length > 0 && (
+        <div ref={listRef} className={styles.itemList}>
+          {entries.map((entry) => {
+            if (entry.kind === 'row') return typedRow(entry.item);
+            if (entry.kind === 'line') {
+              const { line } = entry;
+              return (
+                <PhotoLineCard
+                  key={`line:${line.id}`}
+                  entry={`line:${line.id}`}
+                  line={line}
+                  items={items}
+                  // The same advice as a typed row's, first, said in full: a line has no tag. Every other new food
+                  // on a line still says it is one, where a typed row has its tag.
+                  hintOf={(item) => [
+                    item === advised ? FIRST_TIME_LINE_ADVICE : item.firstTry && !editing ? FIRST_TIME_LINE_TAG : null,
+                    foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true),
+                  ].filter((part) => part !== null).join(' ') || null}
+                  pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
+                  gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
+                  asked={questions}
+                  onChange={onItemsChange}
+                  onRemoved={() => {
+                    removedAt.current = drawnAt(`line:${line.id}`);
+                  }}
                 />
-              )}
-
-              {/* One panel: a row that settles while open keeps its picker, and the field its focus. */}
-              {(unanswered || expanded) && (
-                <div className={styles.itemPanel}>
-                  {/* Served, then what she ate of it: a count is the two together, never the amount alone. */}
-                  <div className={styles.field}>
-                    <span id={servedId} className={styles.label}>Served</span>
-                    <AmountPicker
-                      name={item.name}
-                      // Heard as seen: « Kabocha Served ».
-                      labelledBy={`${nameId} ${servedId}`}
-                      unit={item.unitOpen ? null : item.unit}
-                      quantity={asking || item.amountUnknown ? null : item.quantity}
-                      units={units}
-                      {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
-                      {...(pieceName ? { pieceName } : {})}
-                      onAmount={(quantity) => answer({ quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
-                      // The parent's unit overrides the one the model gave: it is never taught to the food after this.
-                      onUnit={(unit) => answer({
-                        unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
-                      })}
-                      // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
-                      onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
-                    />
-                  </div>
-                  <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
-                    <span id={`${baseId}-acc-${index}`} className={styles.label}>She ate</span>
-                    {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
-                        a double tap, or a second one to make sure, would silently record nothing. */}
-                    <SegmentedControl<Acceptance | 'none'>
-                      fill
-                      options={ACCEPTANCES}
-                      value={item.acceptance ?? 'none'}
-                      onChange={(next) => answer({ acceptance: next as Acceptance })}
-                      labels={ACCEPTANCE_SHORT}
-                    />
-                  </div>
-                  {/* The card's last row, after the answers: never where its header was, which a second
-                      tap of a double tap on a bar would land on. A closed bar has none: a tap opens it. */}
-                  <button type="button" className={styles.itemRemove} aria-label={`Remove ${item.name}`} onClick={() => removeRow(row)}>
-                    Remove
-                  </button>
-                </div>
-              )}
-            </div>
+              );
+            }
+            const { question } = entry;
+            return (
+              <VoiceQuestionCard
+                key={`q:${question.id}`}
+                entry={`q:${question.id}`}
+                question={question}
+                onAnswer={(answer) => {
+                  const at = drawnAt(`q:${question.id}`);
+                  if (answer.type === 'remove') removedAt.current = at;
+                  else answered.current = { entry: `q:${question.id}`, at };
+                  onAnswerQuestion(question.id, answer);
+                }}
+              />
             );
           })}
         </div>
       )}
-
-      <PhotoLines
-        items={items}
-        // The same advice as a typed row's, first, said in full: a line has no tag. Every other new food
-        // on a line still says it is one, where a typed row has its tag.
-        hintOf={(item) => [
-          item === advised ? FIRST_TIME_LINE_ADVICE : item.firstTry && !editing ? FIRST_TIME_LINE_TAG : null,
-          foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true),
-        ].filter((part) => part !== null).join(' ') || null}
-        pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
-        gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
-        asked={questions}
-        onChange={onItemsChange}
-        onRemoved={(line) => {
-          removedAt.current = { line };
-        }}
-      />
-
-      <VoiceQuestionList questions={questions} onAnswer={onAnswerQuestion} />
 
       {!draft ? (
         <button

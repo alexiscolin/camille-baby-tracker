@@ -1,15 +1,15 @@
-import { useId } from 'react';
 import { ACCEPTANCE_LABELS, type MealItem, type PieceName } from '../../types/food';
 import { chipsFor, formatAmount, formatQuantity, sameQuantity } from '../../utils/amount-format';
-import { photoLines, removeLine, setLine, type LineFactor, type PhotoLine } from '../../utils/photo-lines';
+import { removeLine, setLine, type LineFactor, type PhotoLine } from '../../utils/photo-lines';
 import { isUnanswered } from '../../utils/natural-unit';
 import { firstAllergenWords, questionSubject } from '../../utils/voice-meal-questions';
 import type { VoiceQuestion } from '../../types/voice-meal';
-import styles from './PhotoLines.module.css';
+import styles from './PhotoLineCard.module.css';
 
 const FRACTIONS = [0.25, 0.5, 0.75, 1, 2];
 const FRACTION_LABELS: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1: '1', 2: '×2' };
 const COUNTS = [1, 2, 3, 4];
+/** Said once above the meal's list while any line is an estimate. */
 export const LINES_LEGEND = '≈ estimated · tap to correct · Save confirms';
 /** What a pack's chips count: its containers, a jar, a pouch or a box alike. */
 const PACK_UNIT = 'Packs';
@@ -84,10 +84,14 @@ function chipsOf(line: PhotoLine, gramsPerPieceOf?: GramsPerPieceOf): Chip[] {
 }
 
 interface Props {
+  /** Its name among the meal's list entries (see MealFields). */
+  entry?: string;
+  /** The line drawn, and the whole meal it is a line of: a tap rescales its rows within it. */
+  line: PhotoLine;
   items: MealItem[];
   onChange: (items: MealItem[]) => void;
-  /** A line's Remove was tapped: where the line stood, for focus to go on from (see MealFields). */
-  onRemoved?: (line: number) => void;
+  /** Its Remove was tapped, before the line goes: for focus to go on from where it stood (see MealFields). */
+  onRemoved?: () => void;
   /** A food's advice (age floor, how to serve it), as under a row typed by hand. */
   hintOf?: (item: MealItem) => string | null;
   /** A counted food's noun (egg, mikan), as under a row typed by hand. */
@@ -99,92 +103,74 @@ interface Props {
 }
 
 /**
- * The photo's foods, one line per thing eaten — a pouch with its foods, a food, a bag — its amount
- * already chosen. One tap rescales the whole line; Save confirms what is left as it is.
+ * One thing a photo showed eaten — a pouch with its foods, a food, a bag — its amount already
+ * chosen. One tap rescales the whole line; Save confirms it as it is.
  */
-export function PhotoLines({ items, onChange, onRemoved, hintOf, pieceNameOf, gramsPerPieceOf, asked = [] }: Props) {
-  const headingId = useId();
-  const lines = photoLines(items);
-  if (lines.length === 0) return null;
-  const estimated = lines.some((line) => line.rows.some((row) => row.scale!.estimated));
-
+export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf, pieceNameOf, gramsPerPieceOf, asked = [] }: Props) {
+  const name = title(line);
+  const tap = (factor: LineFactor) => onChange(setLine(items, line.id, factor));
   return (
-    <section className={styles.lines} aria-labelledby={headingId}>
-      <div className={styles.head}>
-        <p id={headingId} className={styles.heading}>How much did she eat?</p>
-        {estimated && <p className={styles.legend}>{LINES_LEGEND}</p>}
+    // Where focus goes: a pick of a food on its own line (see MealFields; a pack's food is the
+    // pack's), and a tap on the waiting Save while a row of it still asks (see EventModal).
+    <div
+      role="group"
+      aria-label={name}
+      data-entry={entry}
+      className={styles.line}
+      tabIndex={-1}
+      data-food={line.rows[0].scale!.pack ? undefined : line.rows[0].foodId}
+      data-line={line.id}
+      data-open={line.rows.some(isUnanswered) || undefined}
+    >
+      <p className={styles.title}>{name}</p>
+      <button
+        type="button"
+        className={styles.remove}
+        onClick={() => {
+          onRemoved?.();
+          onChange(removeLine(items, line.id));
+        }}
+      >
+        Remove
+      </button>
+      <p className={styles.amounts}>{amounts(line, asked, pieceNameOf)}</p>
+      {line.rows.map((row) => {
+        const hint = hintOf?.(row);
+        if (!hint) return null;
+        return (
+          <p key={row.foodId} className={styles.hint}>
+            {/* A pack's food named first, set off as on a title: « Cabbage · First time: … ». */}
+            {line.rows[0].scale!.pack ? `${row.name} · ${hint}` : hint}
+          </p>
+        );
+      })}
+      {/* « 1 » of what? A portion and a bag say it on their amounts line; a pack, here, above its
+          chips as « Served » is above a typed row's. */}
+      {line.rows[0].scale!.pack && <p className={styles.chipsUnit}>{PACK_UNIT}</p>}
+      <div className={styles.chips}>
+        {chipsOf(line, gramsPerPieceOf).map((chip) => (
+          <button
+            key={chip.label}
+            type="button"
+            className={styles.chip}
+            aria-pressed={chip.pressed}
+            onClick={() => tap(chip.factor)}
+          >
+            {chip.label}
+          </button>
+        ))}
       </div>
-      <ul className={styles.list}>
-        {lines.map((line, at) => {
-          const name = title(line);
-          const tap = (factor: LineFactor) => onChange(setLine(items, line.id, factor));
-          return (
-            <li key={line.id}>
-              {/* Where focus goes: a pick of a food on its own line (see MealFields; a pack's food is the
-                  pack's), and a tap on the waiting Save while a row of it still asks (see EventModal). */}
-              <div
-                role="group"
-                aria-label={name}
-                className={styles.line}
-                tabIndex={-1}
-                data-food={line.rows[0].scale!.pack ? undefined : line.rows[0].foodId}
-                data-line
-                data-open={line.rows.some(isUnanswered) || undefined}
-              >
-                <p className={styles.title}>{name}</p>
-                <button
-                  type="button"
-                  className={styles.remove}
-                  onClick={() => {
-                    onRemoved?.(at);
-                    onChange(removeLine(items, line.id));
-                  }}
-                >
-                  Remove
-                </button>
-                <p className={styles.amounts}>{amounts(line, asked, pieceNameOf)}</p>
-                {line.rows.map((row) => {
-                  const hint = hintOf?.(row);
-                  if (!hint) return null;
-                  return (
-                    <p key={row.foodId} className={styles.hint}>
-                      {/* A pack's food named first, set off as on a title: « Cabbage · First time: … ». */}
-                      {line.rows[0].scale!.pack ? `${row.name} · ${hint}` : hint}
-                    </p>
-                  );
-                })}
-                {/* « 1 » of what? A portion and a bag say it on their amounts line; a pack, here, above its
-                    chips as « Served » is above a typed row's. */}
-                {line.rows[0].scale!.pack && <p className={styles.chipsUnit}>{PACK_UNIT}</p>}
-                <div className={styles.chips}>
-                  {chipsOf(line, gramsPerPieceOf).map((chip) => (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      className={styles.chip}
-                      aria-pressed={chip.pressed}
-                      onClick={() => tap(chip.factor)}
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
-                {/* An answer, not an amount: outlined, on its own row, as Not sure is in the amount picker. */}
-                <div className={styles.outcomes}>
-                  <button
-                    type="button"
-                    className={styles.outcome}
-                    aria-pressed={line.factor === 'refused'}
-                    onClick={() => tap('refused')}
-                  >
-                    Refused
-                  </button>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+      {/* An answer, not an amount: outlined, on its own row, as Not sure is in the amount picker. */}
+      <div className={styles.outcomes}>
+        <button
+          type="button"
+          className={styles.outcome}
+          aria-pressed={line.factor === 'refused'}
+          onClick={() => tap('refused')}
+        >
+          Refused
+        </button>
+      </div>
+    </div>
   );
 }

@@ -65,6 +65,14 @@ describe('toVoiceDraft', () => {
     it('should carry the transcript', () => {
       expect(toVoiceDraft(res({ transcript: 'hello' }), ctx()).transcript).toBe('hello');
     });
+    // « carrot, egg, banana »: the form draws the egg between them, as it was said.
+    it('should say how many ready rows were said before each question', () => {
+      const d = toVoiceDraft(res({ items: [
+        item(), item({ heard: 'un œuf', foodId: 'egg-whole-boiled', alternatives: ['egg-yolk'] }), item({ heard: 'banane', foodId: 'banana' }),
+      ] }), ctx());
+      expect(d.ready.map((r) => r.foodId)).toEqual(['carrot', 'banana']);
+      expect(d.questions.map((q) => q.afterRows)).toEqual([1]);
+    });
   });
 
   describe('unknown food', () => {
@@ -1848,6 +1856,15 @@ describe('toVoiceDraft for photos', () => {
       expect(yolk.pick?.choices.every((c) => c.scale === undefined)).toBe(true);
       // Asked apart from its pack, it still says which pack it is in.
       expect(yolk.pack).toEqual({ key: nameKey(POUCH), name: POUCH });
+    });
+
+    // The form draws it under its pack's line, whatever its place on the label.
+    it('should place a pack\'s question after all the pack\'s rows', () => {
+      const d = toVoiceDraft(res({ items: [
+        inPouch('卵黄', 'egg-yolk'), inPouch('にんじん', 'carrot'), inPouch('りんご', 'apple'), item({ heard: 'バナナ', foodId: 'banana', ...noAmount }),
+      ] }), lines());
+      expect(d.ready.map((r) => r.foodId)).toEqual(['carrot', 'apple', 'banana']);
+      expect(d.questions[0].afterRows).toBe(2);
     });
 
     it('should give no pack to a food eaten on its own', () => {

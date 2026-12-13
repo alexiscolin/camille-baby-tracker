@@ -153,6 +153,12 @@ export interface MealItem {
   foodUnit?: NaturalUnit;
   /** In memory only: the noun one piece of it is called, with `foodUnit` piece. Never saved on the meal. */
   pieceName?: PieceName;
+  /**
+   * In memory only: where the row stands in the meal's one list (rows, a photo's lines and open
+   * questions alike), in the order its food came; a row a question became keeps the question's.
+   * Never saved on the meal: the meal is saved in this order instead.
+   */
+  seq?: number;
 }
 
 /**

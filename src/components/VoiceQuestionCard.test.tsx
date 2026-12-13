@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { VoiceQuestionList } from './VoiceQuestionList';
+import { VoiceQuestionCard } from './VoiceQuestionCard';
 import { webkitTap } from '../../tests/webkit-tap';
-import type { FoodChoice, VoiceQuestion } from '../types/voice-meal';
+import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import type { Nutrients, ProductLabel } from '../types/food';
 
 const yolk: FoodChoice = { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', label: 'Egg yolk', seed: true };
@@ -28,7 +28,12 @@ const EGG_LINE = "« de l'œuf » — which one?";
 const KABOCHA_LINE = '« kabocha maison » — not in your list';
 const CARROT_LINE = 'Carrot · how much? heard « un peu de carotte »';
 
-describe('VoiceQuestionList', () => {
+/** Each question its own card, as the meal's list draws them (see MealFields). */
+function VoiceQuestionList({ questions, onAnswer }: { questions: VoiceQuestion[]; onAnswer: (id: string, answer: VoiceAnswer) => void }) {
+  return questions.map((q) => <VoiceQuestionCard key={q.id} question={q} onAnswer={(answer) => onAnswer(q.id, answer)} />);
+}
+
+describe('VoiceQuestionCard', () => {
   it('should render each question with its options and nothing pressed', () => {
     render(<VoiceQuestionList questions={[egg, homemade, someCarrot]} onAnswer={vi.fn()} />);
 
@@ -424,89 +429,6 @@ describe('VoiceQuestionList', () => {
       const rice: VoiceQuestion = { id: 'q-rice', heard: '米', amountOpen: true, pack: { key: 'jar', name: JAR }, pick: { kind: 'variant', choices: [mince, breast] } };
       render(<VoiceQuestionList questions={[rice]} onAnswer={vi.fn()} />);
       expect(screen.getByRole('group', { name: `« 米 » in ${JAR} · which one?` })).toBeInTheDocument();
-    });
-  });
-
-  it('should render nothing without questions', () => {
-    const { container } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('should keep each question bound to its id when one above is removed', () => {
-    const { rerender } = render(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={vi.fn()} />);
-    const carrotGroup = screen.getByRole('group', { name: CARROT_LINE });
-    rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={vi.fn()} />);
-    expect(screen.getByRole('group', { name: CARROT_LINE })).toBe(carrotGroup);
-  });
-
-  it('should move focus to the next question once one is answered', async () => {
-    const user = userEvent.setup();
-    const onAnswer = vi.fn();
-    const { rerender } = render(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={onAnswer} />);
-    await user.click(screen.getByRole('button', { name: 'Whole egg' }));
-    rerender(<VoiceQuestionList questions={[{ ...egg, pick: undefined, food: whole }, someCarrot]} onAnswer={onAnswer} />);
-    // Same question, now asking the amount: focus stays on it.
-    expect(screen.getByRole('group', { name: "Whole egg · how much? heard « de l'œuf »" })).toHaveFocus();
-
-    await user.click(within(screen.getByRole('group', { name: "Whole egg · how much? heard « de l'œuf »" })).getByRole('button', { name: '1' }));
-    rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={onAnswer} />);
-    expect(screen.getByRole('group', { name: CARROT_LINE })).toHaveFocus();
-  });
-
-  describe('when a draft adds questions', () => {
-    const scrolled = vi.fn();
-    let reducedMotion = false;
-
-    beforeEach(() => {
-      scrolled.mockReset();
-      reducedMotion = false;
-      // jsdom has neither: the card scrolled is the element scrollIntoView is called on.
-      Object.defineProperty(Element.prototype, 'scrollIntoView', {
-        configurable: true,
-        value(this: Element, options?: ScrollIntoViewOptions) { scrolled(this, options); },
-      });
-      vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query === '(prefers-reduced-motion: reduce)' }));
-    });
-
-    afterEach(() => {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-      vi.unstubAllGlobals();
-    });
-
-    it('should scroll the first new question into view, smoothly', () => {
-      const { rerender } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
-      expect(scrolled).not.toHaveBeenCalled();
-
-      rerender(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={vi.fn()} />);
-      expect(scrolled).toHaveBeenCalledTimes(1);
-      expect(scrolled).toHaveBeenCalledWith(screen.getByRole('group', { name: EGG_LINE }), { block: 'nearest', behavior: 'smooth' });
-
-      // A second dictation: its first question, not the open one above.
-      rerender(<VoiceQuestionList questions={[egg, someCarrot, homemade]} onAnswer={vi.fn()} />);
-      expect(scrolled).toHaveBeenCalledTimes(2);
-      expect(scrolled).toHaveBeenLastCalledWith(screen.getByRole('group', { name: KABOCHA_LINE }), expect.anything());
-    });
-
-    it('should not scroll when a question is answered or removed', () => {
-      const { rerender } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
-      rerender(<VoiceQuestionList questions={[egg, someCarrot]} onAnswer={vi.fn()} />);
-      scrolled.mockReset();
-
-      rerender(<VoiceQuestionList questions={[{ ...egg, pick: undefined, food: whole }, someCarrot]} onAnswer={vi.fn()} />);
-      rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={vi.fn()} />);
-      expect(scrolled).not.toHaveBeenCalled();
-    });
-
-    it('should not scroll for questions already open when the list mounts', () => {
-      render(<VoiceQuestionList questions={[egg]} onAnswer={vi.fn()} />);
-      expect(scrolled).not.toHaveBeenCalled();
-    });
-
-    it('should jump without animation when the parent asks for reduced motion', () => {
-      reducedMotion = true;
-      const { rerender } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
-      rerender(<VoiceQuestionList questions={[someCarrot]} onAnswer={vi.fn()} />);
-      expect(scrolled).toHaveBeenCalledWith(screen.getByRole('group', { name: CARROT_LINE }), { block: 'nearest', behavior: 'auto' });
     });
   });
 });

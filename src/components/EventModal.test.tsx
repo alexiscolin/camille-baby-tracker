@@ -968,6 +968,68 @@ describe('EventModal — dictating a meal', () => {
     ]);
   });
 
+  // One list, in the order the foods came: rows, a photo's lines and questions alike.
+  describe('the meal\'s one list', () => {
+    /** Each row, line or question of the list as drawn, by its name. */
+    const drawn = () => [...document.querySelector('.itemList')!.children].map((el) => {
+      const header = el.querySelector('button[aria-label^="Edit "]');
+      if (header) return header.getAttribute('aria-label')!.slice('Edit '.length);
+      const by = el.getAttribute('aria-labelledby');
+      return by ? document.getElementById(by)!.textContent : el.getAttribute('aria-label');
+    });
+    const carrotRow: MealItem = { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp', acceptance: 'all' };
+    const EGG = "« de l'œuf » — which one?";
+    const PACK = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
+    const jarApple: MealItem = { foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'all', scale: { one: 20, steps: 'fraction', estimated: true, pack: PACK } };
+
+    it('should draw a dictated question where its food was said, between the rows', () => {
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ ready: [kabochaRow, carrotRow], questions: [{ ...egg, afterRows: 1 }] });
+      expect(drawn()).toEqual(['Kabocha', EGG, 'Carrot']);
+    });
+
+    it('should draw a photo\'s line where it came, between foods typed before and after it', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[kabochaRow]} />);
+      dictate({ ready: [jarApple] });
+      await user.type(screen.getByRole('combobox'), 'carr');
+      await user.click(await screen.findByRole('option', { name: /^Carrot, boiled/ }));
+      expect(drawn()).toEqual(['Kabocha', 'Jar · 80 g', 'Carrot, boiled']);
+    });
+
+    // Answered, the question becomes its row where it stood, never at the top of the meal.
+    it('should put the row a question became in the question\'s place, and save the meal as drawn', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ ready: [kabochaRow], questions: [{ ...egg, amountOpen: false, quantity: 2, unit: 'tsp', afterRows: 0 }] });
+      expect(drawn()).toEqual([EGG, 'Kabocha']);
+      await user.click(within(screen.getByRole('group', { name: EGG })).getByRole('button', { name: 'Egg yolk' }));
+      expect(drawn()).toEqual(['Egg yolk (boiled)', 'Kabocha']);
+
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(savedRows()).toEqual([
+        { foodId: 'egg-yolk', name: 'Egg yolk (boiled)', quantity: 2, unit: 'tsp', acceptance: 'all' },
+        { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp', acceptance: 'all' },
+      ]);
+    });
+
+    it('should draw a pack\'s question under its pack\'s line', () => {
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ ready: [jarApple, kabochaRow], questions: [{ ...egg, pack: { key: 'jar', name: 'Jar' }, afterRows: 1 }] });
+      expect(drawn()).toEqual(['Jar · 80 g', "« de l'œuf » in Jar · which one?", 'Kabocha']);
+    });
+
+    // « How much did she eat? » over the photo's lines only, and the typed rows saying « Served »: one
+    // list, its ≈ explained once above it.
+    it('should explain the ≈ once above the list, with no heading of its own for a photo\'s lines', () => {
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[kabochaRow]} />);
+      dictate({ ready: [jarApple] });
+      expect(screen.queryByText('How much did she eat?')).not.toBeInTheDocument();
+      const legend = screen.getByText('≈ estimated · tap to correct · Save confirms');
+      expect(legend.compareDocumentPosition(document.querySelector('.itemList')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
   it('should block Save while questions are open and show the count', async () => {
     const user = userEvent.setup();
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
@@ -1637,14 +1699,15 @@ describe('EventModal — dictating a meal', () => {
     expect(savedRows()).toEqual([{ foodId: 'milk', name: 'Milk', quantity: 50, unit: 'ml', acceptance: 'all' }]);
   });
 
-  it('should keep focus on the questions while some are still open', async () => {
+  // The answer took its button away: focus goes to the row the question became, in its place.
+  it('should keep focus on the row a question became while others are still open', async () => {
     const user = userEvent.setup();
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
 
     dictate({ questions: [someCarrot, egg] });
     await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
 
-    expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Edit Carrot' })).toHaveFocus();
   });
 
   it('should move focus to Save when the last question is removed', async () => {

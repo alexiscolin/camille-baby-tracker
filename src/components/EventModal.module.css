@@ -487,11 +487,19 @@
   white-space: nowrap;
 }
 
+/* The meal's one list: rows, a photo's lines and open questions, in the order they came. Open rows
+   are cards: they need the air the question cards and photo lines have. */
 .itemList {
   display: flex;
   flex-direction: column;
-  /* Open rows are cards: they need the air the question cards and photo lines have. */
   gap: var(--space-sm);
+}
+
+/* What a photo line's « ≈ » means, said once above the list while any line is an estimate. */
+.linesLegend {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 /* An open row is a card: dashed while it still asks "how much?" and blocks Save, as a dictation

@@ -4,7 +4,7 @@ import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { useVoiceMeal } from '../../hooks/useVoiceMeal';
 import type { MealItem, Food, ProductLabel } from '../../types/food';
-import type { VoiceQuestion } from '../../types/voice-meal';
+import type { VoiceDraft, VoiceQuestion } from '../../types/voice-meal';
 
 type VoiceState = ReturnType<typeof useVoiceMeal>;
 type VoiceArgs = Parameters<typeof useVoiceMeal>[0];
@@ -109,6 +109,14 @@ describe('MealFields', () => {
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
 
+    it('should explain the ≈ only while something is estimated', () => {
+      const { rerender } = render(<MealFields {...base} items={[photoKabocha, pea]} />);
+      expect(screen.getByText('≈ estimated · tap to correct · Save confirms')).toBeInTheDocument();
+      rerender(<MealFields {...base} items={[{ ...photoKabocha, quantity: 15, scale: { ...photoKabocha.scale!, estimated: false } }, pea]} />);
+      expect(screen.queryByText('≈ estimated · tap to correct · Save confirms')).not.toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent('15 g');
+    });
+
     it('should say on a pack\'s line that one of its foods is asked below', () => {
       const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
       const jarKabocha: MealItem = { ...photoKabocha, scale: { ...photoKabocha.scale!, pack } };
@@ -176,6 +184,20 @@ describe('MealFields', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/emergency/i);
     expect(screen.getByRole('alert')).toHaveTextContent(/119 in Japan/);
     expect(screen.getByRole('alert')).toHaveTextContent(/(15|112) in France/);
+  });
+
+  // scrollIntoView pans the page under the sheet on iOS, and holds no tap while the form moves.
+  it('should bring the emergency note into view by scrolling the form alone', async () => {
+    const scrolls = watchScrolls();
+    try {
+      const user = userEvent.setup();
+      render(<div className={styles.scrollArea}><MealFields {...base} /></div>);
+      await user.click(screen.getByRole('button', { name: /log a reaction/i }));
+      await user.click(await screen.findByRole('button', { name: /wheezing/i }));
+      expect(scrolls.calls).toEqual([{ target: screen.getByRole('alert'), area: document.querySelector(`.${styles.scrollArea}`), options: expect.anything() }]);
+    } finally {
+      scrolls.restore();
+    }
   });
 
   it('should not warn for a local rash alone', async () => {
@@ -291,13 +313,19 @@ describe('MealFields', () => {
       expect(jarLine).not.toHaveTextContent(LINE_ADVICE);
     });
 
-    // Typed rows are drawn first: their first new food has it.
-    it('should not repeat it on a photo line once a typed food has it, only mark the line\'s food', () => {
-      render(<MealFields {...base} items={[photo({}), natto]} />);
+    // One list, in the order the foods came: the first new food drawn has it, a typed row or a line.
+    it('should not repeat it on a photo line once a typed food drawn before has it, only mark the line\'s food', () => {
+      render(<MealFields {...base} items={[natto, photo({})]} />);
       expect(toggle('Natto').parentElement).toHaveTextContent(ADVICE);
       const line = screen.getByRole('group', { name: 'Kabocha' });
       expect(line).toHaveTextContent(LINE_TAG);
       expect(line).not.toHaveTextContent(LINE_ADVICE);
+    });
+
+    it('should give it to a photo line drawn before a typed food', () => {
+      render(<MealFields {...base} items={[photo({}), natto]} />);
+      expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent(LINE_ADVICE);
+      expect(toggle('Natto').parentElement).not.toHaveTextContent(ADVICE);
     });
 
     it('should mark no food on a photo line already eaten', () => {
@@ -541,6 +569,21 @@ describe('MealFields', () => {
           expect(document.body).not.toHaveFocus();
           expect(screen.getByRole('combobox')).not.toHaveFocus();
         });
+      });
+
+      // A question is one more entry of the list: the same rule.
+      it('should focus what took a removed question\'s place, else what came before it', async () => {
+        const user = userEvent.setup();
+        const homemade: VoiceQuestion = { ...egg, id: 'q-kabocha', heard: 'kabocha maison' };
+        const Meal = () => {
+          const [questions, setQuestions] = useState([egg, homemade]);
+          return <MealFields {...base} items={[rice]} questions={questions} onAnswerQuestion={(id) => setQuestions((now) => now.filter((q) => q.id !== id))} />;
+        };
+        render(<Meal />);
+        await user.click(within(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).getByRole('button', { name: 'Remove' }));
+        expect(screen.getByRole('group', { name: '« kabocha maison » — which one?' })).toHaveFocus();
+        await user.click(within(screen.getByRole('group', { name: '« kabocha maison » — which one?' })).getByRole('button', { name: 'Remove' }));
+        expect(screen.getByRole('button', { name: 'Edit Rice' })).toHaveFocus();
       });
 
       it('should focus the first question still open when the last food goes, on a phone', async () => {
@@ -1119,6 +1162,70 @@ describe('MealFields', () => {
     expect(context.formTime).toBe('19:15');
     expect(sent).toBe(foods);
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeDisabled();
+  });
+
+  // A draft's questions often land below the fold, and Save only says how many are left.
+  describe('when a draft lands', () => {
+    let scrolls: { calls: ScrollCall[]; restore: () => void };
+    let reducedMotion = false;
+    const area = () => document.querySelector(`.${styles.scrollArea}`);
+    /** As the form holds them: a draft's rows and questions join the meal, in the form's scroll area. */
+    function DictatedMeal({ initial = [] }: { initial?: VoiceQuestion[] }) {
+      const [items, setItems] = useState<MealItem[]>([]);
+      const [questions, setQuestions] = useState<VoiceQuestion[]>(initial);
+      return (
+        <div className={styles.scrollArea}>
+          <MealFields
+            {...base} items={items} onItemsChange={setItems} questions={questions}
+            onVoiceDraft={(draft) => {
+              setItems((now) => [...now, ...draft.ready]);
+              setQuestions((now) => [...now, ...draft.questions]);
+            }}
+          />
+        </div>
+      );
+    }
+    const land = (draft: Partial<VoiceDraft>) =>
+      act(() => mockUseVoiceMeal.mock.lastCall![0].onDraft({ transcript: '', ready: [], questions: [], hints: [], ...draft }));
+
+    beforeEach(() => {
+      scrolls = watchScrolls();
+      reducedMotion = false;
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query === '(prefers-reduced-motion: reduce)' }));
+    });
+
+    afterEach(() => {
+      scrolls.restore();
+      vi.unstubAllGlobals();
+    });
+
+    it('should bring its first question into view, smoothly, scrolling the form alone', () => {
+      render(<DictatedMeal />);
+      land({ questions: [egg, { ...egg, id: 'q-egg-2' }] });
+      expect(scrolls.calls).toEqual([{
+        target: screen.getAllByRole('group', { name: "« de l'œuf » — which one?" })[0], area: area(), options: expect.objectContaining({ behavior: 'smooth' }),
+      }]);
+    });
+
+    it('should bring the first question of a second draft into view, not the one open above', () => {
+      render(<DictatedMeal initial={[egg]} />);
+      land({ questions: [{ ...egg, id: 'q-kabocha', heard: 'kabocha maison' }] });
+      expect(scrolls.calls.map((c) => c.target)).toEqual([screen.getByRole('group', { name: '« kabocha maison » — which one?' })]);
+    });
+
+    it('should bring nothing into view for rows that ask nothing, nor when nothing landed', () => {
+      render(<DictatedMeal initial={[egg]} />);
+      expect(scrolls.calls).toEqual([]);
+      land({ ready: [{ foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp', acceptance: 'all' }] });
+      expect(scrolls.calls).toEqual([]);
+    });
+
+    it('should jump without animation when the parent asks for reduced motion', () => {
+      reducedMotion = true;
+      render(<DictatedMeal />);
+      land({ questions: [egg] });
+      expect(scrolls.calls[0].options).toMatchObject({ behavior: 'auto' });
+    });
   });
 
   it('should hand a dictated draft up', () => {

@@ -26,6 +26,7 @@ import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { joinLine } from '../utils/photo-lines';
+import { inListOrder, placeDraft } from '../utils/meal-order';
 import { ring } from '../utils/ring';
 import { scrollIntoArea } from '../utils/scroll-into-area';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH, MEAL_SLOT_LABELS } from '../types/food';
@@ -199,7 +200,9 @@ export function EventModal(props: EventModalProps) {
   const slotPicked = useRef(source?.type === 'meal');
   /** The rows as the form opened them: a stored meal's are told from the parent's changes by identity (see unitsChecked). */
   const [openedItems] = useState<MealItem[]>(() => {
-    if (source?.type !== 'meal') return mode === 'add' ? props.initialItems ?? [] : [];
+    // Each row's place in the meal's one list: the order it was saved, or handed in, in.
+    const placed = (rows: MealItem[]) => rows.map((row, seq) => ({ ...row, seq }));
+    if (source?.type !== 'meal') return mode === 'add' ? placed(props.initialItems ?? []) : [];
     const items = (source as MealEvent).items;
     // On a copy the stored flag is about the original serving. Dropped so the
     // "new food" hint is re-derived from the catalog, which by now has the food.
@@ -208,9 +211,13 @@ export function EventModal(props: EventModalProps) {
       delete copy.firstTry;
       return copy;
     });
-    return kept.map(askPlaceholderUnit);
+    return placed(kept.map(askPlaceholderUnit));
   });
   const [mealItems, setMealItems] = useState<MealItem[]>(openedItems);
+  /** The next free place in the meal's one list (see MealItem.seq): every row and question takes the next one as it comes. */
+  const nextSeq = useRef(openedItems.length);
+  /** Rows the meal fields added (a food picked) take their place as they come. */
+  const placeNew = (rows: MealItem[]) => rows.map((row) => (row.seq === undefined ? { ...row, seq: nextSeq.current++ } : row));
   const [reaction, setReaction] = useState<Reaction | undefined>(
     editEvent?.type === 'meal' ? (editEvent as MealEvent).reaction : undefined,
   );
@@ -328,10 +335,15 @@ export function EventModal(props: EventModalProps) {
     if (error && errorRef.current && scrollAreaRef.current) scrollIntoArea(errorRef.current, scrollAreaRef.current, 'nearest');
   }, [error]);
 
-  /** Ready rows join the meal, questions wait under them; day, slot and time only move a new entry. */
+  /**
+   * Ready rows join the meal, questions wait among them in the order their foods were said; day,
+   * slot and time only move a new entry.
+   */
   function handleVoiceDraft(draft: VoiceDraft) {
-    setMealItems((items) => [...items, ...draft.ready]);
-    setVoiceQuestions((questions) => [...questions, ...draft.questions]);
+    const placed = placeDraft(draft, nextSeq.current);
+    nextSeq.current = placed.next;
+    setMealItems((items) => [...items, ...placed.ready]);
+    setVoiceQuestions((questions) => [...questions, ...placed.questions]);
     if (!allowSlotTime) return;
     if (draft.mealSlot) {
       slotPicked.current = true;
@@ -362,8 +374,9 @@ export function EventModal(props: EventModalProps) {
     const { done, next } = answerQuestion(question, answer);
     if (done) {
       // The food may have been typed in by hand while its question was open: never a second row.
-      // A pack's food joins its line as the line stands now.
-      setMealItems((items) => joinLine(items, done));
+      // A pack's food joins its line as the line stands now. It takes the question's place.
+      const row = { ...done, seq: question.seq ?? nextSeq.current++ };
+      setMealItems((items) => joinLine(items, row));
     }
     setVoiceQuestions((questions) => (next
       ? questions.map((q) => (q.id === id ? next : q))
@@ -417,7 +430,8 @@ export function EventModal(props: EventModalProps) {
       setError('Say how much of each food first');
       return null;
     }
-    const items = itemsWithFirstTry.slice(0, MAX_MEAL_ITEMS);
+    // Saved as its list draws it: reopened, it reads in the order it was seen.
+    const items = inListOrder(itemsWithFirstTry).slice(0, MAX_MEAL_ITEMS);
     if (items.length === 0) {
       setError('Add at least one food');
       return null;
@@ -948,7 +962,7 @@ export function EventModal(props: EventModalProps) {
                   mealSlot={mealSlot}
                   onMealSlotChange={handleMealSlotChange}
                   items={itemsWithFirstTry}
-                  onItemsChange={setMealItems}
+                  onItemsChange={(next) => setMealItems(placeNew(next))}
                   foods={foods}
                   reaction={reaction}
                   onReactionChange={setReaction}

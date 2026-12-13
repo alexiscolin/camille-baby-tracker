@@ -436,10 +436,14 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
     if (fresh.length > room) hints.add('overflow');
     const admitted = fresh.slice(0, room);
     if (admitted.length === 0) continue;
+    // A pack's rows first, then what it still asks: drawn after them, a food asked apart from its
+    // pack stays under the pack's line, wherever the label printed it. A lone item is alone.
     for (const result of admitted) {
       if (result.kind === 'row') ready.push(result.row);
-      else asked.push(result.question);
       if (result.settles !== null) settled.add(result.settles);
+    }
+    for (const result of admitted) {
+      if (result.kind === 'question') asked.push({ ...result.question, afterRows: ready.length });
     }
     // A food said explicitly, even later, leaves the choices of every question asked so far.
     const open = asked.map((question) => withoutSettled(question, settled)).filter((q) => q !== null);

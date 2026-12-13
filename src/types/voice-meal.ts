@@ -46,6 +46,10 @@ export interface VoiceQuestion {
   firstAllergens?: Allergen[];
   /** Photos only: the pack its food was read from, asked apart from the pack's line. */
   pack?: PackRef;
+  /** In the form: where it stands in the meal's one list (see MealItem.seq). */
+  seq?: number;
+  /** In a draft: how many of the draft's ready rows were said before it, the order the form keeps. */
+  afterRows?: number;
 }
 export type VoiceHint = 'reaction' | 'multiple-meals' | 'day-unclear' | 'day-changed' | 'time-rejected' | 'duplicate' | 'overflow' | 'full' | 'empty' | 'label-allergens';
 /** `labelAllergens`: allergens a label declares that no food of the meal carries (photos only). */

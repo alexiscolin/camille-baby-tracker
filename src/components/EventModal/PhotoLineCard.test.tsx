@@ -1,9 +1,16 @@
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MealItem, MealScale, PieceName, ProductLabel } from '../../types/food';
 import type { VoiceQuestion } from '../../types/voice-meal';
-import { PhotoLines } from './PhotoLines';
+import { photoLines } from '../../utils/photo-lines';
+import { PhotoLineCard } from './PhotoLineCard';
+
+/** Every photo line of a meal, each its own card, as the meal's list draws them (see MealFields). */
+function PhotoLines({ items, ...props }: Omit<ComponentProps<typeof PhotoLineCard>, 'line'>) {
+  return photoLines(items).map((line) => <PhotoLineCard key={line.id} line={line} items={items} {...props} />);
+}
 
 const POUCH = 'まるごと果実 りんご バナナ にんじん';
 const pack = (guessed = false) => ({ key: 'pouch', name: POUCH, grams: guessed ? 30 : 70, guessed });
@@ -22,7 +29,7 @@ const senbei = (piecesPerPack = 2): MealItem => ({
 const chips = (line: HTMLElement) => within(line).getAllByRole('button').filter((b) => b.textContent !== 'Remove');
 const pressed = (line: HTMLElement) => chips(line).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
 
-describe('PhotoLines', () => {
+describe('PhotoLineCard', () => {
   it('should read a counted food in its own noun', () => {
     const egg: MealItem = {
       foodId: 'egg', name: 'Egg', quantity: 1 / 3, unit: 'piece', acceptance: 'all', scale: { one: 1 / 3, steps: 'fraction', estimated: true },
@@ -114,14 +121,6 @@ describe('PhotoLines', () => {
   it('should offer a bag of more pieces than the chips count', () => {
     render(<PhotoLines items={[senbei(6)]} onChange={vi.fn()} />);
     expect(chips(screen.getByRole('group')).map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '6', 'Refused']);
-  });
-
-  it('should explain the ≈ only while something is estimated', () => {
-    const { rerender } = render(<PhotoLines items={[kabocha]} onChange={vi.fn()} />);
-    expect(screen.getByText('≈ estimated · tap to correct · Save confirms')).toBeInTheDocument();
-    rerender(<PhotoLines items={[{ ...kabocha, quantity: 15, scale: { ...kabocha.scale!, estimated: false } }]} onChange={vi.fn()} />);
-    expect(screen.queryByText('≈ estimated · tap to correct · Save confirms')).not.toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent('15 g');
   });
 
   it('should draw nothing for rows typed by hand', () => {

@@ -1,44 +1,8 @@
 /*
  * What the photos gave, settled: a solid card, where an open question is dashed. Each line's
- * amount is already chosen — the lit chip — and one tap moves the whole line.
+ * amount is already chosen — the lit chip — and one tap moves the whole line. Remove sits in the
+ * top corner, away from the chips, as on a question card.
  */
-.lines {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 var(--space-sm);
-}
-
-.heading {
-  margin: 0;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.legend {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Remove sits in the top corner, away from the chips, as on a question card. */
 .line {
   display: grid;
   grid-template-columns: 1fr auto;
