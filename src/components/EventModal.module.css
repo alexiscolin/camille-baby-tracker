@@ -544,7 +544,11 @@
   outline-offset: -2px;
 }
 
+/* Beside Remove, a name and its summary no longer fit one line: the summary goes under the name,
+   which would otherwise be squeezed into a column of one word a line. */
 .item[data-state] .itemToggle {
+  flex-wrap: wrap;
+  row-gap: var(--space-2xs);
   background: transparent;
 }
 
