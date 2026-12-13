@@ -100,7 +100,13 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
           const tap = (factor: LineFactor) => onChange(setLine(items, line.id, factor));
           return (
             <li key={line.id}>
-              <div role="group" aria-label={name} className={styles.line}>
+              {/* A food on its own line is where a pick of that food goes (see MealFields): a pack's food is the pack's. */}
+              <div
+                role="group"
+                aria-label={name}
+                className={styles.line}
+                {...(line.rows[0].scale!.pack ? {} : { 'data-food': line.rows[0].foodId, tabIndex: -1 })}
+              >
                 <p className={styles.title}>{name}</p>
                 <button type="button" className={styles.remove} onClick={() => onChange(removeLine(items, line.id))}>
                   Remove

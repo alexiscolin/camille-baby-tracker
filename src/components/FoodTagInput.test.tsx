@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Timestamp } from 'firebase/firestore';
@@ -51,25 +51,46 @@ describe('FoodTagInput', () => {
     render(<FoodTagInput items={[]} onChange={onChange} onPick={onPick} foods={foods} />);
     await user.type(screen.getByRole('combobox'), 'kab');
     await user.click(await screen.findByRole('option', { name: /Kabocha/ }));
-    expect(onPick).toHaveBeenCalledWith('kabocha');
+    expect(onPick).toHaveBeenCalledWith('kabocha', true);
     expect(onChange).toHaveBeenCalledOnce();
   });
 
-  // On a phone the keyboard covers the row just opened, whose amount is the next tap. iOS keeps the
-  // field focused when the tap lands on plain text (no focus change here, as there).
-  it('should drop the keyboard when a suggestion is tapped', async () => {
-    const user = userEvent.setup();
-    render(<FoodTagInput items={[]} onChange={vi.fn()} foods={foods} />);
-    await user.type(screen.getByRole('combobox'), 'kab');
-    fireEvent.click(await screen.findByRole('option', { name: /Kabocha/ }));
-    expect(screen.getByRole('combobox')).not.toHaveFocus();
-  });
+  // On a phone the keyboard covers the row just opened, whose amount is the next tap: the row takes
+  // focus (see MealFields), which drops it. iOS keeps the field focused when the tap lands on plain
+  // text, so the field is never left to blur by itself.
+  describe('where focus goes after a pick', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const touch = (coarse: boolean) =>
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: coarse && query === '(pointer: coarse)' }));
 
-  it('should keep the field focused when a suggestion is taken with Enter, for the next food', async () => {
-    const user = userEvent.setup();
-    render(<FoodTagInput items={[]} onChange={vi.fn()} foods={foods} />);
-    await user.type(screen.getByRole('combobox'), 'kab{Enter}');
-    expect(screen.getByRole('combobox')).toHaveFocus();
+    it('should move on from the field when a suggestion is tapped', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<FoodTagInput items={[]} onChange={vi.fn()} onPick={onPick} foods={foods} />);
+      await user.type(screen.getByRole('combobox'), 'kab');
+      fireEvent.click(await screen.findByRole('option', { name: /Kabocha/ }));
+      expect(onPick).toHaveBeenCalledWith('kabocha', true);
+    });
+
+    it('should stay in the field when a suggestion is taken with Enter at a keyboard, for the next food', async () => {
+      touch(false);
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<FoodTagInput items={[]} onChange={vi.fn()} onPick={onPick} foods={foods} />);
+      await user.type(screen.getByRole('combobox'), 'kab{Enter}');
+      expect(onPick).toHaveBeenCalledWith('kabocha', false);
+      expect(screen.getByRole('combobox')).toHaveFocus();
+    });
+
+    // The return key of a phone's keyboard: the keyboard would cover the row just opened.
+    it('should move on from the field when a suggestion is taken with Enter on a touch screen', async () => {
+      touch(true);
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<FoodTagInput items={[]} onChange={vi.fn()} onPick={onPick} foods={foods} />);
+      await user.type(screen.getByRole('combobox'), 'kab{Enter}');
+      expect(onPick).toHaveBeenCalledWith('kabocha', true);
+    });
   });
 
   describe('a food already in the meal', () => {
@@ -83,8 +104,20 @@ describe('FoodTagInput', () => {
       await user.type(screen.getByRole('combobox'), 'kab');
       await user.click(await screen.findByRole('option', { name: /Kabocha/ }));
       expect(onChange).not.toHaveBeenCalled();
-      expect(onPick).toHaveBeenCalledWith('kabocha');
+      expect(onPick).toHaveBeenCalledWith('kabocha', true);
       expect(screen.getByRole('combobox')).toHaveValue('');
+    });
+
+    // A photo's line or a dictation's question: the food is in the meal, only not as a chip.
+    it('should not be added again when it is in the meal elsewhere, only picked', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const onPick = vi.fn();
+      render(<FoodTagInput items={[]} elsewhere={['kabocha']} onChange={onChange} onPick={onPick} foods={foods} />);
+      await user.type(screen.getByRole('combobox'), 'kab');
+      await user.click(await screen.findByRole('option', { name: /Kabocha/ }));
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onPick).toHaveBeenCalledWith('kabocha', true);
     });
 
     it('should be opened when typed again by hand, never added twice', async () => {
@@ -95,7 +128,7 @@ describe('FoodTagInput', () => {
       render(<FoodTagInput items={[biscuit]} onChange={onChange} onPick={onPick} foods={foods} />);
       await user.type(screen.getByRole('combobox'), 'zzz biscuit maison{Enter}');
       expect(onChange).not.toHaveBeenCalled();
-      expect(onPick).toHaveBeenCalledWith('zzz-biscuit-maison');
+      expect(onPick).toHaveBeenCalledWith('zzz-biscuit-maison', expect.any(Boolean));
     });
   });
 

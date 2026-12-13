@@ -13,13 +13,23 @@ import styles from './FoodTagInput.module.css';
 interface FoodTagInputProps {
   items: MealItem[];
   onChange: (items: MealItem[]) => void;
-  /** The food just picked, whether added now or already in the meal: its row is the one to open. */
-  onPick?: (foodId: string) => void;
+  /**
+   * The food just picked, whether added now or already in the meal: its row is the one to open.
+   * `moveOn`: the parent is done with the field (a tap, or the return key of a phone's keyboard),
+   * so focus is to go to what opened; the keyboard would cover it. Enter at a keyboard stays, for
+   * the next food typed.
+   */
+  onPick?: (foodId: string, moveOn: boolean) => void;
+  /** Foods in the meal but not as chips (a photo's line, a dictation's question): picked, never added again. */
+  elsewhere?: readonly string[];
   foods: Food[];
   maxItems?: number;
 }
 
-export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_MEAL_ITEMS }: FoodTagInputProps) {
+/** A phone or tablet: its return key leaves a keyboard over what was just opened. */
+const touchScreen = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
+
+export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, maxItems = MAX_MEAL_ITEMS }: FoodTagInputProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
@@ -30,7 +40,6 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
   const showList = open && suggestions.length > 0;
   const atMax = items.length >= maxItems;
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   // The list lies over the fields below it: any tap or focus elsewhere closes it, and that tap
   // still lands. A tap on plain text does not blur the field on iOS, so blur alone is not enough.
@@ -51,17 +60,18 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
     onChange(items.filter((_, i) => i !== index));
   };
 
-  const commitItem = (newItem: MealItem) => {
+  const commitItem = (newItem: MealItem, moveOn: boolean) => {
     // A food is in the meal once: picked again, its row opens rather than a second one.
-    if (!items.some((item) => item.foodId === newItem.foodId)) onChange([...items, newItem]);
-    onPick?.(newItem.foodId);
+    const present = elsewhere.includes(newItem.foodId) || items.some((item) => item.foodId === newItem.foodId);
+    if (!present) onChange([...items, newItem]);
+    onPick?.(newItem.foodId, moveOn);
     setQuery('');
     setOpen(false);
     setHighlightIndex(0);
   };
 
-  const selectSuggestion = (suggestion: FoodSuggestion) => {
-    commitItem(newMealItem(suggestion, foods.find((f) => f.id === suggestion.id)?.lastAmount));
+  const selectSuggestion = (suggestion: FoodSuggestion, moveOn: boolean) => {
+    commitItem(newMealItem(suggestion, foods.find((f) => f.id === suggestion.id)?.lastAmount), moveOn);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -75,7 +85,7 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (showList) {
-        selectSuggestion(suggestions[Math.min(highlightIndex, suggestions.length - 1)]);
+        selectSuggestion(suggestions[Math.min(highlightIndex, suggestions.length - 1)], touchScreen());
         return;
       }
       // Closed by a tap outside, the field focused: show the suggestions, never pick one unseen.
@@ -86,7 +96,7 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
       const trimmed = query.trim();
       if (!trimmed) return;
       // A hand-typed food has no natural unit yet: its row asks how it is given, then how much.
-      commitItem(newMealItem({ id: slugify(trimmed), name: trimmed }));
+      commitItem(newMealItem({ id: slugify(trimmed), name: trimmed }), touchScreen());
     } else if (event.key === 'Escape') {
       setOpen(false);
     }
@@ -111,7 +121,6 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
       </div>
       {!atMax && (
         <input
-          ref={inputRef}
           type="text"
           role="combobox"
           aria-label="Add food"
@@ -141,13 +150,7 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
               aria-selected={index === highlightIndex}
               className={`${styles.option} ${index === highlightIndex ? styles.optionHighlighted : ''}`}
               onMouseEnter={() => setHighlightIndex(index)}
-              // A tap drops the keyboard, which would cover the row it opens (whose amount is the next
-              // tap): iOS keeps the field focused when the tap lands on plain text. Enter keeps it, for
-              // the next food typed.
-              onClick={() => {
-                selectSuggestion(suggestion);
-                inputRef.current?.blur();
-              }}
+              onClick={() => selectSuggestion(suggestion, true)}
             >
               <span className={styles.optionName}>{suggestion.name}</span>
               {suggestion.nameJa && <span className={styles.optionNameJa} lang="ja">{suggestion.nameJa}</span>}

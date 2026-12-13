@@ -1077,7 +1077,7 @@ describe('EventModal — dictating a meal', () => {
     let scrolls: { calls: ScrollCall[]; restore: () => void };
     let reducedMotion = false;
     const formArea = () => document.querySelector('.scrollArea');
-    const openKabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true };
+    const openKabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' };
     const kabochaCard = () => screen.getByRole('button', { name: 'Edit Kabocha' }).parentElement!;
 
     beforeEach(() => {
@@ -1716,7 +1716,7 @@ describe('EventModal — dictating a meal', () => {
   });
 
   describe('saving amounts', () => {
-    const openRow: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true };
+    const openRow: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' };
     const eggThird: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg', quantity: 1 / 3, unit: 'piece' };
     const save = async () => userEvent.setup().click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1744,7 +1744,7 @@ describe('EventModal — dictating a meal', () => {
       await user.click(blocked);
 
       expect(mockAddEvent).toHaveBeenCalledOnce();
-      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp' }]);
+      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp', acceptance: 'all' }]);
     });
 
     it('should save a refused food with no amount', async () => {
@@ -1928,14 +1928,14 @@ describe('EventModal — dictating a meal', () => {
     it('should let Not sure complete a food whose unit is asked, and learn no unit from it', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
-        initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true }]} />);
+        initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true, acceptance: 'all' }]} />);
       expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toHaveAttribute('aria-disabled', 'true');
 
       await user.click(screen.getByRole('button', { name: 'Not sure' }));
       expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', amountUnknown: true }]);
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
       expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
       expect(mockUpdateOwnFields).not.toHaveBeenCalled();
     });
@@ -1945,7 +1945,7 @@ describe('EventModal — dictating a meal', () => {
       try {
         const user = userEvent.setup();
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
-          initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true }]} />);
+          initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true, acceptance: 'all' }]} />);
         await user.click(screen.getByRole('button', { name: 'Not sure' }));
         expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
 
@@ -1954,7 +1954,7 @@ describe('EventModal — dictating a meal', () => {
         await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' }));
         await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-        expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece' }]);
+        expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all' }]);
         expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
         expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'tsp' });
       } finally {
