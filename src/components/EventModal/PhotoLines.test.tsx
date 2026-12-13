@@ -38,15 +38,18 @@ describe('PhotoLines', () => {
     expect(pressed(line)).toEqual(['1']);
   });
 
-  // « 1 » of what? A pack's chips count its containers: said once, before them.
-  it('should say what a pack line\'s chips count', () => {
+  // « 1 » of what? A pack's chips count its containers (a jar, a pouch, a box): said once, on its own
+  // line above them, as « Served » is above a typed row's.
+  it('should say what a pack line\'s chips count, above them', () => {
     render(<PhotoLines items={[...pouch(), kabocha, senbei()]} onChange={vi.fn()} />);
     const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
-    const label = within(line).getByText('Jars');
-    expect(label.compareDocumentPosition(within(line).getByRole('button', { name: '¼' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const label = within(line).getByText('Packs');
+    const quarter = within(line).getByRole('button', { name: '¼' });
+    expect(label.parentElement).not.toBe(quarter.parentElement);
+    expect(label.compareDocumentPosition(quarter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // A portion says its amount on its own line (« ≈30 g »), a bag its pieces.
-    expect(within(screen.getByRole('group', { name: 'Kabocha' })).queryByText('Jars')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Rice cracker' })).queryByText('Jars')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Kabocha' })).queryByText('Packs')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Rice cracker' })).queryByText('Packs')).not.toBeInTheDocument();
   });
 
   // Filled chips are amounts, an outlined pill is not, in every card: Refused is never one more

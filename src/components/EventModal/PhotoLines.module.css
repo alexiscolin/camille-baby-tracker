@@ -88,21 +88,23 @@
   font-size: var(--font-size-sm);
 }
 
+/* Equal chips spanning the row; on a narrow phone the ones that wrap keep a chip's width, never
+   stretched across a row of their own. */
 .chips {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
   gap: var(--space-xs);
   padding-right: var(--space-sm);
 }
 
-/* What a pack's chips count, before them, quieter than the chips. */
+/* What a pack's chips count, on its own line above them, as the « Served » label of a typed row. */
 .chipsUnit {
-  flex: none;
-  align-self: center;
-  margin-right: var(--space-2xs);
+  grid-column: 1 / -1;
+  margin: 0 0 var(--space-xs);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
+  font-weight: 500;
 }
 
 .chip,
@@ -118,10 +120,8 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-/* 16 px, as the amount picker's: the numerals inside ¼ and ⅓ stay readable. The chips share the
-   row edge to edge, as in the amount picker. */
+/* 16 px, as the amount picker's: the numerals inside ¼ and ⅓ stay readable. */
 .chip {
-  flex: 1 1 0;
   min-width: 44px;
   padding: 0 var(--space-sm);
   background: var(--color-border-light);
