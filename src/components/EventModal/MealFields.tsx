@@ -98,6 +98,24 @@ function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: num
 
 const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
 
+/** A place kept blank in the list: see MealFields' `kept`. */
+interface KeptPlace { before: string | null; height: number; label: string | null }
+
+/** What a run of places kept side by side says went there: nothing when only a card shrank there. */
+function said(labels: (string | null)[]): string | null {
+  const gone = labels.filter((label) => label !== null);
+  return gone.length > 0 ? gone.join(', ') : null;
+}
+
+/** The room a list leaves between its entries. */
+const gapIn = (list: HTMLElement) => parseFloat(getComputedStyle(list).rowGap) || 0;
+
+/** How far down `list` `el` starts; with none, where the list ends: what follows it on screen. */
+function belowIn(list: HTMLElement, el: HTMLElement | null): number {
+  const top = list.getBoundingClientRect().top;
+  return (el ? el.getBoundingClientRect().top : list.getBoundingClientRect().bottom) - top;
+}
+
 /**
  * Brings what a pick or a header opened into view, only as far as needed, by scrolling the form's
  * scroll area alone. `focus`, when given, takes focus first without the browser's own scroll, which
@@ -267,9 +285,9 @@ export function MealFields({
   /**
    * The places of the entries just removed, each kept blank before the entry that followed it
    * (`before`, null at the end), while the list holds the `count` entries left then: see keepPlaces.
-   * `label`: what went there.
+   * `label`: what went there; null where nothing went, only a card shrank (see `answeredAbove`).
    */
-  const [kept, setKept] = useState<{ places: { before: string | null; height: number; label: string }[]; count: number } | null>(null);
+  const [kept, setKept] = useState<{ places: KeptPlace[]; count: number } | null>(null);
   /**
    * A removal slid something under the finger for a second tap to take, the hold long past: what
    * followed slid up (the next line's Remove in the same corner, a unit switch), or, scrolled near
@@ -284,8 +302,8 @@ export function MealFields({
   function keepPlaces(gone: ReadonlyMap<string, string>) {
     const list = listRef.current;
     if (!list) return;
-    const places: { before: string | null; height: number; label: string }[] = [];
-    let run = null as { top: number; bottom: number; labels: string[] } | null;
+    const places: KeptPlace[] = [];
+    let run = null as { top: number; bottom: number; labels: (string | null)[] } | null;
     let removed = 0;
     for (const el of list.children) {
       if (!(el instanceof HTMLElement)) continue;
@@ -302,10 +320,10 @@ export function MealFields({
         } else run = { top: box.top, bottom: box.bottom, labels: [label] };
         continue;
       }
-      if (run) places.push({ before: key ?? null, height: run.bottom - run.top, label: run.labels.join(', ') });
+      if (run) places.push({ before: key ?? null, height: run.bottom - run.top, label: said(run.labels) });
       run = null;
     }
-    if (run) places.push({ before: null, height: run.bottom - run.top, label: run.labels.join(', ') });
+    if (run) places.push({ before: null, height: run.bottom - run.top, label: said(run.labels) });
     // Nothing drawn (no layout): nothing to keep, and a place kept for an earlier removal is never drawn again.
     if (removed === 0 || places.every((place) => place.height <= 0)) {
       setKept(null);
@@ -485,6 +503,28 @@ export function MealFields({
    * second tap to swap again. The form scrolls them back where they were, before the swap is drawn.
    */
   const swapped = useRef<{ key: string; top: number } | null>(null);
+  /**
+   * The entry that followed a question just answered, and how far down the list it stood (`below`;
+   * with none, the list's height). A card that shrinks as it becomes its row (the jar's chicken, a
+   * bar once picked; an amount said) let what followed slide up under the finger: the banana's
+   * amount, its Remove, for a second tap to take, the hold long past. What it freed is kept, blank,
+   * by the same rules as a removal's place (keepPlaces), before what is drawn: nothing went.
+   */
+  const answeredAbove = useRef<{ next: string | null; below: number } | null>(null);
+  useLayoutEffect(() => {
+    const was = answeredAbove.current;
+    answeredAbove.current = null;
+    const list = listRef.current;
+    if (!was || !list) return;
+    const next = was.next === null ? null : drawnEntries(list).find((el) => el.dataset.entry === was.next);
+    if (next === undefined) return;
+    // A place drawn between two entries brings its own gap with it.
+    const freed = was.below - belowIn(list, next) - gapIn(list);
+    if (freed <= 0) return;
+    // Beside the places still drawn, for as long as the list holds what it holds now.
+    const count = drawnEntries(list).length;
+    setKept((now) => ({ places: [...(now?.count === count ? now.places : []), { before: was.next, height: freed, label: null }], count }));
+  }, [items, questions]);
   useLayoutEffect(() => {
     const was = swapped.current;
     swapped.current = null;
@@ -804,6 +844,10 @@ export function MealFields({
           // takes no tap for a moment, whatever the answer.
           holdList();
           const at = drawnAt(`q:${question.id}`);
+          const list = listRef.current;
+          const card = drawnEntries(list).find((el) => el.dataset.entry === `q:${question.id}`);
+          const next = drawnEntries(list).find((el) => card && card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null;
+          if (answer.type !== 'remove' && list) answeredAbove.current = { next: next?.dataset.entry ?? null, below: belowIn(list, next) };
           if (answer.type === 'remove') {
             removedAt.current = at;
             keepPlaces(new Map([[`q:${question.id}`, `« ${question.heard} »`]]));
@@ -828,7 +872,7 @@ export function MealFields({
   const placesBefore = (before: string | null) => (!keeping ? [] : kept.places.flatMap((place, i) => (
     (place.before === before || (before === null && (place.before === null || !keys.includes(place.before)))) ? [
       <div key={`kept:${i}`} data-kept={i} className={styles.kept} style={{ height: place.height }}>
-        <p className={styles.keptNote}>{place.label} removed</p>
+        {place.label !== null && <p className={styles.keptNote}>{place.label} removed</p>}
       </div>,
     ] : [])));
 

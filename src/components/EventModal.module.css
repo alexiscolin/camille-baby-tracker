@@ -501,9 +501,10 @@
   gap: var(--space-sm);
 }
 
-/* The place of an entry just removed near the end of the form (see MealFields' keepPlace): blank,
-   so the finger that removed it finds nothing to tap, but for a quiet line saying what went, at its
-   bottom, where the Remove was: a tall card's top is often above the view. */
+/* The place of an entry just removed (see MealFields' keepPlaces), or what an answer that shrank its
+   card freed (answeredAbove): blank, so the finger finds nothing to tap there, but for a removal's
+   quiet line saying what went, at its bottom, where the Remove was: a tall card's top is often above
+   the view. An answer's place says nothing: nothing went. */
 .kept {
   display: flex;
   flex-direction: column;

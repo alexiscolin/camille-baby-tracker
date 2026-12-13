@@ -37,7 +37,7 @@ import stylesheet from '../EventModal.module.css?raw';
 import { isUnanswered } from '../../utils/natural-unit';
 import { placeDraft } from '../../utils/meal-order';
 import { joinLine } from '../../utils/photo-lines';
-import { splitAsked } from '../../utils/voice-meal-questions';
+import { answerQuestion, splitAsked } from '../../utils/voice-meal-questions';
 
 const foods = [{ id: 'kabocha', name: 'Kabocha', group: 'vegetable', usageCount: 1 }] as Food[];
 const base = {
@@ -518,6 +518,83 @@ describe('MealFields', () => {
       fireEvent.scroll(area());
       expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice']);
     });
+  });
+
+  // An answer redraws its question as a row, under the finger, its hold long past by a second tap
+  // at 520 ms: what that tap may take is pinned here.
+  describe('what an answer leaves under the finger', () => {
+    const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 2, unit: 'tsp', acceptance: 'all', seq: 1 };
+    const said: VoiceQuestion = { ...egg, seq: 0, amountOpen: false, quantity: 1, unit: 'tsp' };
+    /** The meal as the form keeps it: an answer takes its question's place, as EventModal does. */
+    function Answering({ question }: { question: VoiceQuestion }) {
+      const [items, setItems] = useState<MealItem[]>([rice]);
+      const [questions, setQuestions] = useState<VoiceQuestion[]>([question]);
+      return (
+        <div className={styles.scrollArea}>
+          <MealFields
+            {...base} items={items} onItemsChange={setItems} questions={questions}
+            onAnswerQuestion={(id, answer) => {
+              const { done } = answerQuestion(question, answer);
+              if (done) setItems((now) => joinLine(now, { ...done, seq: question.seq }));
+              setQuestions((now) => now.filter((q) => q.id !== id));
+            }}
+          />
+        </div>
+      );
+    }
+    const area = () => document.querySelector<HTMLElement>(`.${styles.scrollArea}`)!;
+    const list = () => [...document.querySelector(`.${styles.itemList}`)!.children] as HTMLElement[];
+    const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    /**
+     * Drawn as a phone would: the form 700 px tall, scrolled to `scrollTop` of `scrollHeight`; a question
+     * 300 px, an open card 600, a bar 100, each under the one before; on screen, the answer tapped at
+     * `finger` and, once the row is drawn, its Served and She ate fields at `served` and `ate`.
+     */
+    function layout({ scrollTop = 0, scrollHeight = 2000, finger = 150, served = 250, ate = 380 } = {}) {
+      let top = scrollTop;
+      Object.defineProperty(area(), 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+      Object.defineProperty(area(), 'clientHeight', { configurable: true, value: 700 });
+      Object.defineProperty(area(), 'scrollHeight', { configurable: true, value: scrollHeight });
+      const heightOf = (el: Element) => (el instanceof HTMLElement && el.dataset.kept !== undefined ? parseFloat(el.style.height)
+        : el.getAttribute('data-entry')?.startsWith('q:') ? 300 : el.hasAttribute('data-open') ? 600 : 100);
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this === area()) return box(0, 700);
+        if (this.classList.contains(styles.itemList)) return box(0, [...this.children].reduce((sum, el) => sum + heightOf(el), 0));
+        if (this.parentElement?.classList.contains(styles.itemList)) {
+          let at = 0;
+          for (let el = this.previousElementSibling; el; el = el.previousElementSibling) at += heightOf(el);
+          return box(at, heightOf(this));
+        }
+        if (this.closest('[data-entry^="q:"]') && this.textContent === 'Egg yolk') return box(finger, 44);
+        if (this.hasAttribute('data-amount')) return box(served, 120);
+        if (this.hasAttribute('data-ate')) return box(ate, 60);
+        return box(0, 0);
+      });
+      return () => top;
+    }
+    afterEach(() => vi.restoreAllMocks());
+    const pick = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(within(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).getByRole('button', { name: 'Egg yolk' }));
+
+    // The 300 px question becomes a 100 px bar: rice slid up 200 px, its controls under the finger.
+    it('should keep what an answer that shrinks its card freed, blank: nothing went', async () => {
+      const user = userEvent.setup();
+      render(<Answering question={said} />);
+      layout();
+      await pick(user);
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:egg-yolk', 'kept', 'row:rice']);
+      expect(list()[1]).toHaveStyle({ height: '200px' });
+      expect(list()[1]).toBeEmptyDOMElement();
+    });
+
+    it('should keep no place for an answer that grows its card', async () => {
+      const user = userEvent.setup();
+      render(<Answering question={{ ...egg, seq: 0 }} />);
+      layout();
+      await pick(user);
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:egg-yolk', 'row:rice']);
+    });
+
   });
 
   describe('removing a food', () => {
