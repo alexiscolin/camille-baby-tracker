@@ -52,3 +52,13 @@
   min-height: 44px;
   font-size: var(--font-size-sm);
 }
+
+/* Below about 340 px, five such segments at 8 px side padding outgrow the track (« Refused »
+   clipped at 320 px, the narrowest phone in use): at 4 px they fit, still on one line and shared
+   equally: the shortest about 37 px wide, every one 44 px tall. */
+@media (max-width: 359px) {
+  .fill .segmentBtn {
+    padding-left: var(--space-xs);
+    padding-right: var(--space-xs);
+  }
+}
