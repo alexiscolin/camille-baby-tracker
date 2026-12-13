@@ -189,7 +189,8 @@ describe('MealFields', () => {
     const { rerender } = render(<MealFields {...props} items={items} />);
 
     await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
-    await user.click(screen.getByRole('button', { name: /remove Rice/i }));
+    await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
     rerender(<MealFields {...props} items={onItemsChange.mock.calls[0][0]} />);
 
     expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveAttribute('aria-expanded', 'true');
@@ -205,10 +206,67 @@ describe('MealFields', () => {
     const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp' };
     const { rerender } = render(<MealFields {...base} items={[rice, natto]} onItemsChange={onItems} />);
     await user.click(screen.getByRole('button', { name: 'Edit Natto' }));
-    await user.click(screen.getByRole('button', { name: 'remove Natto' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Natto' }));
     rerender(<MealFields {...base} items={onItems.mock.lastCall![0]} onItemsChange={onItems} />);
     rerender(<MealFields {...base} items={[rice, { ...natto, quantity: 3 }]} onItemsChange={onItems} />);
     expect(screen.getByRole('button', { name: 'Edit Natto' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  // One food, one place: its row. Removing it is rare, so it lives on the open card, a 44 px target
+  // in its corner, never on a closed bar (a tap there opens it) nor as a chip above the input.
+  describe('removing a food', () => {
+    const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp', acceptance: 'all' };
+    const photoKabocha: MealItem = {
+      foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true },
+    };
+
+    it('should draw a typed food once, as its row', () => {
+      render(<MealFields {...base} items={[rice]} />);
+      expect(screen.getAllByText('Rice')).toHaveLength(1);
+    });
+
+    it('should offer Remove on an open card only, never on a closed bar', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} items={[rice]} />);
+      expect(screen.queryByRole('button', { name: /remove/i })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      expect(screen.getByRole('button', { name: 'Remove Rice' })).toHaveTextContent(/^Remove$/);
+    });
+
+    it('should offer Remove on a row still asking how much', () => {
+      render(<MealFields {...base} items={[openKabocha]} />);
+      expect(within(screen.getByRole('group', { name: 'Kabocha, how much?' })).getByRole('button', { name: 'Remove Kabocha' })).toBeInTheDocument();
+    });
+
+    it('should remove the row alone, the photo lines kept', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      render(<KeptMeal initial={[photoKabocha, rice]} onItems={onItems} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
+      expect(onItems).toHaveBeenLastCalledWith([photoKabocha]);
+      expect(screen.queryByRole('button', { name: 'Edit Rice' })).not.toBeInTheDocument();
+    });
+
+    // As on a question card: shown in the corner, reached last by keyboard and screen readers.
+    it('should come after the answers', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} items={[rice]} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      const row = screen.getByRole('button', { name: 'Edit Rice' }).parentElement!;
+      expect(row.lastElementChild).toBe(screen.getByRole('button', { name: 'Remove Rice' }));
+    });
+
+    // Refused is what she ate, said once: never also an amount.
+    it('should say Refused in what she ate alone', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} items={[rice]} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+      const row = screen.getByRole('button', { name: 'Edit Rice' }).parentElement!;
+      const refused = within(row).getAllByRole('button', { name: 'Refused' });
+      expect(refused).toHaveLength(1);
+      expect(screen.getByRole('group', { name: 'Acceptance' })).toContainElement(refused[0]);
+    });
   });
 
   // Saved before what she ate was asked: opened, it reads as not recorded, never as all.
@@ -363,7 +421,7 @@ describe('MealFields', () => {
     ];
     const { rerender } = render(<MealFields {...base} items={rows} onItemsChange={onItemsChange} />);
     await user.type(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' }), '0,');
-    await user.click(screen.getByRole('button', { name: /remove Kabocha/i }));
+    await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
     rerender(<MealFields {...base} items={onItemsChange.mock.calls.at(-1)?.[0]} onItemsChange={onItemsChange} />);
     expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveValue('');
   });
@@ -735,7 +793,8 @@ describe('MealFields', () => {
       const settled = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 1, unit: 'tsp' });
       render(<KeptMeal initial={[settled('natto', 'Natto'), settled('kabocha', 'Kabocha')]} onItems={vi.fn()} />);
       await user.click(toggle('Natto'));
-      await user.click(screen.getByRole('button', { name: 'remove Kabocha' }));
+      await user.click(toggle('Kabocha'));
+      await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
       expect(toggle('Natto')).toHaveAttribute('aria-expanded', 'true');
     });
 

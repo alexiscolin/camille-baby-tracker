@@ -477,10 +477,50 @@
 
 /* An open row is a card: dashed while it still asks "how much?" and blocks Save, as a dictation
    question; solid while a settled row is edited, as a photo line. A closed settled row stays a bar. */
+/* Its header and Remove share the first row, Remove in the corner as on a question card or a photo
+   line; everything else spans the card under them. */
 .item[data-state] {
+  display: grid;
+  grid-template-columns: 1fr auto;
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+.item[data-state] > * {
+  grid-column: 1 / -1;
+}
+
+.item[data-state] > .itemToggle {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+/* Not an answer: no fill, out of the answers' way. 44 px, 2 px off the card's corner. */
+.itemRemove {
+  grid-row: 1;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: var(--space-2xs) var(--space-2xs) 0 0;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: color var(--transition-fast);
+}
+
+.item[data-state] > .itemRemove {
+  grid-column: 2;
+}
+
+@media (hover: hover) {
+  .itemRemove:hover {
+    color: var(--color-text);
+  }
 }
 
 .item[data-state='ask'] {

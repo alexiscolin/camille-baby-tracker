@@ -772,10 +772,10 @@ describe('EventModal — duplicating an entry', () => {
       render(
         <EventModal {...baseProps} mode="add" date={new Date()} seed={makeMealEvent()} />,
       );
-      // The chip's remove button names the food it holds, so it is the one
+      // A row's header names the food it holds, so it is the one
       // unambiguous handle on "this item is in the form".
-      expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'remove Rice' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit Carrot' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit Rice' })).toBeInTheDocument();
       expect(screen.getByDisplayValue('Ate slowly')).toBeInTheDocument();
     });
 
@@ -943,7 +943,7 @@ describe('EventModal — dictating a meal', () => {
 
     dictate({ ready: [kabochaRow] });
 
-    expect(screen.getByRole('button', { name: 'remove Kabocha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(savedRows()).toEqual([
       { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp', acceptance: 'all' },
@@ -1071,7 +1071,7 @@ describe('EventModal — dictating a meal', () => {
     await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
 
     expect(screen.queryByRole('group', { name: /carotte/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Carrot' })).toBeInTheDocument();
     const save = screen.getByRole('button', { name: /^save$/i });
     expect(save).toBeEnabled();
     // The tapped answer left with its question: focus moves on to the next step, not the page.
@@ -1244,7 +1244,7 @@ describe('EventModal — dictating a meal', () => {
       twoTsp.click();
     });
 
-    expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Carrot' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
     expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
   });
@@ -1636,7 +1636,7 @@ describe('EventModal — dictating a meal', () => {
     dictate({ ready: [kabochaRow], questions: [someCarrot] });
     await user.click(within(carrotQuestion()).getByRole('button', { name: 'Remove' }));
 
-    expect(screen.queryByRole('button', { name: 'remove Carrot' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Carrot' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^save$/i })).toHaveFocus();
   });
 
@@ -1650,7 +1650,7 @@ describe('EventModal — dictating a meal', () => {
     await user.click(within(carrotQuestion()).getByRole('button', { name: '3' }));
 
     expect(screen.queryByRole('group', { name: /carotte/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'remove Carrot' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Edit Carrot' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(savedRows()).toEqual([carrot]);
   });
@@ -1715,7 +1715,7 @@ describe('EventModal — dictating a meal', () => {
       hints: ['day-changed', 'day-unclear'],
     });
 
-    expect(screen.getByRole('button', { name: 'remove Kabocha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^date$/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/time/i)).toHaveValue('18:00');
     await user.click(screen.getByRole('button', { name: /^update$/i }));
@@ -1727,7 +1727,7 @@ describe('EventModal — dictating a meal', () => {
     expect(updates.items.map((i) => i.foodId)).toEqual(['carrot', 'rice', 'kabocha']);
   });
 
-  it('should keep questions attached after a chip is removed', async () => {
+  it('should keep questions attached after a row is removed', async () => {
     const user = userEvent.setup();
     const initialItems: MealItem[] = [
       { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp' },
@@ -1736,7 +1736,8 @@ describe('EventModal — dictating a meal', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={initialItems} />);
 
     dictate({ questions: [someCarrot, egg] });
-    await user.click(screen.getByRole('button', { name: 'remove Rice' }));
+    await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
 
     await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
     const eggQuestion = screen.getByRole('group', { name: "« de l'œuf » — which one?" });

@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { X } from 'lucide-react';
 import { FOOD_SEED } from '../data/food-seed';
 import { slugify } from '../utils/slugify';
 import { rankSuggestions } from '../utils/food-search';
@@ -11,7 +10,9 @@ import type { Food, MealItem } from '../types/food';
 import styles from './FoodTagInput.module.css';
 
 interface FoodTagInputProps {
+  /** The foods already typed in: never drawn here (their rows are), only counted and kept from being added twice. */
   items: MealItem[];
+  /** `items` with a food added. */
   onChange: (items: MealItem[]) => void;
   /**
    * The food just picked, whether added now or already in the meal: its row is the one to open.
@@ -20,7 +21,7 @@ interface FoodTagInputProps {
    * the next food typed.
    */
   onPick?: (foodId: string, moveOn: boolean) => void;
-  /** Foods in the meal but not as chips (a photo's line, a dictation's question): picked, never added again. */
+  /** Foods in the meal but not typed in (a photo's line, a dictation's question): picked, never added again. */
   elsewhere?: readonly string[];
   foods: Food[];
   maxItems?: number;
@@ -55,10 +56,6 @@ export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, m
       document.removeEventListener('focusin', closeIfOutside);
     };
   }, [showList]);
-
-  const removeItem = (index: number) => {
-    onChange(items.filter((_, i) => i !== index));
-  };
 
   const commitItem = (newItem: MealItem, moveOn: boolean) => {
     // A food is in the meal once: picked again, its row opens rather than a second one.
@@ -104,21 +101,6 @@ export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, m
 
   return (
     <div ref={wrapperRef} className={styles.wrapper}>
-      <div className={styles.chips}>
-        {items.map((item, index) => (
-          <span key={`${item.foodId}-${index}`} className={styles.chip}>
-            {item.name}
-            <button
-              type="button"
-              className={styles.removeButton}
-              aria-label={`remove ${item.name}`}
-              onClick={() => removeItem(index)}
-            >
-              <X size={12} />
-            </button>
-          </span>
-        ))}
-      </div>
       {!atMax && (
         <input
           type="text"

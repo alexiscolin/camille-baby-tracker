@@ -218,7 +218,7 @@ export function MealFields({
   // Rows and open questions share the meal's 12 slots: a dictation never fills more than is
   // left, and the Foods input stops early enough for every question to still become a row.
   const freeSlots = MAX_MEAL_ITEMS - questions.length;
-  // A photo's rows are drawn as lines with chips: they are neither chips of the input nor rows to edit.
+  // A photo's rows are drawn as lines with chips: they are not rows typed in, nor rows to edit.
   const typedItems = items.filter((item) => !item.scale);
   const typedKeys = rowKeys(typedItems);
   const lineItems = items.filter((item) => item.scale);
@@ -247,6 +247,19 @@ export function MealFields({
       Object.entries({ ...items[index], ...patch }).filter(([, value]) => value !== undefined),
     ) as unknown as MealItem;
     onItemsChange(items.map((item, i) => (i === index ? merged : item)));
+  }
+
+  /**
+   * Takes a typed row out, and its key alone from the open rows, the others staying open on their own
+   * rows (a food held twice is keyed by rank, which a removal can change). A removed key would
+   * otherwise linger and open the next row of its food, a dictated one, unasked.
+   */
+  function removeRow(row: number) {
+    const removed = typedItems[row];
+    const keptKeys = typedKeys.filter((_, i) => i !== row);
+    const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
+    setOpenKeys((open) => new Set(keptKeys.flatMap((key, i) => (open.has(key) ? [nextKeys[i]] : []))));
+    onItemsChange(items.filter((item) => item !== removed));
   }
 
   function setReaction(next: Reaction | undefined) {
@@ -302,16 +315,7 @@ export function MealFields({
         <FoodTagInput
           items={typedItems}
           elsewhere={elsewhere}
-          onChange={(next) => {
-            // A removal takes the removed rows' keys alone away, the others staying open on their own
-            // rows (a food held twice is keyed by rank, which a removal can change). A removed key
-            // would otherwise linger and open the next row of its food, a dictated one, unasked.
-            if (next.length < typedItems.length) {
-              const nextKeys = rowKeys(next);
-              setOpenKeys((open) => new Set(next.flatMap((item, row) => (open.has(typedKeys[typedItems.indexOf(item)]) ? [nextKeys[row]] : []))));
-            }
-            onItemsChange([...next, ...lineItems]);
-          }}
+          onChange={(next) => onItemsChange([...next, ...lineItems])}
           onPick={(foodId, moveOn) => {
             if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
               const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
@@ -449,6 +453,14 @@ export function MealFields({
                     />
                   </div>
                 </div>
+              )}
+
+              {/* Last for keyboard and screen readers (answers first); shown in the card's top corner, as
+                  on a question card. A closed bar has none: a tap there opens it. */}
+              {(unanswered || expanded) && (
+                <button type="button" className={styles.itemRemove} aria-label={`Remove ${item.name}`} onClick={() => removeRow(row)}>
+                  Remove
+                </button>
               )}
             </div>
             );
