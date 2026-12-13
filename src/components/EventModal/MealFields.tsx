@@ -378,6 +378,10 @@ export function MealFields({
    * otherwise linger and open the next row of its food, a dictated one, unasked.
    */
   function removeRow(row: number) {
+    // What lay under the card slides up under the finger (a question's « Something else », a
+    // bar's header): the meal takes no tap for a moment, as after every removal.
+    const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
+    if (area) holdTaps(area);
     const removed = typedItems[row];
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));

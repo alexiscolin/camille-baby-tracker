@@ -1052,6 +1052,21 @@ describe('MealFields', () => {
       });
     });
 
+    // A row removed lets what is under it slide up: a question's « Something else », a bar's header.
+    it('should hold the meal for 400 ms after a row is removed', async () => {
+      const user = setup();
+      const onItems = vi.fn();
+      render(<InForm initial={[asking('kabocha', 'Kabocha'), asking('natto', 'Natto')]} onItems={onItems} />);
+      await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
+      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'natto' })]);
+      almost();
+      await expect(user.click(screen.getByRole('button', { name: 'Remove Natto' }))).rejects.toThrow(refused);
+      expect(onItems).toHaveBeenCalledTimes(1);
+      over();
+      await user.click(screen.getByRole('button', { name: 'Remove Natto' }));
+      expect(onItems).toHaveBeenLastCalledWith([]);
+    });
+
     // A line removed (a pack's foods asked apart with it) slides the next one up: its own Remove
     // sits in the same corner, under the finger.
     it('should hold the meal for 400 ms after a photo line is removed', async () => {
