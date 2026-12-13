@@ -455,6 +455,11 @@
   gap: var(--space-sm);
 }
 
+/* A row scrolled into view as it opens stops clear of the fade above Save (.stickyActions::before). */
+.item {
+  scroll-margin-block: var(--space-md);
+}
+
 /* An open row is a card: dashed while it still asks "how much?" and blocks Save, as a dictation
    question; solid while a settled row is edited, as a photo line. A closed settled row stays a bar. */
 .item[data-state] {

@@ -30,6 +30,7 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
   const showList = open && suggestions.length > 0;
   const atMax = items.length >= maxItems;
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // The list lies over the fields below it: any tap or focus elsewhere closes it, and that tap
   // still lands. A tap on plain text does not blur the field on iOS, so blur alone is not enough.
@@ -110,6 +111,7 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
       </div>
       {!atMax && (
         <input
+          ref={inputRef}
           type="text"
           role="combobox"
           aria-label="Add food"
@@ -139,7 +141,13 @@ export function FoodTagInput({ items, onChange, onPick, foods, maxItems = MAX_ME
               aria-selected={index === highlightIndex}
               className={`${styles.option} ${index === highlightIndex ? styles.optionHighlighted : ''}`}
               onMouseEnter={() => setHighlightIndex(index)}
-              onClick={() => selectSuggestion(suggestion)}
+              // A tap drops the keyboard, which would cover the row it opens (whose amount is the next
+              // tap): iOS keeps the field focused when the tap lands on plain text. Enter keeps it, for
+              // the next food typed.
+              onClick={() => {
+                selectSuggestion(suggestion);
+                inputRef.current?.blur();
+              }}
             >
               <span className={styles.optionName}>{suggestion.name}</span>
               {suggestion.nameJa && <span className={styles.optionNameJa} lang="ja">{suggestion.nameJa}</span>}

@@ -13,6 +13,7 @@ import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
 import { stageAtMonths } from '../../utils/weaning-stage';
+import { scrollBehavior } from '../../utils/reduced-motion';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
@@ -90,6 +91,16 @@ function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: num
 const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
 
 /**
+ * Brings an open row into view in the form's scroll area, clear of the fade above Save (its
+ * scroll-margin). « nearest » moves it only as far as needed, and aligns its top for a card taller
+ * than the area, as an opened row always comes from below: its header was just tapped, or it was
+ * just added under the input.
+ */
+function revealRow(row: HTMLElement | undefined) {
+  row?.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() });
+}
+
+/**
  * Each typed row's key, in order: its food, which stays with it when another row is removed or a
  * photo line changes. A meal saved before a food could be added only once may hold it twice: the
  * later row is told apart by its rank.
@@ -144,6 +155,10 @@ export function MealFields({
   const baseId = useId();
   /** The open row, by its key (see rowKeys). One at a time; an answer never closes it, only its header or another row. */
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const rowEls = useRef(new Map<string, HTMLDivElement>());
+  useEffect(() => {
+    if (expandedKey !== null) revealRow(rowEls.current.get(expandedKey));
+  }, [expandedKey]);
   // The reaction is drafted locally and mirrored up on every change, so the
   // block stays interactive regardless of when the parent re-renders.
   const [draft, setDraft] = useState<Reaction | undefined>(reaction);
@@ -256,8 +271,9 @@ export function MealFields({
             if (next.length < typedItems.length) setExpandedKey(null);
             onItemsChange([...next, ...lineItems]);
           }}
-          // A typed row's key is its food (the first of its rows): the food picked opens.
-          onPick={setExpandedKey}
+          // A typed row's key is its food (the first of its rows): the food picked opens, and when it
+          // is already the open one, the parent may have scrolled away from it.
+          onPick={(foodId) => (foodId === expandedKey ? revealRow(rowEls.current.get(foodId)) : setExpandedKey(foodId))}
           foods={foods}
           maxItems={freeSlots - lineItems.length}
         />
@@ -307,6 +323,10 @@ export function MealFields({
             // dictation question; solid while a settled row is edited. A closed settled row is a bar.
             <div
               key={key}
+              ref={(el) => {
+                if (el) rowEls.current.set(key, el);
+                else rowEls.current.delete(key);
+              }}
               className={styles.item}
               data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
             >

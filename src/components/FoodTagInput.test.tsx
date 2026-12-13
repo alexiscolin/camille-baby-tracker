@@ -55,6 +55,23 @@ describe('FoodTagInput', () => {
     expect(onChange).toHaveBeenCalledOnce();
   });
 
+  // On a phone the keyboard covers the row just opened, whose amount is the next tap. iOS keeps the
+  // field focused when the tap lands on plain text (no focus change here, as there).
+  it('should drop the keyboard when a suggestion is tapped', async () => {
+    const user = userEvent.setup();
+    render(<FoodTagInput items={[]} onChange={vi.fn()} foods={foods} />);
+    await user.type(screen.getByRole('combobox'), 'kab');
+    fireEvent.click(await screen.findByRole('option', { name: /Kabocha/ }));
+    expect(screen.getByRole('combobox')).not.toHaveFocus();
+  });
+
+  it('should keep the field focused when a suggestion is taken with Enter, for the next food', async () => {
+    const user = userEvent.setup();
+    render(<FoodTagInput items={[]} onChange={vi.fn()} foods={foods} />);
+    await user.type(screen.getByRole('combobox'), 'kab{Enter}');
+    expect(screen.getByRole('combobox')).toHaveFocus();
+  });
+
   describe('a food already in the meal', () => {
     const kabocha = { foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp' } as MealItem;
 

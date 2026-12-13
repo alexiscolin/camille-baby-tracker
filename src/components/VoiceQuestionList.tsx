@@ -5,6 +5,7 @@ import type { FoodUnit, LabelIssue, ProductLabel } from '../types/food';
 import { amountUnit } from '../utils/voice-meal-questions';
 import { fittingUnits } from '../utils/voice-meal-amount';
 import { keepFocus } from '../utils/keep-focus';
+import { scrollBehavior } from '../utils/reduced-motion';
 import { AmountPicker } from './AmountPicker';
 import { allergenLabel } from '../utils/allergens';
 import styles from './VoiceQuestionList.module.css';
@@ -140,8 +141,7 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
     if (!before) return;
     const added = questions.find((q) => !before.has(q.id) && groups.current.has(q.id));
     if (!added) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    groups.current.get(added.id)?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    groups.current.get(added.id)?.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() });
   }, [questions]);
 
   // The tapped button is gone after an answer: carry focus to the same question (now asking
