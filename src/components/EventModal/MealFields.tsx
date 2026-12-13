@@ -16,6 +16,7 @@ import { stageAtMonths } from '../../utils/weaning-stage';
 import { scrollIntoArea } from '../../utils/scroll-into-area';
 import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
+import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
@@ -117,13 +118,6 @@ function holdFocus(el: HTMLElement) {
 /** A row still asking is itself named for what it asks; a settled one opens under its header. */
 const focusTargetOf = (row: HTMLElement) =>
   row.hasAttribute('data-open') ? row : row.querySelector<HTMLElement>('button[aria-expanded]');
-
-/**
- * How long a card just opened by a tap takes no tap. Opening scrolls its bottom into view, under the
- * finger: the second tap of a double tap, 150 to 350 ms later, would land on Remove, an answer or
- * the amount field, or close the bar it opened when nothing scrolled.
- */
-const SETTLE_MS = 400;
 
 /** `keys` with `key` opened, or closed when it is open. */
 function toggled(keys: ReadonlySet<string>, key: string): ReadonlySet<string> {
@@ -240,9 +234,10 @@ export function MealFields({
    */
   const reveal = useRef<{ key: string; focus: boolean; ring: boolean } | null>(null);
   /**
-   * The cards a tap just opened (a pick, a header), which take no tap for SETTLE_MS (see the
-   * stylesheet's .item[data-settling]); never one already open. The keyboard, which nothing moves
-   * under, is never held.
+   * The cards a header tap just opened, which take no tap for SETTLE_MS (see the stylesheet's
+   * .item[data-settling]): a bar near the top, which nothing scrolls, would be closed again by the
+   * second tap of a double tap. What a scroll moves is held with the whole form (holdTaps). The
+   * keyboard, which nothing moves under, is never held.
    */
   const [settling, setSettling] = useState<ReadonlySet<string>>(() => new Set());
   const settleTimers = useRef(new Map<string, number>());
@@ -410,6 +405,10 @@ export function MealFields({
           // The food added goes last: the meal keeps its order, a photo's lines included.
           onChange={(next) => onItemsChange([...items, ...next.slice(typedItems.length)])}
           onPick={(foodId, moveOn) => {
+            // The list closes over the meal and the form goes to the food: whatever lies under the
+            // finger now, a neighbour's row included, takes no tap for a moment.
+            const area = foodsField.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
+            if (area) holdTaps(area);
             if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
               const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
                 .find((el) => el.dataset.food === foodId);
@@ -421,10 +420,7 @@ export function MealFields({
             }
             // A typed row's key is its food (the first of its rows), added now or already there; a
             // new set, so one already open is brought back into view too.
-            const at = typedKeys.indexOf(foodId);
-            const shown = at !== -1 && (openKeys.has(foodId) || isUnanswered(typedItems[at]));
-            if (!shown) settle(foodId);
-            reveal.current = { key: foodId, focus: moveOn, ring: at !== -1 };
+            reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };
             setOpenKeys(new Set([foodId]));
           }}
           foods={foods}

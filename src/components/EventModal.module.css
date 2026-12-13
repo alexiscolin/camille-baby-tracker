@@ -47,6 +47,12 @@
   padding-bottom: var(--space-md);
 }
 
+/* Just moved by script, a pick or a scroll (see holdTaps): what landed under the finger takes no
+   tap for a moment. The area itself still takes a drag, so the form scrolls as ever. */
+.scrollArea[data-settling] > * {
+  pointer-events: none;
+}
+
 /* The card a tap on the waiting Save or a pick went to: a ring that reads in both themes, the border
    left as it is, pulsing once after the scroll has settled. Held still when the system asks for less
    motion. Inside the card: the scroll area clips what lies past a full-width card's sides. Set and
@@ -539,8 +545,8 @@
   background: transparent;
 }
 
-/* Just opened (see MealFields' settle): the second tap of a double tap, landing on what the opening
-   scrolled under the finger, or on the header again, falls through the card to nothing. */
+/* Just opened by its header (see MealFields' settle): the second tap of a double tap, landing on the
+   header again or on what the opening scrolled under the finger, falls through the card to nothing. */
 .item[data-settling] {
   pointer-events: none;
 }

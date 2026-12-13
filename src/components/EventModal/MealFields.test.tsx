@@ -786,13 +786,12 @@ describe('MealFields', () => {
     expect(onItems).toHaveBeenCalledWith([{ foodId: 'kabocha', name: 'Kabocha', unit: 'tsp', acceptance: 'all', ...answer }]);
   });
 
-  // A chip of another row is not this field's: the field is left first and records its amount,
-  // whichever order the browser runs the tap in.
-  // Opening a card scrolls its bottom into view, under the finger: the second tap of a double tap (on
-  // a bar, on a food in the list) would land on Remove, an answer or the amount field. For 400 ms the
-  // card takes no tap; the keyboard, which nothing moves under, is never held.
-  describe('a card just opened', () => {
+  // What the form moves by script lands under the finger: the second tap of a double tap (on a bar, on
+  // a food in the list) would land on Remove, an answer, the amount field or a neighbour's. For 400 ms
+  // nothing moved takes a tap; the keyboard, which nothing moves under, is never held.
+  describe('a tap right after the form moved', () => {
     const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp', acceptance: 'all' };
+    const asking = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
     // The real stylesheet: a tap is refused where a browser would refuse it (pointer-events: none).
     let sheet: HTMLStyleElement;
     beforeEach(() => {
@@ -811,73 +810,157 @@ describe('MealFields', () => {
     });
     const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const refused = /pointer-events: none/;
-    const sheAte = (answer: string) => within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: answer });
-    const settle = () => act(() => vi.advanceTimersByTime(400));
+    const sheAte = (answer: string, group = screen.getByRole('group', { name: 'She ate' })) =>
+      within(group).getByRole('button', { name: answer });
+    // 399 ms, then the last one: the hold is 400 ms, neither shorter nor longer.
+    const almost = () => act(() => vi.advanceTimersByTime(399));
+    const over = () => act(() => vi.advanceTimersByTime(1));
+    /** The meal inside the form's scroll area, as in EventModal: what a pick holds. */
+    function InForm({ initial, onItems, questions = [] }: { initial: MealItem[]; onItems: (items: MealItem[]) => void; questions?: VoiceQuestion[] }) {
+      const [items, setItems] = useState(initial);
+      return (
+        <div className={styles.scrollArea}>
+          <MealFields {...base} items={items} questions={questions} onItemsChange={(next) => { onItems(next); setItems(next); }} />
+        </div>
+      );
+    }
+    const pick = async (user: ReturnType<typeof setup>, query: string, option: RegExp) => {
+      await user.type(screen.getByRole('combobox'), query);
+      await user.click(await screen.findByRole('option', { name: option }));
+    };
 
-    it('should take no tap on its answers or its Remove for 400 ms after its header opens it', async () => {
-      const user = setup();
-      const onItems = vi.fn();
-      render(<KeptMeal initial={[rice]} onItems={onItems} />);
-      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
-      await expect(user.click(screen.getByRole('button', { name: 'Remove Rice' }))).rejects.toThrow(refused);
-      await expect(user.click(sheAte('Refused'))).rejects.toThrow(refused);
-      await expect(user.click(within(screen.getByRole('group', { name: 'Rice Served' })).getByRole('textbox', { name: 'Amount' }))).rejects.toThrow(refused);
-      expect(onItems).not.toHaveBeenCalled();
+    // Its header opened it: the card alone is held, a bar near the top, which nothing scrolls,
+    // included.
+    describe('a card its header opened', () => {
+      it('should take no tap on its answers or its Remove for 400 ms', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        render(<KeptMeal initial={[rice]} onItems={onItems} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+        almost();
+        await expect(user.click(screen.getByRole('button', { name: 'Remove Rice' }))).rejects.toThrow(refused);
+        await expect(user.click(sheAte('Refused'))).rejects.toThrow(refused);
+        await expect(user.click(within(screen.getByRole('group', { name: 'Rice Served' })).getByRole('textbox', { name: 'Amount' }))).rejects.toThrow(refused);
+        expect(onItems).not.toHaveBeenCalled();
 
-      settle();
-      await user.click(sheAte('Refused'));
-      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'rice', acceptance: 'refused' })]);
-      await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
-      expect(onItems).toHaveBeenLastCalledWith([]);
+        over();
+        await user.click(sheAte('Refused'));
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'rice', acceptance: 'refused' })]);
+        await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
+        expect(onItems).toHaveBeenLastCalledWith([]);
+      });
+
+      it('should not close on a second tap of its header within 400 ms', async () => {
+        const user = setup();
+        render(<KeptMeal initial={[rice]} onItems={vi.fn()} />);
+        const header = screen.getByRole('button', { name: 'Edit Rice' });
+        await user.click(header);
+        almost();
+        await expect(user.click(header)).rejects.toThrow(refused);
+        expect(header).toHaveAttribute('aria-expanded', 'true');
+        over();
+        await user.click(header);
+        expect(header).toHaveAttribute('aria-expanded', 'false');
+      });
+
+      it('should still answer from the keyboard at once', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        render(<KeptMeal initial={[rice]} onItems={onItems} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
+        sheAte('Half').focus();
+        await user.keyboard('{Enter}');
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'rice', acceptance: 'half' })]);
+      });
     });
 
-    // A bar near the top: nothing scrolls, and the second tap lands on the header it opened.
-    it('should not close on a second tap of its header within 400 ms', async () => {
-      const user = setup();
-      render(<KeptMeal initial={[rice]} onItems={vi.fn()} />);
-      const header = screen.getByRole('button', { name: 'Edit Rice' });
-      await user.click(header);
-      await expect(user.click(header)).rejects.toThrow(refused);
-      expect(header).toHaveAttribute('aria-expanded', 'true');
-      settle();
-      await user.click(header);
-      expect(header).toHaveAttribute('aria-expanded', 'false');
-    });
+    // A pick closes the list over the meal and goes to its food, scrolling: the whole meal is held,
+    // whatever the food's row was and wherever it lies, its neighbours included.
+    describe('a pick', () => {
+      it('should hold the meal for 400 ms after a new food is picked', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        render(<InForm initial={[]} onItems={onItems} />);
+        await pick(user, 'kab', /^Kabocha/);
+        almost();
+        await expect(user.click(sheAte('Refused'))).rejects.toThrow(refused);
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', acceptance: 'all' })]);
+        over();
+        await user.click(sheAte('Refused'));
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', acceptance: 'refused' })]);
+      });
 
-    it('should take no tap on a food just picked for 400 ms', async () => {
-      const user = setup();
-      const onItems = vi.fn();
-      render(<KeptMeal initial={[]} onItems={onItems} />);
-      await user.type(screen.getByRole('combobox'), 'kab');
-      await user.click(await screen.findByRole('option', { name: /^Kabocha/ }));
-      await expect(user.click(sheAte('Refused'))).rejects.toThrow(refused);
-      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', acceptance: 'all' })]);
-      settle();
-      await user.click(sheAte('Refused'));
-      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', acceptance: 'refused' })]);
-    });
+      it('should hold the meal when a food still asking is picked again, its neighbour too', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        render(<InForm initial={[asking('kabocha', 'Kabocha'), asking('natto', 'Natto')]} onItems={onItems} />);
+        await pick(user, 'kab', /^Kabocha/);
+        const kabocha = screen.getByRole('group', { name: 'Kabocha, how much?' });
+        await expect(user.click(within(kabocha).getByRole('button', { name: 'Remove Kabocha' }))).rejects.toThrow(refused);
+        await expect(user.click(within(kabocha).getByRole('button', { name: '2' }))).rejects.toThrow(refused);
+        await expect(user.click(screen.getByRole('button', { name: 'Remove Natto' }))).rejects.toThrow(refused);
+        expect(onItems).not.toHaveBeenCalled();
+        act(() => vi.advanceTimersByTime(400));
+        await user.click(within(kabocha).getByRole('button', { name: '2' }));
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 }), expect.objectContaining({ foodId: 'natto' })]);
+      });
 
-    it('should leave a row already open as it was', async () => {
-      const user = setup();
-      const onItems = vi.fn();
-      render(<KeptMeal initial={[openKabocha]} onItems={onItems} />);
-      await user.type(screen.getByRole('combobox'), 'kab');
-      await user.click(await screen.findByRole('option', { name: /^Kabocha/ }));
-      await user.click(sheAte('Most'));
-      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', acceptance: 'most' })]);
-    });
+      // Already open, it opens nothing: the list closing and the scroll to it still move the meal.
+      it('should hold the meal when a food open on its card is picked again', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        const kabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 1, unit: 'tsp', acceptance: 'all' };
+        render(<InForm initial={[kabocha]} onItems={onItems} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+        act(() => vi.advanceTimersByTime(400));
+        await pick(user, 'kab', /^Kabocha/);
+        await expect(user.click(sheAte('Most'))).rejects.toThrow(refused);
+        act(() => vi.advanceTimersByTime(400));
+        await user.click(sheAte('Most'));
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', acceptance: 'most' })]);
+      });
 
-    it('should still answer from the keyboard at once', async () => {
-      const user = setup();
-      const onItems = vi.fn();
-      render(<KeptMeal initial={[rice]} onItems={onItems} />);
-      await user.click(screen.getByRole('button', { name: 'Edit Rice' }));
-      sheAte('Half').focus();
-      await user.keyboard('{Enter}');
-      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'rice', acceptance: 'half' })]);
+      it('should hold the meal when a photo line\'s food is picked again', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        const line: MealItem = {
+          foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true },
+        };
+        render(<InForm initial={[line]} onItems={onItems} />);
+        await pick(user, 'kab', /^Kabocha/);
+        const group = screen.getByRole('group', { name: 'Kabocha' });
+        almost();
+        await expect(user.click(within(group).getByRole('button', { name: 'Remove' }))).rejects.toThrow(refused);
+        await expect(user.click(within(group).getByRole('button', { name: '½' }))).rejects.toThrow(refused);
+        await expect(user.click(within(group).getByRole('button', { name: 'Refused' }))).rejects.toThrow(refused);
+        expect(onItems).not.toHaveBeenCalled();
+        over();
+        await user.click(within(group).getByRole('button', { name: '½' }));
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 15 })]);
+      });
+
+      it('should hold the meal when a question\'s food is picked again', async () => {
+        const user = setup();
+        const onAnswer = vi.fn();
+        render(
+          <div className={styles.scrollArea}>
+            <MealFields {...base} questions={[someCarrot]} onAnswerQuestion={onAnswer} />
+          </div>,
+        );
+        await pick(user, 'carr', /^Carrot, boiled/);
+        const question = screen.getByRole('group', { name: /^Carrot · how much\?/ });
+        await expect(user.click(within(question).getByRole('button', { name: 'Refused' }))).rejects.toThrow(refused);
+        await expect(user.click(within(question).getByRole('button', { name: 'Remove' }))).rejects.toThrow(refused);
+        expect(onAnswer).not.toHaveBeenCalled();
+        act(() => vi.advanceTimersByTime(400));
+        await user.click(within(question).getByRole('button', { name: 'Refused' }));
+        expect(onAnswer).toHaveBeenCalled();
+      });
     });
   });
 
+  // A chip of another row is not this field's: the field is left first and records its amount,
+  // whichever order the browser runs the tap in.
   describe('an amount typed in one row, then a chip of another', () => {
     const ask = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
     const riceChip = () => within(screen.getByRole('group', { name: 'Rice Served' })).getByRole('button', { name: '2' });
