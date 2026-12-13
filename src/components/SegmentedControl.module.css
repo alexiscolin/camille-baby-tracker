@@ -62,3 +62,15 @@
     padding-right: var(--space-xs);
   }
 }
+
+/* Below 340 px, on one line, « All » and « Half » shrink to about 37 px. A two-word label (« A taste »)
+   may wrap instead, inside its 44 px height: every segment keeps 44 px of width, and a one-word label
+   (« Refused ») is never cut. */
+@media (max-width: 339px) {
+  .fill .segmentBtn {
+    padding-left: var(--space-2xs);
+    padding-right: var(--space-2xs);
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
