@@ -65,10 +65,11 @@ describe('answerQuestion', () => {
     });
   });
 
-  it('should save not sure as eaten with no amount', () => {
+  // Eaten, all of it, as a typed row starts: the amount is what is not known, not what she ate.
+  it('should save not sure as eaten, all of it, with no amount', () => {
     const q: VoiceQuestion = { id: 'q6', heard: 'pea', food: pea, amountOpen: true, unit: 'ml', acceptance: 'most' };
     const { done } = answerQuestion(q, { type: 'unknown' });
-    expect(done).toEqual({ foodId: 'pea', name: 'Pea', quantity: 0, unit: 'ml', amountUnknown: true });
+    expect(done).toEqual({ foodId: 'pea', name: 'Pea', quantity: 0, unit: 'ml', acceptance: 'all', amountUnknown: true });
   });
 
   it.each([['ml', 100], ['piece', 2]] as const)('should turn an amount answer into a %s row when the question asks in it', (unit, quantity) => {
@@ -185,7 +186,7 @@ describe('answerQuestion — Refused', () => {
 
   it.each([
     ['refused', { acceptance: 'refused' as const }],
-    ['unknown', {}],
+    ['unknown', { acceptance: 'all' as const }],
   ] as const)('should keep the unit asked of a food with no known unit when %s, so the placeholder is never its unit', (type, extra) => {
     const biscuits: FoodChoice = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
     expect(answerQuestion(amountQuestion(biscuits), { type }).done)
@@ -253,7 +254,7 @@ describe('answerQuestion — how a family food is given, kept on its row', () =>
     });
 
     it.each([
-      ['unknown', {}],
+      ['unknown', { acceptance: 'all' as const }],
       ['refused', { acceptance: 'refused' as const }],
     ] as const)('should keep the unit picked on a %s row, and teach nothing from the model', (type, extra) => {
       expect(answerQuestion(asked(cakes), { type, unit: 'piece' }).done).toEqual({

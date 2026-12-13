@@ -330,12 +330,13 @@ export function MealFields({
                   {expanded && (
                     <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
                       <span id={`${baseId}-acc-${index}`} className={styles.label}>Acceptance</span>
-                      {/* Nothing chosen is "not recorded": tapping the chosen answer again clears it. */}
+                      {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
+                          a double tap, or a second one to make sure, would silently record nothing. */}
                       <SegmentedControl<Acceptance | 'none'>
                         fill
                         options={ACCEPTANCES}
                         value={item.acceptance ?? 'none'}
-                        onChange={(next) => patchItem(index, { acceptance: next === item.acceptance ? undefined : (next as Acceptance) })}
+                        onChange={(next) => patchItem(index, { acceptance: next as Acceptance })}
                         labels={ACCEPTANCE_SHORT}
                       />
                     </div>

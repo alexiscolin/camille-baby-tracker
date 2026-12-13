@@ -1328,7 +1328,7 @@ describe('toVoiceDraft', () => {
         const d = toVoiceDraft(res({ items: [newBiscuits({ quantity: null, unit: null })] }), fresh);
         const asked = answerQuestion(d.questions[0], { type: 'food', choice: addOf(d) }).next!;
         expect(answerQuestion(asked, { type: 'unknown' }).done).toEqual({
-          foodId: 'oat-biscuits', name: 'oat biscuits', quantity: 0, unit: 'piece', amountUnknown: true, foodUnit: 'piece', pieceName: BISCUIT,
+          foodId: 'oat-biscuits', name: 'oat biscuits', quantity: 0, unit: 'piece', acceptance: 'all', amountUnknown: true, foodUnit: 'piece', pieceName: BISCUIT,
         });
       });
 

@@ -1181,8 +1181,8 @@ describe('EventModal — dictating a meal', () => {
 
       expect(mockUpsertFood).toHaveBeenCalledWith('fam-1',
         expect.objectContaining({ id: 'oat-biscuits', unit: 'piece', pieceName: BISCUIT }));
-      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountUnknown: true }]);
-      expect(Object.keys(savedMeal().items[0]).sort()).toEqual(['amountUnknown', 'firstTry', 'foodId', 'name', 'quantity', 'unit']);
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', acceptance: 'all', amountUnknown: true }]);
+      expect(Object.keys(savedMeal().items[0]).sort()).toEqual(['acceptance', 'amountUnknown', 'firstTry', 'foodId', 'name', 'quantity', 'unit']);
     });
 
     // The question asked « biscuits »: the row it becomes says it too, before the food is saved.
@@ -1226,7 +1226,7 @@ describe('EventModal — dictating a meal', () => {
         await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
         await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', amountUnknown: true }]);
+        expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', acceptance: 'all', amountUnknown: true }]);
         expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cakes' }));
         expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
         expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
@@ -1621,8 +1621,9 @@ describe('EventModal — dictating a meal', () => {
     expect(mockAddEvent).toHaveBeenCalledOnce();
     const saved = savedMeal();
     expect(saved.mealSlot).toBe('lunch');
+    // Eaten, all of it, unless the parent says otherwise: the row starts there.
     expect(saved.items).toEqual([
-      expect.objectContaining({ foodId: 'kabocha', quantity: 2, unit: 'tsp' }),
+      expect.objectContaining({ foodId: 'kabocha', quantity: 2, unit: 'tsp', acceptance: 'all' }),
     ]);
     expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'kabocha' }));
     expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'kabocha', expect.anything());
@@ -1699,6 +1700,18 @@ describe('EventModal — dictating a meal', () => {
 
       expect(mockUpdateFood).toHaveBeenCalledWith('fam-1', 'egg-whole-boiled',
         { lastAmount: { quantity: 0.5, unit: 'piece', at: expect.anything() } });
+    });
+
+    // History is not rewritten: only a row added now starts as eaten, all of it.
+    it('should leave a stored row without acceptance unset when its meal is edited', async () => {
+      const user = userEvent.setup();
+      const meal = { ...makeMealEvent(), items: [eggThird] };
+      render(<EventModal {...baseProps} mode="edit" event={meal} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Whole egg' }));
+      await user.click(within(screen.getByRole('group', { name: 'Whole egg amount' })).getByRole('button', { name: '½' }));
+      await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+      expect((mockUpdateEvent.mock.calls[0][2] as SavedMeal).items[0]).not.toHaveProperty('acceptance');
     });
 
     describe('an old meal whose amount the old default invented', () => {

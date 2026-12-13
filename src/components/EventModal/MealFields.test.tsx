@@ -442,16 +442,17 @@ describe('MealFields', () => {
     expect(onItemsChange).toHaveBeenLastCalledWith([{ ...items[0], acceptance: 'half' }]);
   });
 
-  it('should leave what she ate not recorded when its answer is tapped again', async () => {
+  // A double tap, or a second one to make sure, must not silently record nothing.
+  it('should keep what she ate when its answer is tapped again', async () => {
     const user = userEvent.setup();
-    const onItemsChange = vi.fn();
-    const items = [{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp', acceptance: 'half' }] as MealItem[];
-    render(<MealFields {...base} items={items} onItemsChange={onItemsChange} />);
+    const onItems = vi.fn();
+    render(<KeptMeal initial={[{ foodId: 'kabocha', name: 'Kabocha', quantity: 2, unit: 'tsp', acceptance: 'half' }]} onItems={onItems} />);
     await user.click(screen.getByRole('button', { name: /edit kabocha/i }));
-    const half = within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'Half' });
-    expect(half).toHaveAttribute('aria-pressed', 'true');
-    await user.click(half);
-    expect(onItemsChange.mock.lastCall![0][0].acceptance).toBeUndefined();
+    const half = () => within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'Half' });
+    expect(half()).toHaveAttribute('aria-pressed', 'true');
+    await user.click(half());
+    expect(half()).toHaveAttribute('aria-pressed', 'true');
+    for (const [items] of onItems.mock.calls) expect(items[0].acceptance).toBe('half');
   });
 
   it('should keep per-item detail collapsed until the chip is tapped', async () => {

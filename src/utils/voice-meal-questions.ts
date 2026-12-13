@@ -72,13 +72,13 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
     return { done: askedRow(q.food, { ...q, acceptance: 'all' }, a.quantity, unit) };
   }
 
-  // Eaten or refused, no amount known: nothing is invented, the row says so. It is in the unit the
-  // parent picked, if any. A food of unknown unit keeps its unit asked (`tsp` is then a
-  // placeholder), so a later answer on the row asks it first.
+  // Eaten (all of it, as a typed row starts) or refused, no amount known: nothing is invented, the
+  // row says so. It is in the unit the parent picked, if any. A food of unknown unit keeps its unit
+  // asked (`tsp` is then a placeholder), so a later answer on the row asks it first.
   if (a.type === 'refused' || a.type === 'unknown') {
     if (!q.food) return { next: q };
     const unit = a.unit ?? amountUnit(q);
-    const row = askedRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : undefined }, 0, unit ?? 'tsp');
+    const row = askedRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : 'all' }, 0, unit ?? 'tsp');
     return { done: { ...row, amountUnknown: true, ...(unit ? {} : { unitOpen: true as const }) } };
   }
 

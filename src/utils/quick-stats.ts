@@ -128,8 +128,10 @@ export interface AcceptanceRate {
 
 /**
  * Share of served items actually eaten, over the items where acceptance was
- * recorded at all. The field is optional in the modal, so null — meaning "not
- * enough logged to say" — is a real answer, and a truer one than 0%.
+ * recorded at all. Older meals may carry none, so null — meaning "not enough
+ * logged to say" — is a real answer, and a truer one than 0%. A row typed
+ * today starts at « all », so this leans toward all: an untouched default
+ * counts here as an answer.
  */
 export function getAcceptanceRate(
   events: BabyEvent[],
