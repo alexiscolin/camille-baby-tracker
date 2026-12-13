@@ -309,6 +309,15 @@ describe('swapChoice', () => {
     expect(swapChoice(row({ quantity: 0, amountUnknown: true }), whole)).toMatchObject({ foodId: 'egg-whole-boiled', amountUnknown: true });
   });
 
+  // A jar's chicken swapped for another: still the jar's, its amount still not known, never asked again
+  // even when the food swapped in takes another unit.
+  it('should keep a jar food\'s amount not known, and its jar, when the variant swapped in takes another unit', () => {
+    const partOf = { key: 'jar', name: 'Jar' };
+    const swapped = swapChoice(row({ quantity: 0, amountUnknown: true, partOf }), shoyu);
+    expect(swapped).toMatchObject({ foodId: 'senbei-shoyu', amountUnknown: true, partOf });
+    expect(swapped).not.toHaveProperty('amountOpen');
+  });
+
   // 3 eggs are not 3 shoyu senbei, nor 30 strawberries 30 anything: never an amount the new food does not take.
   it('should ask the amount again, in the new food\'s own unit, when it does not fit the new food', () => {
     const swapped = swapChoice(row({ quantity: 2 }), shoyu);

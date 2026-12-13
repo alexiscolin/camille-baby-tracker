@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -35,6 +35,9 @@ import { watchScrolls, type ScrollCall } from '../../../tests/scroll-watch';
 import styles from '../EventModal.module.css';
 import stylesheet from '../EventModal.module.css?raw';
 import { isUnanswered } from '../../utils/natural-unit';
+import { placeDraft } from '../../utils/meal-order';
+import { joinLine } from '../../utils/photo-lines';
+import { splitAsked } from '../../utils/voice-meal-questions';
 
 const foods = [{ id: 'kabocha', name: 'Kabocha', group: 'vegetable', usageCount: 1 }] as Food[];
 const base = {
@@ -1237,17 +1240,25 @@ describe('MealFields', () => {
     let scrolls: { calls: ScrollCall[]; restore: () => void };
     let reducedMotion = false;
     const area = () => document.querySelector(`.${styles.scrollArea}`);
-    /** As the form holds them: a draft's rows and questions join the meal, in the form's scroll area. */
+    /**
+     * As the form holds them (see EventModal's handleVoiceDraft): a draft's rows and questions take
+     * their places, a settled food's question becomes its row asking how much, and they join the
+     * meal, in the form's scroll area.
+     */
     function DictatedMeal({ initial = [] }: { initial?: VoiceQuestion[] }) {
       const [items, setItems] = useState<MealItem[]>([]);
       const [questions, setQuestions] = useState<VoiceQuestion[]>(initial);
+      const nextSeq = useRef(0);
       return (
         <div className={styles.scrollArea}>
           <MealFields
             {...base} items={items} onItemsChange={setItems} questions={questions}
             onVoiceDraft={(draft) => {
-              setItems((now) => [...now, ...draft.ready]);
-              setQuestions((now) => [...now, ...draft.questions]);
+              const placed = placeDraft(draft, nextSeq.current);
+              nextSeq.current = placed.next;
+              const { rows, picks } = splitAsked(placed.questions);
+              setItems((now) => rows.reduce(joinLine, [...now, ...placed.ready]));
+              setQuestions((now) => [...now, ...picks]);
             }}
           />
         </div>
@@ -1273,6 +1284,20 @@ describe('MealFields', () => {
       expect(scrolls.calls).toEqual([{
         target: screen.getAllByRole('group', { name: "« de l'œuf » — which one?" })[0], area: area(), options: expect.objectContaining({ behavior: 'smooth' }),
       }]);
+    });
+
+    // What still asks is what lands to answer: a row asking how much is brought into view as a question is.
+    it('should bring a dictated row still asking how much into view', () => {
+      render(<DictatedMeal />);
+      land({ ready: [{ foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', acceptance: 'all', amountOpen: true, heard: 'un peu de carotte' }] });
+      expect(scrolls.calls.map((c) => c.target)).toEqual([screen.getByRole('group', { name: 'Carrot, how much?' })]);
+    });
+
+    it('should bring the row a settled food\'s question became into view, asking how much', () => {
+      render(<DictatedMeal />);
+      land({ questions: [{ id: 'q-kabocha', heard: 'de la kabocha', amountOpen: true, food: { foodId: 'kabocha', name: 'Kabocha', label: 'Kabocha' } }] });
+      expect(screen.queryByRole('group', { name: /which one\?$/ })).not.toBeInTheDocument();
+      expect(scrolls.calls.map((c) => c.target)).toEqual([screen.getByRole('group', { name: 'Kabocha, how much?' })]);
     });
 
     it('should bring the first question of a second draft into view, not the one open above', () => {

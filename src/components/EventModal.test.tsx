@@ -998,6 +998,16 @@ describe('EventModal — dictating a meal', () => {
       expect(drawn()).toEqual(['Kabocha', 'Jar · 80 g', 'Carrot, boiled']);
     });
 
+    // Typed after the dictation, it came after the question the dictation left open (see placeNew).
+    it('should draw a food typed after a dictation under the question it left open', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [egg] });
+      await user.type(screen.getByRole('combobox'), 'carr');
+      await user.click(await screen.findByRole('option', { name: /^Carrot, boiled/ }));
+      expect(drawn()).toEqual([EGG, 'Carrot, boiled']);
+    });
+
     // Answered, the question becomes its row where it stood, never at the top of the meal.
     it('should put the row a question became in the question\'s place, and save the meal as drawn', async () => {
       const user = userEvent.setup();
@@ -2028,6 +2038,21 @@ describe('EventModal — dictating a meal', () => {
       await user.click(screen.getByRole('button', { name: /^save$/i }));
       expect(savedRows()).toEqual([carrot]);
     });
+  });
+
+  // The answer's button is gone, and no row is new: focus goes to what took the question's place,
+  // never to the page.
+  it('should keep focus in the meal when an answer names a food already there', async () => {
+    const user = userEvent.setup();
+    const carrot: MealItem = { foodId: 'carrot', name: 'Carrot', quantity: 1, unit: 'tsp' };
+    const carrots: VoiceQuestion = {
+      id: 'q-carrots', heard: 'de la carotte', amountOpen: true,
+      pick: { kind: 'variant', choices: [{ foodId: 'carrot', name: 'Carrot', label: 'Carrot', seed: true }, { foodId: 'carrot-raw', name: 'Carrot, raw', label: 'Carrot, raw' }] },
+    };
+    render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[carrot]} />);
+    dictate({ questions: [carrots] });
+    await user.click(within(screen.getByRole('group', { name: '« de la carotte » — which one?' })).getByRole('button', { name: 'Carrot' }));
+    expect(screen.getByRole('button', { name: 'Edit Carrot' })).toHaveFocus();
   });
 
   it('should apply slot and time from a draft when adding', async () => {

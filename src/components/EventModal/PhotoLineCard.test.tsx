@@ -142,10 +142,12 @@ describe('PhotoLineCard', () => {
       pick: { kind: 'variant', choices: [{ foodId: 'chicken-mince-cooked', name: 'Chicken mince', label: 'Chicken mince' }] },
     };
     const rice: VoiceQuestion = { ...chicken, id: 'q-rice', heard: '米', firstAllergens: undefined };
-    const elsewhere: VoiceQuestion = { ...chicken, id: 'q-other', pack: { key: 'other', name: 'Other jar' } };
+    // Its own allergen: were it said on this pouch's line, its words would show (the chicken's would not).
+    const elsewhere: VoiceQuestion = { ...chicken, id: 'q-other', heard: '鮭', firstAllergens: ['salmon'], pack: { key: 'other', name: 'Other jar' } };
     render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} asked={[chicken, rice, elsewhere]} />);
     expect(screen.getByRole('group', { name: `${POUCH} · 70 g` }))
       .toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g · Chicken: first time, confirm below · « 米 »: confirm below');
+    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).not.toHaveTextContent(/salmon/i);
     expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('confirm');
   });
 
