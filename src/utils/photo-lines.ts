@@ -1,4 +1,4 @@
-import type { MealItem, MealScale } from '../types/food';
+import type { MealItem, MealScale, PackRef } from '../types/food';
 
 /**
  * Where a row stands in the meal: its food, or for a pack's row that food within that pack, so a
@@ -125,6 +125,14 @@ export function setLine(items: MealItem[], id: string, factor: LineFactor): Meal
       scale: { ...item.scale!, estimated: false },
     } : item;
   });
+}
+
+/**
+ * A pack refused: she ate none of it, so none of its foods asked apart is asked (nor recorded) while
+ * it is; eaten again, they are asked again.
+ */
+export function isRefusedPack(pack: PackRef | undefined, items: MealItem[]): boolean {
+  return pack !== undefined && items.some((i) => i.scale?.pack?.key === pack.key && i.acceptance === 'refused');
 }
 
 /** A line goes with the foods asked apart from it: they were only ever read as part of it. */

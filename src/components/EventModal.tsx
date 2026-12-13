@@ -25,7 +25,7 @@ import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TS
 import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion, splitAsked } from '../utils/voice-meal-questions';
-import { joinLine } from '../utils/photo-lines';
+import { isRefusedPack, joinLine } from '../utils/photo-lines';
 import { inListOrder, placeDraft } from '../utils/meal-order';
 import { ring } from '../utils/ring';
 import { scrollIntoArea } from '../utils/scroll-into-area';
@@ -223,6 +223,9 @@ export function EventModal(props: EventModalProps) {
   );
   /** Foods a dictation could not settle. Form state only: never saved, and Save waits for them. */
   const [voiceQuestions, setVoiceQuestions] = useState<VoiceQuestion[]>([]);
+  // A refused pack's foods asked apart wait for nothing: she ate none of it, and Save records none of
+  // them. Eaten again, the pack's questions are asked again.
+  const askedQuestions = voiceQuestions.filter((q) => !isRefusedPack(q.pack, mealItems));
   /** Set once a dictation named another day, or one it could not tell: the parent must see it. */
   const [showDayField, setShowDayField] = useState(false);
   /** A dictation is recording or analysing: saving now would leave its foods behind. */
@@ -413,7 +416,7 @@ export function EventModal(props: EventModalProps) {
    */
   async function prepareMeal(eventDate: Date) {
     // Save goes to an open one instead (handleSave); an unanswered food must never be dropped silently.
-    if (voiceQuestions.length > 0) {
+    if (askedQuestions.length > 0) {
       setError('Answer the open questions first');
       return null;
     }
@@ -583,7 +586,7 @@ export function EventModal(props: EventModalProps) {
     if (openQuestions > 0) {
       // A row of a photo's line, or a question with nothing to show, has no card to go to: say why.
       const shown = showFirstOpen(scrollAreaRef.current);
-      setError(shown ? '' : voiceQuestions.length > 0 ? 'Answer the open questions first' : 'Say how much of each food first');
+      setError(shown ? '' : askedQuestions.length > 0 ? 'Answer the open questions first' : 'Say how much of each food first');
       return;
     }
     saveInFlight.current = true;
@@ -815,7 +818,7 @@ export function EventModal(props: EventModalProps) {
     : mode === 'edit' ? `Edit ${MEAL_SLOT_LABELS[mealSlot].toLowerCase()}` : 'Log a meal';
   // Open dictation questions and rows still asking "how much?": both block Save the same way.
   const openAmounts = selectedType === 'meal' ? mealItems.filter(isUnanswered).length : 0;
-  const openQuestions = selectedType === 'meal' ? voiceQuestions.length + openAmounts : 0;
+  const openQuestions = selectedType === 'meal' ? askedQuestions.length + openAmounts : 0;
   const dictating = selectedType === 'meal' && voiceBusy !== null;
   // Save blocked for a reason its label names: keep that label readable.
   const saveBlocked = !saving && (dictating || openQuestions > 0);

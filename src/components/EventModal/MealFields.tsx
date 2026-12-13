@@ -18,7 +18,7 @@ import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
 import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
-import { lineKey } from '../../utils/photo-lines';
+import { isRefusedPack, lineKey } from '../../utils/photo-lines';
 import { mealEntries } from '../../utils/meal-order';
 import { swapChoice } from '../../utils/voice-meal-questions';
 import { labelLines } from '../../utils/label-lines';
@@ -730,6 +730,7 @@ export function MealFields({
                 key={`q:${question.id}`}
                 entry={`q:${question.id}`}
                 question={question}
+                packRefused={isRefusedPack(question.pack, items)}
                 onAnswer={(answer) => {
                   // Its card becomes a row, or goes: what lies under the finger changes, so the meal
                   // takes no tap for a moment, whatever the answer.

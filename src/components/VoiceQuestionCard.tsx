@@ -12,18 +12,21 @@ import styles from './VoiceQuestionCard.module.css';
  * parent's own words. A pack's food names its pack first (« Chicken in 鶏肉と野菜のおかゆ »): it is
  * asked apart from the pack's line.
  */
-function questionLine(q: VoiceQuestion): ReactNode {
+function questionLine(q: VoiceQuestion, packRefused: boolean): ReactNode {
   if (!q.pick) return null;
   const heard = `« ${q.heard} »`;
   const first = firstAllergenWords(q);
   const which = first ? `first time with ${first}: which one?` : q.pick.kind === 'variant' ? 'which one?' : 'not in your list';
   const line = q.pack ? `${questionSubject(q)} in ${q.pack.name} · ${which}`
     : first ? `F${which.slice(1)}` : `${heard} — ${which}`;
-  if (!first) return line;
+  // Its pack refused, she ate none of it: why it waits for nothing, said with the question.
+  const refused = packRefused && q.pack ? <span className={styles.heard}>Not asked: {q.pack.name} refused</span> : null;
+  if (!first && !refused) return line;
   return (
     <span>
       {line}{' '}
-      <span className={styles.heard}>heard {heard}</span>
+      {first && <span className={styles.heard}>heard {heard}</span>}
+      {refused}
     </span>
   );
 }
@@ -32,6 +35,8 @@ interface VoiceQuestionCardProps {
   /** Its name among the meal's list entries (see MealFields). */
   entry?: string;
   question: VoiceQuestion;
+  /** Its pack refused (see isRefusedPack): it asks nothing, and Save does not wait for it. */
+  packRefused?: boolean;
   onAnswer: (answer: VoiceAnswer) => void;
 }
 
@@ -39,9 +44,9 @@ interface VoiceQuestionCardProps {
  * An open question from a dictation or a photo, one entry of the meal's list (see MealFields).
  * Plain buttons: nothing is pre-selected, one tap answers.
  */
-export function VoiceQuestionCard({ entry, question: q, onAnswer }: VoiceQuestionCardProps) {
+export function VoiceQuestionCard({ entry, question: q, packRefused = false, onAnswer }: VoiceQuestionCardProps) {
   const lineId = useId();
-  const line = questionLine(q);
+  const line = questionLine(q, packRefused);
   if (!line || !q.pick) return null;
   const product = q.pick.choices.find((c) => c.product);
   const facts = product?.product ? labelLines(product.product) : [];
@@ -53,7 +58,7 @@ export function VoiceQuestionCard({ entry, question: q, onAnswer }: VoiceQuestio
       data-entry={entry}
       tabIndex={-1}
       // Still asking: where a tap on the waiting Save brings focus (see EventModal).
-      data-open
+      data-open={!packRefused || undefined}
       className={styles.question}
     >
       <p id={lineId} className={styles.line}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MealItem, MealScale } from '../types/food';
-import { foodIdOf, joinLine, lineKey, photoLines, removeLine, setLine } from './photo-lines';
+import { foodIdOf, isRefusedPack, joinLine, lineKey, photoLines, removeLine, setLine } from './photo-lines';
 
 const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
 const inPouch = (foodId: string, one: number, factor = 1, over: Partial<MealItem> = {}, scale: Partial<MealScale> = {}): MealItem => ({
@@ -84,6 +84,14 @@ describe('a row part of a pack', () => {
 
   it('should go with its pack', () => {
     expect(removeLine([inPouch('apple', 35), chicken(), plain('rice')], 'pack|pouch')).toEqual([plain('rice')]);
+  });
+
+  it('should tell a refused pack, by its key alone', () => {
+    const refused = setLine([inPouch('apple', 35)], 'pack|pouch', 'refused');
+    expect(isRefusedPack({ key: 'pouch', name: 'Pouch' }, refused)).toBe(true);
+    expect(isRefusedPack({ key: 'pouch', name: 'Pouch' }, [inPouch('apple', 35)])).toBe(false);
+    expect(isRefusedPack({ key: 'jar', name: 'Jar' }, refused)).toBe(false);
+    expect(isRefusedPack(undefined, refused)).toBe(false);
   });
 
   it('should not draw a line of its own', () => {

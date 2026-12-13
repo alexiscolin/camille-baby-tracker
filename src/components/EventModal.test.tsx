@@ -1166,6 +1166,23 @@ describe('EventModal — dictating a meal', () => {
         });
       });
 
+      // She ate none of a refused jar: its chicken is not asked, nor recorded, until the jar is eaten again.
+      it('should not hold Save on its question while its jar is refused, and record nothing of it', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate({ ready: [jarApple], questions: [chicken] });
+        const jar = () => within(screen.getByRole('group', { name: 'Jar · 80 g' }));
+        expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeInTheDocument();
+        await user.click(jar().getByRole('button', { name: 'Refused' }));
+        expect(screen.getByRole('group', { name: CHICKEN })).toHaveTextContent('Not asked: Jar refused');
+        expect(screen.getByRole('group', { name: CHICKEN })).not.toHaveAttribute('data-open');
+        await user.click(jar().getByRole('button', { name: '1' }));
+        expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeInTheDocument();
+        await user.click(jar().getByRole('button', { name: 'Refused' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+        expect(savedRows()).toEqual([{ foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'refused' }]);
+      });
+
       // Asked only as the jar's: a jar removed takes its question too, never a first chicken
       // confirmed later for a jar she did not have, nor Save left waiting on it.
       it('should take its open question with its jar', async () => {
