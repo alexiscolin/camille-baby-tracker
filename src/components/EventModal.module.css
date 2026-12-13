@@ -475,6 +475,12 @@
   font-size: var(--font-size-sm);
 }
 
+/* A dictated name the list does not have yet, said after it: quieter than the name it qualifies. */
+.newFood {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
 /* A food she has never had, said on its own row, after its name; the open card's advice says what
    to do. The strong green: --color-meal on --color-meal-bg is 2.1:1. */
 .firstTimeTag {

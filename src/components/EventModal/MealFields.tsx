@@ -443,6 +443,9 @@ export function MealFields({
     // Every other food in the meal: a variant already there is not offered again.
     const taken = new Set(items.filter((i) => i !== item).map((i) => i.foodId));
     const seed = seedById.get(item.foodId);
+    // A name the model wrote, for a food the list does not have yet: created on Save. Said before the
+    // amount is tapped, which confirms it.
+    const newFood = item.heard !== undefined && !food && !seed;
     // A dictated food not saved yet has no catalog row: the noun its question was asked in.
     const pieceName = food?.pieceName ?? seed?.pieceName ?? item.pieceName;
     const unanswered = isUnanswered(item);
@@ -502,7 +505,7 @@ export function MealFields({
         data-open={unanswered || undefined}
         tabIndex={unanswered ? -1 : undefined}
         role={unanswered ? 'group' : undefined}
-        aria-label={unanswered ? `${item.name}, how much?` : undefined}
+        aria-label={unanswered ? `${item.name}${newFood ? ', new food' : ''}, how much?` : undefined}
         aria-describedby={unanswered && describedBy ? describedBy : undefined}
       >
         <button
@@ -523,6 +526,7 @@ export function MealFields({
         >
           <span className={styles.itemName}>
             <span id={nameId}>{item.name}</span>
+            {newFood && <span className={styles.newFood}>· new food</span>}
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
           <span className={styles.itemAmount}>

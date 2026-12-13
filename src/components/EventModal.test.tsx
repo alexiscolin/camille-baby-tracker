@@ -1332,7 +1332,8 @@ describe('EventModal — dictating a meal', () => {
     expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
   });
 
-  it('should create a food added as new from a question', async () => {
+  // « Add “Kabocha maison” » alone only confirmed a name the row shows: the amount tapped confirms it.
+  it('should create a food not in the list once its amount is tapped, with no Add first', async () => {
     const user = userEvent.setup();
     const homemade: VoiceQuestion = {
       id: 'q-kabocha',
@@ -1346,9 +1347,9 @@ describe('EventModal — dictating a meal', () => {
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
 
     dictate({ questions: [homemade] });
-    const question = screen.getByRole('group', { name: '« kabocha maison » — not in your list' });
-    await user.click(within(question).getByRole('button', { name: 'Add “Kabocha maison”' }));
-    const amount = screen.getByRole('group', { name: 'Kabocha maison, how much?' });
+    expect(screen.queryByRole('button', { name: 'Add “Kabocha maison”' })).not.toBeInTheDocument();
+    const amount = screen.getByRole('group', { name: 'Kabocha maison, new food, how much?' });
+    expect(amount).toHaveTextContent('heard « kabocha maison »');
     await user.click(within(amount).getByRole('button', { name: 'Spoons' }));
     await user.click(within(amount).getByRole('button', { name: '1' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
@@ -1382,11 +1383,9 @@ describe('EventModal — dictating a meal', () => {
     /** The row the food's amount is asked on, as a food typed in. */
     const amountQuestion = () => screen.getByRole('group', { name: /, how much\?$/ });
 
-    async function addOatBiscuits(user: ReturnType<typeof userEvent.setup>) {
+    function addOatBiscuits() {
       dictate(draftOf([said({})]));
-      await user.click(within(screen.getByRole('group', { name: "« des biscuits à l'avoine » — not in your list" }))
-        .getByRole('button', { name: 'Add “Oat biscuits”' }));
-      // Asked in biscuits at once: never « Pieces / Spoons / ml » first.
+      // Offered alone, it is its row at once. Asked in biscuits: never « Pieces / Spoons / ml » first.
       expect(within(amountQuestion()).queryByRole('button', { name: 'Pieces' })).not.toBeInTheDocument();
       // The field reads « __ biscuits », and biscuits is the unit lit among the model's.
       expect(within(amountQuestion()).getByRole('textbox', { name: 'Amount' }).parentElement).toHaveTextContent(/^biscuits$/);
@@ -1397,7 +1396,7 @@ describe('EventModal — dictating a meal', () => {
     it('should create a new food counted in its own noun, and save none of it on the meal', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
-      await addOatBiscuits(user);
+      addOatBiscuits();
       await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1411,7 +1410,7 @@ describe('EventModal — dictating a meal', () => {
     it('should create it counted in its noun when the parent is not sure how much', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
-      await addOatBiscuits(user);
+      addOatBiscuits();
       await user.click(within(amountQuestion()).getByRole('button', { name: 'Not sure' }));
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1425,7 +1424,7 @@ describe('EventModal — dictating a meal', () => {
     it('should name the pieces of the new food on its row', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
-      await addOatBiscuits(user);
+      addOatBiscuits();
       await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
 
       expect(screen.getByRole('button', { name: 'Edit Oat biscuits' })).toHaveTextContent('2 biscuits');
@@ -1433,11 +1432,8 @@ describe('EventModal — dictating a meal', () => {
 
     // « des galettes de riz », spooned by the model: its row offers every unit that fits, and the parent's wins.
     describe('a model unit the parent corrects on its row', () => {
-      const CAKES = "« des galettes de riz » — not in your list";
-
       async function addRiceCakesInPieces(user: ReturnType<typeof userEvent.setup>) {
         dictate(draftOf([said({ heard: 'des galettes de riz', newFoodName: 'Rice cakes', foodUnit: 'tsp', pieceName: null })]));
-        await user.click(within(screen.getByRole('group', { name: CAKES })).getByRole('button', { name: 'Add “Rice cakes”' }));
         const units = within(within(amountQuestion()).getByRole('group', { name: 'Unit' }));
         expect(units.getByRole('button', { name: 'tsp' })).toHaveAttribute('aria-pressed', 'true');
         await user.click(units.getByRole('button', { name: 'pieces' }));
@@ -1483,7 +1479,7 @@ describe('EventModal — dictating a meal', () => {
     it('should drop the model unit once the parent switches the row to another unit', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
-      await addOatBiscuits(user);
+      addOatBiscuits();
       await user.click(within(amountQuestion()).getByRole('button', { name: '2' }));
 
       // Answered, the row stays open: the unit is corrected there.
@@ -1615,10 +1611,11 @@ describe('EventModal — dictating a meal', () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
       dictate({ questions: [asked(product)] });
-      const question = screen.getByRole('group', { name: '« りんごハイハイン » — not in your list' });
-      await user.click(within(question).getByRole('button', { name: `Add “${NAME}”` }));
-      // Then how much she ate, in the unit its label counts it in.
-      // A label with no unit asks how it is given first.
+      // Offered alone, it lands as its row: what the pack gives is checked there, and the amount
+      // tapped confirms it, in the unit its label counts it in. A label with no unit asks how it is
+      // given first.
+      const row = screen.getByRole('group', { name: `${NAME}, new food, how much?` });
+      expect(within(row).getByText(/^(Label allergens|Allergen list not on the photos)/)).toBeInTheDocument();
       const counted = product.unit === 'ml' ? '50' : product.unit === 'piece' && product.gramsPerPiece !== null ? '1' : '1';
       if (!product.unit) await user.click(screen.getByRole('button', { name: 'Spoons' }));
       await user.click(screen.getByRole('button', { name: answer ?? counted }));

@@ -100,14 +100,37 @@ export function askRow(q: VoiceQuestion & { food: FoodChoice }, choices?: FoodCh
 }
 
 /**
+ * The row a food picked on a question asks its amount on: in the unit said when it fits the food,
+ * else in its natural unit (a senbei in pieces). An amount said is asked again: never kept unchecked.
+ */
+function pickedRow(q: VoiceQuestion, choice: FoodChoice, choices?: FoodChoice[]): MealItem {
+  const asked: VoiceQuestion & { food: FoodChoice } = { ...q, food: choice };
+  const unit = askedUnit(q.unit, choice);
+  if (unit) asked.unit = unit;
+  else delete asked.unit;
+  return askRow(asked, choices);
+}
+
+/**
+ * A new food offered alone (« Add “Rice cakes” »), that does not join a photo line: its Add only
+ * confirmed a name the row shows before its amount is tapped, and that tap confirms it instead.
+ */
+function onlyNewFood(q: VoiceQuestion): FoodChoice | null {
+  const [only, ...others] = q.pick?.kind === 'unknown' ? q.pick.choices : [];
+  return only?.isNew && others.length === 0 && !only.scale ? only : null;
+}
+
+/**
  * A draft's questions as the form keeps them: a food already settled asks only how much, on its own
- * row (askRow); a food still to pick stays a question.
+ * row (askRow), as does a new food offered alone; a food still to pick stays a question.
  */
 export function splitAsked(questions: VoiceQuestion[]): { rows: MealItem[]; picks: VoiceQuestion[] } {
   const rows: MealItem[] = [];
   const picks: VoiceQuestion[] = [];
   for (const q of questions) {
+    const only = onlyNewFood(q);
     if (q.food && !q.pick) rows.push(askRow({ ...q, food: q.food }));
+    else if (only) rows.push(pickedRow(q, only));
     else picks.push(q);
   }
   return { rows, picks };
@@ -155,10 +178,5 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   // A new row: what was heard, else eaten, all of it.
   if (kept) return { done: toRow(a.choice, { ...q, acceptance: q.acceptance ?? 'all' }, kept.quantity, kept.unit) };
   if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
-  // In the unit said when it fits the picked food, else in its natural unit (a senbei in pieces).
-  const asked: VoiceQuestion & { food: FoodChoice } = { ...q, food: a.choice };
-  const unit = askedUnit(q.unit, a.choice);
-  if (unit) asked.unit = unit;
-  else delete asked.unit;
-  return { done: askRow(asked, q.pick.choices) };
+  return { done: pickedRow(q, a.choice, q.pick.choices) };
 }

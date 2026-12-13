@@ -202,6 +202,43 @@ describe('splitAsked', () => {
     const pick = foodQuestion({ seq: 2 });
     expect(splitAsked([amount, pick])).toEqual({ rows: [askRow({ ...amount, food: amount.food! })], picks: [pick] });
   });
+
+  // « Add “Rice cakes” » alone only confirmed the name, which the row shows before its amount is tapped.
+  describe('a new food that is the only answer', () => {
+    const cakes: FoodChoice = { foodId: 'rice-cakes', name: 'Rice cakes', label: 'Add “Rice cakes”', isNew: true, unit: 'piece' };
+    const unknown = (choices: FoodChoice[], over: Partial<VoiceQuestion> = {}): VoiceQuestion => ({
+      id: 'qn', heard: 'des galettes de riz', amountOpen: true, pick: { kind: 'unknown', choices }, seq: 5, ...over,
+    });
+
+    it('should land as its row, asking how much in its unit', () => {
+      expect(splitAsked([unknown([cakes])])).toEqual({
+        rows: [{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', acceptance: 'all', amountOpen: true, heard: 'des galettes de riz', seq: 5, foodUnit: 'piece' }],
+        picks: [],
+      });
+    });
+
+    // The tap on the amount is the confirmation: an amount said is asked again, in the unit said.
+    it('should still ask the amount said, so a tap confirms the food', () => {
+      const { rows } = splitAsked([unknown([cakes], { amountOpen: false, quantity: 2, unit: 'piece' })]);
+      expect(rows[0]).toMatchObject({ quantity: 0, unit: 'piece', amountOpen: true });
+    });
+
+    it('should keep a question with another food offered beside the new one', () => {
+      const q = unknown([carrot, cakes]);
+      expect(splitAsked([q]).picks).toEqual([q]);
+    });
+
+    it('should keep a question whose only answer is a food of the list', () => {
+      const q = unknown([carrot]);
+      expect(splitAsked([q]).picks).toEqual([q]);
+    });
+
+    // A photo's product joins a line at an estimate: that is a confirmation the parent gives with a tap.
+    it('should keep a question whose new food would join a photo line', () => {
+      const q = unknown([{ ...cakes, scale: { one: 1, steps: 'count', estimated: true } }]);
+      expect(splitAsked([q]).picks).toEqual([q]);
+    });
+  });
 });
 
 // The variants a pick offered stay on its row: a wrong one is swapped in place.
