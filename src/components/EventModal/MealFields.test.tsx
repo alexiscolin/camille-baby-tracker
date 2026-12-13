@@ -49,6 +49,7 @@ const base = {
   reaction: undefined,
   onReactionChange: vi.fn(),
   questions: [] as VoiceQuestion[],
+  onPackRemoved: vi.fn(),
   onAnswerQuestion: vi.fn(),
   onVoiceDraft: vi.fn(),
   onVoiceBusyChange: vi.fn(),
@@ -133,6 +134,26 @@ describe('MealFields', () => {
       const chicken: VoiceQuestion = { ...egg, id: 'q-chicken', heard: '鶏肉', firstAllergens: ['chicken'], pack: { key: 'jar', name: 'Jar' } };
       render(<MealFields {...base} items={[jarKabocha]} questions={[chicken]} />);
       expect(screen.getByRole('group', { name: 'Jar · 80 g' })).toHaveTextContent('Chicken: first time, confirm below');
+    });
+
+    // Its questions are the form's to drop (see EventModal), as its rows are: the list only says which pack went.
+    it('should tell the form which pack went when a pack\'s line is removed, and only a pack\'s', async () => {
+      const user = userEvent.setup();
+      const onPackRemoved = vi.fn();
+      const onAnswerQuestion = vi.fn();
+      const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
+      const jarKabocha: MealItem = { ...photoKabocha, scale: { ...photoKabocha.scale!, pack } };
+      const chicken: VoiceQuestion = { ...egg, id: 'q-chicken', heard: '鶏肉', firstAllergens: ['chicken'], pack: { key: 'jar', name: 'Jar' } };
+      const { rerender } = render(
+        <MealFields {...base} items={[jarKabocha]} questions={[chicken]} onPackRemoved={onPackRemoved} onAnswerQuestion={onAnswerQuestion} />,
+      );
+      await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
+      expect(onPackRemoved).toHaveBeenCalledExactlyOnceWith('jar');
+      expect(onAnswerQuestion).not.toHaveBeenCalled();
+      onPackRemoved.mockClear();
+      rerender(<MealFields {...base} items={[photoKabocha]} onPackRemoved={onPackRemoved} />);
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha' })).getByRole('button', { name: 'Remove' }));
+      expect(onPackRemoved).not.toHaveBeenCalled();
     });
 
     it('should show a photo food\'s age advice on its line', () => {

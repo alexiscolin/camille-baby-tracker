@@ -226,6 +226,11 @@ export function EventModal(props: EventModalProps) {
   // A refused pack's foods asked apart wait for nothing: she ate none of it, and Save records none of
   // them. Eaten again, the pack's questions are asked again.
   const askedQuestions = voiceQuestions.filter((q) => !isRefusedPack(q.pack, mealItems));
+  /**
+   * A pack's food asked apart was only ever the pack's: its questions go with its line, as its rows
+   * do (removeLine), never a first allergen confirmed later for a pack not eaten.
+   */
+  const handlePackRemoved = (packKey: string) => setVoiceQuestions((questions) => questions.filter((q) => q.pack?.key !== packKey));
   /** Set once a dictation named another day, or one it could not tell: the parent must see it. */
   const [showDayField, setShowDayField] = useState(false);
   /** A dictation is recording or analysing: saving now would leave its foods behind. */
@@ -963,6 +968,7 @@ export function EventModal(props: EventModalProps) {
                   onReactionChange={setReaction}
                   questions={voiceQuestions}
                   onAnswerQuestion={handleAnswerQuestion}
+                  onPackRemoved={handlePackRemoved}
                   onVoiceDraft={handleVoiceDraft}
                   onVoiceBusyChange={(busy, kind) => setVoiceBusy(busy ? kind ?? 'voice' : null)}
                   ageMonths={mealAgeMonths}

@@ -169,6 +169,8 @@ interface MealFieldsProps {
   /** Open questions from a dictation. Each one holds a slot of the meal until it is answered or removed. */
   questions: VoiceQuestion[];
   onAnswerQuestion: (id: string, answer: VoiceAnswer) => void;
+  /** A pack's line was removed (its rows already gone, through onItemsChange): its questions are the form's to drop. */
+  onPackRemoved: (packKey: string) => void;
   onVoiceDraft: (draft: VoiceDraft) => void;
   /** True while a dictation is recording or analysing: saving then would drop it. */
   /** `kind` is 'photo' while photos are analysed, absent for a dictation or typed text. */
@@ -191,6 +193,7 @@ export function MealFields({
   onReactionChange,
   questions,
   onAnswerQuestion,
+  onPackRemoved,
   onVoiceDraft,
   onVoiceBusyChange,
   ageMonths,
@@ -756,10 +759,8 @@ export function MealFields({
                     // The next entry slides up, its own Remove in the same corner, under the finger.
                     holdList();
                     removedAt.current = drawnAt(`line:${line.id}`);
-                    // A pack's food asked apart was only ever the pack's: its question goes with it, as its
-                    // row would (removeLine), never a first allergen confirmed later for a pack not eaten.
                     const pack = line.rows[0].scale?.pack;
-                    if (pack) for (const q of questions) if (q.pack?.key === pack.key) onAnswerQuestion(q.id, { type: 'remove' });
+                    if (pack) onPackRemoved(pack.key);
                   }}
                 />
               );
