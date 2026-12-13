@@ -1918,6 +1918,21 @@ describe('MealFields', () => {
       expect(screen.getByRole('group', { name: 'Kabocha, how much?' })).not.toHaveTextContent('new food');
     });
 
+    // The food, then how much and what she ate, then the advice: the amount right under the food
+    // picked, and the advice a swap changes below the variants, never moving them.
+    it('should put the variants, then the amount and what she ate, then the advice, then Remove', () => {
+      render(<MealFields {...base} items={[eggRow({ firstTry: true })]} />);
+      const order = [
+        screen.getByText("heard « de l'œuf »"),
+        screen.getByRole('group', { name: 'Which one' }),
+        screen.getByRole('group', { name: 'Egg yolk (boiled) Served' }),
+        screen.getByRole('group', { name: 'She ate' }),
+        screen.getByText('Best in the morning, alone, then wait 3 days.'),
+        screen.getByRole('button', { name: 'Remove Egg yolk (boiled)' }),
+      ];
+      order.slice(1).forEach((next, i) => expect(order[i].compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    });
+
     it('should offer no variants on a row typed in', () => {
       render(<MealFields {...base} items={[{ foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' }]} />);
       expect(screen.queryByRole('group', { name: 'Which one' })).not.toBeInTheDocument();

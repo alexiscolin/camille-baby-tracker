@@ -219,7 +219,8 @@ export function MealFields({
   /**
    * The question an answer was tapped on, where it stood, and the entries drawn then: its button is
    * gone with the answer, so focus goes to the row it became, else to the same question or to what
-   * took its place. Never the page.
+   * took its place. Never the page. A row that still asks how much has its amount brought into view:
+   * its card is taller than the question was, the amount often below the fold.
    */
   const answered = useRef<{ entry: string; at: number; before: ReadonlySet<string> } | null>(null);
   useEffect(() => {
@@ -230,6 +231,9 @@ export function MealFields({
     const drawn = drawnEntries(listRef.current);
     if (question) {
       const became = drawn.find((el) => el.dataset.entry?.startsWith('row:') && !question.before.has(el.dataset.entry));
+      const amount = became?.hasAttribute('data-open') ? became.querySelector<HTMLElement>('[data-amount]') : null;
+      const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
+      if (amount && area) scrollIntoArea(amount, area, 'nearest');
       const active = document.activeElement;
       if (active && active !== document.body) return;
       const same = drawn.find((el) => el.dataset.entry === question.entry);
@@ -497,6 +501,20 @@ export function MealFields({
       patchItem(index, { ...patch, refusalHeard: undefined, ...('acceptance' in patch ? { ownAcceptance: undefined } : {}) });
       if (!expanded) setOpenKeys((open) => new Set(open).add(key));
     };
+    const isOpen = unanswered || expanded;
+    const hints = (
+      <>
+        {advice && <p id={adviceId} className={styles.foodHint}>{FIRST_TIME_ADVICE}</p>}
+        {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
+      </>
+    );
+    const weight = askWeight && (
+      <PieceWeightField
+        id={`${baseId}-weight-${index}`}
+        {...(item.pieceGrams !== undefined ? { initial: item.pieceGrams } : {})}
+        onWeight={(pieceGrams) => patchItem(index, { pieceGrams })}
+      />
+    );
     return (
       // An open row is a card: dashed while it still asks how much and blocks Save, as a
       // dictation question; solid while a settled row is edited. A closed settled row is a bar.
@@ -545,22 +563,16 @@ export function MealFields({
           </span>
         </button>
 
-        {item.heard && (unanswered || expanded) && <p id={heardId} className={styles.heard}>heard « {item.heard} »</p>}
-        {advice && <p id={adviceId} className={styles.foodHint}>{FIRST_TIME_ADVICE}</p>}
-        {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
+        {isOpen && item.heard && <p id={heardId} className={styles.heard}>heard « {item.heard} »</p>}
+        {/* Closed, a bar says what to know before the next meal under its header. */}
+        {!isOpen && hints}
+        {!isOpen && weight}
 
-        {askWeight && (
-          <PieceWeightField
-            id={`${baseId}-weight-${index}`}
-            {...(item.pieceGrams !== undefined ? { initial: item.pieceGrams } : {})}
-            onWeight={(pieceGrams) => patchItem(index, { pieceGrams })}
-          />
-        )}
-
-        {/* One panel: a row that settles while open keeps its picker, and the field its focus. */}
-        {(unanswered || expanded) && (
+        {/* One panel: a row that settles while open keeps its picker, and the field its focus. The food
+            first, then how much and what she ate, then the advice: the amount right under the food
+            picked, and the advice a swap changes below the variants, never moving them. */}
+        {isOpen && (
           <div className={styles.itemPanel}>
-            {/* The food first: a wrong variant is the first thing to see, and swapped here. */}
             {item.choices && (
               <div className={styles.field} role="group" aria-labelledby={variantsId}>
                 <span id={variantsId} className={styles.label}>Which one</span>
@@ -581,8 +593,10 @@ export function MealFields({
               </div>
             )}
             {facts.length > 0 && <ProductFacts facts={facts} ids={factIds} />}
-            {/* Served, then what she ate of it: a count is the two together, never the amount alone. */}
-            <div className={styles.field}>
+            {weight}
+            {/* Served, then what she ate of it: a count is the two together, never the amount alone.
+                data-amount: what a pick that still asks how much brings into view (see `answered`). */}
+            <div className={styles.field} data-amount>
               <span id={servedId} className={styles.label}>Served</span>
               <AmountPicker
                 name={item.name}
@@ -614,6 +628,7 @@ export function MealFields({
                 labels={ACCEPTANCE_SHORT}
               />
             </div>
+            {hints}
             {/* The card's last row, after the answers: never where its header was, which a second
                 tap of a double tap on a bar would land on. A closed bar has none: a tap opens it. */}
             <button type="button" className={styles.itemRemove} aria-label={`Remove ${item.name}`} onClick={() => removeRow(row)}>

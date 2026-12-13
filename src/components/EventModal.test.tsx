@@ -1340,6 +1340,40 @@ describe('EventModal — dictating a meal', () => {
     expect(savedRows()).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'most' }]);
   });
 
+  // Picked, a food asks how much where its question stood, its card taller: the amount, often below
+  // the fold, is brought into view, the form held while it moves.
+  describe('a pick that still asks how much', () => {
+    let scrolls: { calls: ScrollCall[]; restore: () => void };
+    beforeEach(() => {
+      scrolls = watchScrolls();
+      vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    });
+    afterEach(() => {
+      scrolls.restore();
+      vi.unstubAllGlobals();
+    });
+    const EGG = "« de l'œuf » — which one?";
+
+    it('should bring the amount of the row it became into view', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [egg] });
+      scrolls.calls.length = 0;
+      await user.click(within(screen.getByRole('group', { name: EGG })).getByRole('button', { name: 'Egg yolk' }));
+      const amount = screen.getByRole('group', { name: 'Egg yolk (boiled) Served' }).parentElement;
+      expect(scrolls.calls).toEqual([expect.objectContaining({ target: amount, area: document.querySelector('.scrollArea') })]);
+    });
+
+    it('should bring nothing into view for a row that asks nothing', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [{ ...egg, amountOpen: false, quantity: 1, unit: 'tsp' }] });
+      scrolls.calls.length = 0;
+      await user.click(within(screen.getByRole('group', { name: EGG })).getByRole('button', { name: 'Egg yolk' }));
+      expect(scrolls.calls).toEqual([]);
+    });
+  });
+
   // A dead Save left the parent to hunt for what it waits for, often below the fold.
   describe('a Save waiting for an answer', () => {
     let scrolls: { calls: ScrollCall[]; restore: () => void };
