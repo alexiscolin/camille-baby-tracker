@@ -184,6 +184,8 @@ describe('MealFields', () => {
     // After the « First time » tag; a photo line, which has none, says it in full.
     const ADVICE = 'Best in the morning, alone, then wait 3 days.';
     const LINE_ADVICE = 'First time: best in the morning, alone, then wait 3 days.';
+    // A photo line has no tag: what says a food on it is a first time, when the advice is elsewhere.
+    const LINE_TAG = 'First time.';
     const natto: MealItem = { foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp', acceptance: 'all', firstTry: true };
     const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp', acceptance: 'all' };
     const toggle = (name: string) => screen.getByRole('button', { name: `Edit ${name}` });
@@ -269,20 +271,30 @@ describe('MealFields', () => {
     });
     const jar = { key: 'jar', name: 'Veggie jar', grams: 70, guessed: false };
 
-    it('should give the same advice on a photo line, on the first new food alone', () => {
+    // The advice once, on the first new food; every other new food on a line still says it is one.
+    it('should give the same advice on a photo line, on the first new food, and mark the others', () => {
       render(<MealFields {...base} items={[
         photo({}),
         photo({ foodId: 'cabbage', name: 'Cabbage', scale: { one: 10, steps: 'fraction', estimated: true, pack: jar } }),
       ]} />);
       expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent(LINE_ADVICE);
-      expect(screen.getByRole('group', { name: 'Veggie jar · 70 g' })).not.toHaveTextContent('First time');
+      const jarLine = screen.getByRole('group', { name: 'Veggie jar · 70 g' });
+      expect(jarLine).toHaveTextContent(`Cabbage · ${LINE_TAG}`);
+      expect(jarLine).not.toHaveTextContent(LINE_ADVICE);
     });
 
     // Typed rows are drawn first: their first new food has it.
-    it('should not repeat it on a photo line once a typed food has it', () => {
+    it('should not repeat it on a photo line once a typed food has it, only mark the line\'s food', () => {
       render(<MealFields {...base} items={[photo({}), natto]} />);
       expect(toggle('Natto').parentElement).toHaveTextContent(ADVICE);
-      expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('First time');
+      const line = screen.getByRole('group', { name: 'Kabocha' });
+      expect(line).toHaveTextContent(LINE_TAG);
+      expect(line).not.toHaveTextContent(LINE_ADVICE);
+    });
+
+    it('should mark no food on a photo line already eaten', () => {
+      render(<MealFields {...base} items={[photo({}), photo({ foodId: 'apple', name: 'Apple', firstTry: undefined })]} />);
+      expect(screen.getByRole('group', { name: 'Apple' })).not.toHaveTextContent('First time');
     });
 
     it('should give no advice on a photo line of a meal being edited', () => {

@@ -144,6 +144,8 @@ function rowKeys(rows: MealItem[]): string[] {
 const FIRST_TIME_ADVICE = 'Best in the morning, alone, then wait 3 days.';
 /** The same, on a photo line, which has no tag to say it is a first time. */
 const FIRST_TIME_LINE_ADVICE = 'First time: best in the morning, alone, then wait 3 days.';
+/** A photo line's other new foods, which have no tag either: the advice is said once, elsewhere. */
+const FIRST_TIME_LINE_TAG = 'First time.';
 
 interface MealFieldsProps {
   mealSlot: MealSlot;
@@ -585,9 +587,12 @@ export function MealFields({
 
       <PhotoLines
         items={items}
-        // The same advice as a typed row's, first, said in full: a line has no tag.
-        hintOf={(item) => [item === advised ? FIRST_TIME_LINE_ADVICE : null, foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)]
-          .filter((part) => part !== null).join(' ') || null}
+        // The same advice as a typed row's, first, said in full: a line has no tag. Every other new food
+        // on a line still says it is one, where a typed row has its tag.
+        hintOf={(item) => [
+          item === advised ? FIRST_TIME_LINE_ADVICE : item.firstTry && !editing ? FIRST_TIME_LINE_TAG : null,
+          foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true),
+        ].filter((part) => part !== null).join(' ') || null}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
         onChange={onItemsChange}
