@@ -6,6 +6,7 @@ import { rankSuggestions } from '../utils/food-search';
 import { newMealItem } from '../utils/natural-unit';
 // On a phone, its return key leaves a keyboard over what was just opened.
 import { touchScreen } from '../utils/touch-screen';
+import { focusedQuietly } from '../utils/quiet-focus';
 import type { FoodSuggestion } from '../utils/food-search';
 import { MAX_MEAL_ITEMS } from '../types/food';
 import type { Food, MealItem } from '../types/food';
@@ -116,7 +117,10 @@ export function FoodTagInput({ items, onChange, onPick, elsewhere = [], foods, m
             setOpen(true);
             setHighlightIndex(0);
           }}
-          onFocus={() => setOpen(true)}
+          // Not on focus given back from script (after a Remove): its list would lie over the form.
+          onFocus={(event) => {
+            if (!focusedQuietly(event.currentTarget)) setOpen(true);
+          }}
           onClick={() => setOpen(true)}
           onKeyDown={handleKeyDown}
         />

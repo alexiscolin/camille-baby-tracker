@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Timestamp } from 'firebase/firestore';
 import { FoodTagInput } from './FoodTagInput';
+import { focusQuietly } from '../utils/quiet-focus';
 import type { Food, MealItem } from '../types/food';
 import { FOOD_SEED } from '../data/food-seed';
 import { unitFields } from '../utils/natural-unit';
@@ -259,6 +260,26 @@ describe('FoodTagInput', () => {
       await user.keyboard('{Enter}');
 
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    // Focus given back from script (see MealFields, after a Remove) is not a tap: no list over the form.
+    it('should open its list on a focus the user gives, never on one from script', async () => {
+      const user = userEvent.setup();
+      page();
+      focusQuietly(screen.getByRole('combobox'));
+      expect(screen.getByRole('combobox')).toHaveFocus();
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('combobox'));
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    it('should open its list when tabbed into', async () => {
+      const user = userEvent.setup();
+      page();
+      await user.tab();
+      expect(screen.getByRole('combobox')).toHaveFocus();
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
     });
 
     it('should open again when the still-focused field is tapped', async () => {

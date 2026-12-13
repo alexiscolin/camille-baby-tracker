@@ -16,6 +16,7 @@ import { stageAtMonths } from '../../utils/weaning-stage';
 import { scrollIntoArea } from '../../utils/scroll-into-area';
 import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
+import { focusQuietly } from '../../utils/quiet-focus';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
@@ -200,24 +201,37 @@ export function MealFields({
   const rowEls = useRef(new Map<string, HTMLDivElement>());
   const foodsField = useRef<HTMLDivElement>(null);
   /**
-   * Where the row a Remove took away stood among the typed rows: its Remove went with it, so focus
-   * goes on to the row now in its place, else the one before (its card, while it still asks). With
-   * no row left: the Foods input at a keyboard; on a phone, whose keyboard a field would raise over
-   * the form, the first question still open, else the Foods field itself. Never the page.
+   * Where the typed row or photo line a Remove took away stood: its Remove went with it, so focus
+   * goes on to what is now in its place in the order they are drawn (typed rows, then photo lines),
+   * else the one before (a row's card while it still asks). With nothing left: the Foods input at a
+   * keyboard, its list left closed; on a phone, whose keyboard a field would raise over the form,
+   * the first question still open, else the Foods field itself. Never the page.
    */
-  const removedAt = useRef<number | null>(null);
+  const removedAt = useRef<{ row: number } | { line: number } | null>(null);
   useEffect(() => {
     const at = removedAt.current;
     removedAt.current = null;
     if (at === null) return;
-    const keys = rowKeys(items.filter((item) => !item.scale));
-    const key = keys[at] ?? keys[at - 1];
-    const row = key === undefined ? undefined : rowEls.current.get(key);
     const field = foodsField.current;
+    const rows = rowKeys(items.filter((item) => !item.scale))
+      .flatMap((key) => {
+        const row = rowEls.current.get(key);
+        const target = row && focusTargetOf(row);
+        return target ? [target] : [];
+      });
+    const lines = [...(field?.parentElement?.querySelectorAll<HTMLElement>('[data-line]') ?? [])];
+    const drawn = [...rows, ...lines];
+    const place = 'row' in at ? at.row : rows.length + at.line;
+    const next = drawn[place] ?? drawn[place - 1];
+    if (next) {
+      next.focus({ preventScroll: true });
+      return;
+    }
     const input = touchScreen() ? null : field?.querySelector<HTMLElement>('[role="combobox"]');
-    const target = row ? focusTargetOf(row) : input ?? field?.parentElement?.querySelector<HTMLElement>('[data-open]') ?? field;
-    if (target === field && field) holdFocus(field);
-    else target?.focus({ preventScroll: true });
+    const question = field?.parentElement?.querySelector<HTMLElement>('[data-open]');
+    if (input) focusQuietly(input);
+    else if (question) question.focus({ preventScroll: true });
+    else if (field) holdFocus(field);
   }, [items]);
   /**
    * The row a pick or a header just opened, to bring into view once drawn; never one an answer kept
@@ -336,7 +350,7 @@ export function MealFields({
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
     setOpenKeys((open) => new Set(keptKeys.flatMap((key, i) => (open.has(key) ? [nextKeys[i]] : []))));
-    removedAt.current = row;
+    removedAt.current = { row };
     onItemsChange(items.filter((item) => item !== removed));
   }
 
@@ -581,6 +595,9 @@ export function MealFields({
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
         onChange={onItemsChange}
+        onRemoved={(line) => {
+          removedAt.current = { line };
+        }}
       />
 
       <VoiceQuestionList questions={questions} onAnswer={onAnswerQuestion} />

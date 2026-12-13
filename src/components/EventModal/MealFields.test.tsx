@@ -444,6 +444,14 @@ describe('MealFields', () => {
         expect(screen.getByRole('button', { name: 'Edit Natto' })).toHaveFocus();
       });
 
+      it('should focus the row that moved into its place, of three', async () => {
+        const user = userEvent.setup();
+        const kabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 1, unit: 'tsp', acceptance: 'all' };
+        render(<KeptMeal initial={[rice, natto, kabocha]} onItems={vi.fn()} />);
+        await removeFood(user, 'Natto');
+        expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveFocus();
+      });
+
       it('should focus the row before when the last one is removed', async () => {
         const user = userEvent.setup();
         render(<KeptMeal initial={[rice, natto]} onItems={vi.fn()} />);
@@ -458,11 +466,61 @@ describe('MealFields', () => {
         expect(screen.getByRole('group', { name: 'Kabocha, how much?' })).toHaveFocus();
       });
 
-      it('should focus the Foods input when the last food goes, at a keyboard', async () => {
+      // Its list, which a focus would open, would lie over the form: it opens on a tap or a key.
+      it('should focus the Foods input when the last food goes, at a keyboard, its list closed', async () => {
         const user = userEvent.setup();
         render(<KeptMeal initial={[rice]} onItems={vi.fn()} />);
         await removeFood(user, 'Rice');
         expect(screen.getByRole('combobox')).toHaveFocus();
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      });
+
+      // A photo line follows the typed rows: the same rule, in the order they are drawn.
+      describe('of a photo line', () => {
+        const line = (foodId: string, name: string): MealItem => ({
+          foodId, name, quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true },
+        });
+        const kabochaLine = line('kabocha', 'Kabocha');
+        const appleLine = line('apple', 'Apple');
+        const removeLine = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+          user.click(within(screen.getByRole('group', { name })).getByRole('button', { name: 'Remove' }));
+
+        it('should focus the line that moved into its place', async () => {
+          const user = userEvent.setup();
+          render(<KeptMeal initial={[kabochaLine, appleLine]} onItems={vi.fn()} />);
+          await removeLine(user, 'Kabocha');
+          expect(screen.getByRole('group', { name: 'Apple' })).toHaveFocus();
+        });
+
+        it('should focus the line before when the last line goes', async () => {
+          const user = userEvent.setup();
+          render(<KeptMeal initial={[kabochaLine, appleLine]} onItems={vi.fn()} />);
+          await removeLine(user, 'Apple');
+          expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveFocus();
+        });
+
+        it('should focus the last typed row when the only line goes', async () => {
+          const user = userEvent.setup();
+          render(<KeptMeal initial={[rice, kabochaLine]} onItems={vi.fn()} />);
+          await removeLine(user, 'Kabocha');
+          expect(screen.getByRole('button', { name: 'Edit Rice' })).toHaveFocus();
+        });
+
+        it('should focus the first line when the last typed row goes', async () => {
+          const user = userEvent.setup();
+          render(<KeptMeal initial={[rice, kabochaLine]} onItems={vi.fn()} />);
+          await removeFood(user, 'Rice');
+          expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveFocus();
+        });
+
+        it('should never drop focus to the page, nor raise a phone\'s keyboard, when the last food goes', async () => {
+          touchScreen = true;
+          const user = userEvent.setup();
+          render(<KeptMeal initial={[kabochaLine]} onItems={vi.fn()} />);
+          await removeLine(user, 'Kabocha');
+          expect(document.body).not.toHaveFocus();
+          expect(screen.getByRole('combobox')).not.toHaveFocus();
+        });
       });
 
       it('should focus the first question still open when the last food goes, on a phone', async () => {
