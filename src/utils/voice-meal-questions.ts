@@ -114,10 +114,11 @@ function pickedRow(q: VoiceQuestion, choice: FoodChoice, choices?: FoodChoice[])
 /**
  * A new food offered alone (« Add “Rice cakes” »), that does not join a photo line: its Add only
  * confirmed a name the row shows before its amount is tapped, and that tap confirms it instead.
+ * Never a pack's food: its tap makes it part of its pack (answerQuestion), whose dose nobody knows.
  */
 function onlyNewFood(q: VoiceQuestion): FoodChoice | null {
   const [only, ...others] = q.pick?.kind === 'unknown' ? q.pick.choices : [];
-  return only?.isNew && others.length === 0 && !only.scale ? only : null;
+  return only?.isNew && others.length === 0 && !only.scale && !q.pack ? only : null;
 }
 
 /**

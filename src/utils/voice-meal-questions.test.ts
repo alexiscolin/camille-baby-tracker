@@ -253,6 +253,17 @@ describe('splitAsked', () => {
       const q = unknown([{ ...cakes, scale: { one: 1, steps: 'count', estimated: true } }]);
       expect(splitAsked([q]).picks).toEqual([q]);
     });
+
+    // A jar's ingredient the list lacks (チキンエキス) is the jar's: confirmed in one tap, its amount not
+    // known, refused and removed with its jar. As a row of its own it would ask a dose nobody knows
+    // and stay eaten when the jar is refused.
+    it('should keep a question for a pack\'s new food, which a tap makes part of its pack', () => {
+      const extract: FoodChoice = { foodId: 'chicken-extract', name: 'Chicken extract', label: 'Add “Chicken extract”', isNew: true };
+      const q = unknown([extract], { heard: 'チキンエキス', pack: { key: 'jar', name: 'Jar' } });
+      expect(splitAsked([q])).toEqual({ rows: [], picks: [q] });
+      expect(answerQuestion(q, { type: 'food', choice: extract }).done)
+        .toMatchObject({ foodId: 'chicken-extract', amountUnknown: true, partOf: { key: 'jar', name: 'Jar' } });
+    });
   });
 });
 

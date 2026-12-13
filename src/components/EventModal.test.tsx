@@ -13,7 +13,7 @@ import type { CatalogEntry, VoiceDraft, VoiceQuestion } from '../types/voice-mea
 import { FOOD_SEED } from '../data/food-seed';
 import { buildCatalog } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
-import { parseVoiceMealResponse } from '../utils/voice-meal-response';
+import { parsePhotoMealResponse, parseVoiceMealResponse } from '../utils/voice-meal-response';
 import { watchScrolls, type ScrollCall } from '../../tests/scroll-watch';
 import { webkitTap } from '../../tests/webkit-tap';
 
@@ -1078,6 +1078,39 @@ describe('EventModal — dictating a meal', () => {
         await pickMince(user);
         await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
         expect(drawn()).toEqual(['Kabocha']);
+      });
+
+      // Read from a photo, as the app reads it: through the photo guard, then the draft.
+      describe('read from the photo of a jar', () => {
+        const NOW = new Date(2026, 2, 14, 13, 0);
+        const JAR = '鶏肉と野菜のおかゆ';
+        const printed = (over: Record<string, unknown>) => ({
+          heard: 'x', foodId: null, newFoodName: null, alternatives: [], quantity: null, unit: null, acceptance: null,
+          foodUnit: null, pieceName: null, pack: JAR, packContent: '80g', ...over,
+        });
+        const photoDraft = (items: Record<string, unknown>[]): VoiceDraft => {
+          const parsed = parsePhotoMealResponse({ transcript: items.map((i) => i.heard).join(', '), items, labelAllergens: [] });
+          if (!parsed) throw new Error('the guard refused the answer');
+          return toVoiceDraft(parsed, {
+            catalog: buildCatalog(mockFoods.list, FOOD_SEED), existingFoodIds: [], capacity: 12, allowSlotTime: false,
+            formDay: '2026-03-14', formTime: '12:00', now: NOW, saidAt: NOW, stage: 2,
+          });
+        };
+        const jarRows = [printed({ heard: 'にんじん', foodId: 'carrot' }), printed({ heard: 'かぼちゃ', foodId: 'kabocha' })];
+
+        // An ingredient the list lacks (チキンエキス), offered alone: still the jar's, never a row of its
+        // own asking a dose nobody knows, nor eaten when the jar is refused.
+        it('should make a jar\'s new ingredient part of the jar, refused with it', async () => {
+          const user = userEvent.setup();
+          render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+          dictate(photoDraft([...jarRows, printed({ heard: 'チキンエキス', newFoodName: 'Chicken extract' })]));
+          const question = screen.getByRole('group', { name: new RegExp(`^« チキンエキス » in ${JAR}`) });
+          await user.click(within(question).getByRole('button', { name: /Chicken extract/ }));
+          expect(screen.getByRole('button', { name: 'Edit Chicken extract' })).toHaveTextContent(`part of ${JAR}`);
+          await user.click(within(screen.getByRole('group', { name: new RegExp(`^${JAR}`) })).getByRole('button', { name: 'Refused' }));
+          await user.click(screen.getByRole('button', { name: /^save$/i }));
+          expect(savedRows().find((row) => row.foodId === 'chicken-extract')).toMatchObject({ acceptance: 'refused', amountUnknown: true });
+        });
       });
 
       // Asked only as the jar's: a jar removed takes its question too, never a first chicken
