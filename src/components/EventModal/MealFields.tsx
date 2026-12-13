@@ -456,6 +456,7 @@ export function MealFields({
     // Every other food in the meal: a variant already there is not offered again. A pack's food is
     // the pack's: an egg eaten alone is another, as for the Foods field.
     const taken = new Set(items.filter((i) => i !== item && !i.scale?.pack).map((i) => i.foodId));
+    const isTaken = (choice: FoodChoice) => choice.foodId !== item.foodId && taken.has(choice.foodId);
     const seed = seedById.get(item.foodId);
     // A name the model wrote, for a food the list does not have yet: created on Save. Said before the
     // amount is tapped, which confirms it.
@@ -588,19 +589,26 @@ export function MealFields({
               <div className={styles.field} role="group" aria-labelledby={variantsId}>
                 <span id={variantsId} className={styles.label}>Which one</span>
                 <div className={styles.variants}>
-                  {item.choices.map((choice) => (
+                  {item.choices.map((choice, i) => (
                     <button
                       key={choice.foodId}
                       type="button"
                       className={styles.variant}
                       aria-pressed={choice.foodId === item.foodId}
-                      disabled={choice.foodId !== item.foodId && taken.has(choice.foodId)}
+                      disabled={isTaken(choice)}
+                      aria-describedby={isTaken(choice) ? `${variantsId}-taken-${i}` : undefined}
                       onClick={() => choice.foodId !== item.foodId && swapRow(item, choice)}
                     >
                       {choice.label}
                     </button>
                   ))}
                 </div>
+                {/* Dimmed alone, a variant reads as broken: why it is not offered, on screen and with it. */}
+                {item.choices.map((choice, i) => isTaken(choice) && (
+                  <p key={choice.foodId} id={`${variantsId}-taken-${i}`} className={styles.variantNote}>
+                    {choice.label}: already in this meal
+                  </p>
+                ))}
               </div>
             )}
             {facts.length > 0 && <ProductFacts facts={facts} ids={factIds} />}

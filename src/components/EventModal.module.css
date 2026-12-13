@@ -685,6 +685,13 @@
   opacity: 0.6;
 }
 
+/* Why a dimmed variant is not offered, under the variants, as quiet as a hint. */
+.variantNote {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
 @media (hover: hover) {
   .variant:not(:disabled):hover {
     background: var(--color-meal-bg);

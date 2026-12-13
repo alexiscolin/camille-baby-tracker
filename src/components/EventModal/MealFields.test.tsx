@@ -1979,10 +1979,15 @@ describe('MealFields', () => {
       expect(tapped).toHaveFocus();
     });
 
-    it('should not offer a variant already in the meal as another row', () => {
+    // Dimmed alone, it reads as broken: it says why, on screen and with the button.
+    it('should not offer a variant already in the meal as another row, and say why', () => {
       const typed: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', quantity: 1, unit: 'piece', acceptance: 'all' };
       render(<MealFields {...base} items={[eggRow(), typed]} />);
-      expect(variants().getByRole('button', { name: 'Whole egg' })).toBeDisabled();
+      const whole = variants().getByRole('button', { name: 'Whole egg' });
+      expect(whole).toBeDisabled();
+      expect(variants().getByText('Whole egg: already in this meal')).toBeVisible();
+      expect(whole).toHaveAccessibleDescription('Whole egg: already in this meal');
+      expect(variants().getByRole('button', { name: 'Egg yolk' })).not.toHaveAccessibleDescription();
     });
 
     // A pouch's carrot and a carrot eaten alone are two things (see joinLine): a pack's food takes no variant.
