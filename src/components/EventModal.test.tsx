@@ -27,9 +27,9 @@ function expectWaiting(save: HTMLElement) {
   expect(save).not.toHaveAttribute('aria-disabled');
 }
 
-const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[] }));
+const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[], error: null as string | null }));
 vi.mock('../hooks/useFoods', () => ({
-  useFoods: () => ({ foods: mockFoods.list, loading: mockFoods.loading, fromCache: false, hasPendingWrites: false }),
+  useFoods: () => ({ foods: mockFoods.list, loading: mockFoods.loading, fromCache: false, hasPendingWrites: false, error: mockFoods.error }),
 }));
 
 const mockUpsertFood = vi.fn();
@@ -2629,5 +2629,43 @@ describe('EventModal — deleting a meal', () => {
     await confirmDelete();
 
     expect(await screen.findByText('Could not delete — denied')).toBeInTheDocument();
+  });
+});
+
+// A catalog that could not be read is not an empty one: every food would look new, and the save's
+// merge would reset a known food's status and counters to a new one's.
+describe('EventModal — a catalog that could not be read', () => {
+  const settled = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 1, unit: 'tsp', acceptance: 'all' });
+  const meal = { ...baseProps, mode: 'add' as const, date: new Date(2026, 2, 14, 12, 0), initialType: 'meal' as const, initialItems: [settled('carrot', 'Carrot')] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFoods.loading = false;
+    mockFoods.list = [];
+    mockFoods.error = 'Missing or insufficient permissions.';
+  });
+  afterEach(() => {
+    mockFoods.error = null;
+  });
+
+  it('should block the save, saying so, and write no food', async () => {
+    const user = userEvent.setup();
+    render(<EventModal {...meal} />);
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your foods. Close and try again.");
+    expect(mockAddEvent).not.toHaveBeenCalled();
+    expect(mockUpsertFood).not.toHaveBeenCalled();
+    expect(mockUpdateFood).not.toHaveBeenCalled();
+  });
+
+  it('should call no food new', () => {
+    render(<EventModal {...meal} />);
+    expect(screen.queryByText('First time')).not.toBeInTheDocument();
+  });
+
+  // A dictation would make every food it heard a question: none is known.
+  it('should keep Dictate disabled', () => {
+    render(<EventModal {...meal} />);
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeDisabled();
   });
 });

@@ -238,9 +238,12 @@ export function EventModal(props: EventModalProps) {
 
   // Only meals need the catalog; passing undefined keeps the listener closed
   // for every other event type.
-  const { foods, loading: foodsLoading } = useFoods(
+  const { foods, loading: foodsLoading, error: foodsError } = useFoods(
     selectedType === 'meal' ? familyId : undefined,
   );
+  // Loading, or refused: either way no food is known, and every one would look new. Nothing is
+  // derived from it, nothing dictated against it, and no meal is saved over it (prepareMeal).
+  const catalogUnknown = foodsLoading || foodsError !== null;
   const foodById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
 
   // A stored row asking its placeholder unit again (askPlaceholderUnit) is asked before the catalog
@@ -281,7 +284,7 @@ export function EventModal(props: EventModalProps) {
   const itemsWithFirstTry = useMemo<MealItem[]>(() => {
     // Without the catalog every food looks new: nothing is derived until it is known. Save waits for
     // it too (prepareMeal), so no payload is ever built from rows not derived yet.
-    const derived = foodsLoading ? mealItems : markFirstTry(mealItems, foodById);
+    const derived = catalogUnknown ? mealItems : markFirstTry(mealItems, foodById);
     if (!editEvent) return derived;
     // A falsy firstTry is omitted from the payload, so an absent key means
     // "not recorded" and falls through to the derivation. Items added during
@@ -290,7 +293,7 @@ export function EventModal(props: EventModalProps) {
       ...item,
       firstTry: storedFirstTry.get(item.foodId) ?? item.firstTry,
     }));
-  }, [editEvent, mealItems, foodById, foodsLoading, storedFirstTry]);
+  }, [editEvent, mealItems, foodById, catalogUnknown, storedFirstTry]);
 
   const babyAgeDays = babyBirthDate
     ? Math.floor((Date.now() - babyBirthDate.getTime()) / (1000 * 60 * 60 * 24))
@@ -429,6 +432,11 @@ export function EventModal(props: EventModalProps) {
     // a known food's status and reaction history to a blank one.
     if (foodsLoading) {
       setError('Still loading foods. Try again in a moment.');
+      return null;
+    }
+    // A refused read is not an empty catalog: no snapshot follows it, so only reopening reads it again.
+    if (foodsError !== null) {
+      setError("Couldn't load your foods. Close and try again.");
       return null;
     }
 
@@ -950,7 +958,7 @@ export function EventModal(props: EventModalProps) {
                   onVoiceBusyChange={(busy, kind) => setVoiceBusy(busy ? kind ?? 'voice' : null)}
                   ageMonths={mealAgeMonths}
                   // A dictation started during a save would be lost when the form closes.
-                  voice={{ allowSlotTime, formDay: day, formTime: time, disabled: foodsLoading || saving }}
+                  voice={{ allowSlotTime, formDay: day, formTime: time, disabled: catalogUnknown || saving }}
                   editing={mode === 'edit'}
                 />
               )}

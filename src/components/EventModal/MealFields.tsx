@@ -160,7 +160,7 @@ interface MealFieldsProps {
   onVoiceBusyChange: (busy: boolean, kind?: 'photo') => void;
   /** Baby's age in whole months at the meal's date. Unknown without a birth date. */
   ageMonths?: number;
-  /** `disabled`: the catalog is loading or the meal is saving. */
+  /** `disabled`: the catalog is loading or could not be read, or the meal is saving. */
   voice: { allowSlotTime: boolean; formDay: string; formTime: string; disabled: boolean };
   /** A meal already eaten is being edited: a first taste's advice has nothing left to advise. */
   editing: boolean;

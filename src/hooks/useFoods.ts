@@ -12,6 +12,12 @@ export function useFoods(familyId: string | undefined) {
   const [loadedFamilyId, setLoadedFamilyId] = useState<string | null>(null);
   const [fromCache, setFromCache] = useState(false);
   const [hasPendingWrites, setHasPendingWrites] = useState(false);
+  /**
+   * A refused or failed read, with the family it was for. It used to count as loaded, the catalog
+   * empty: every food of a meal then looked new, and its save reset a known food's status and
+   * counters to a new one's. Kept per family, as `loadedFamilyId`, so another family starts afresh.
+   */
+  const [failure, setFailure] = useState<{ familyId: string; message: string } | null>(null);
 
   useEffect(() => {
     if (!familyId) return;
@@ -22,9 +28,11 @@ export function useFoods(familyId: string | undefined) {
         setFoods(result.foods);
         setFromCache(result.fromCache);
         setHasPendingWrites(result.hasPendingWrites);
+        setFailure(null);
         setLoadedFamilyId(familyId);
       },
-      () => {
+      (subscriptionError) => {
+        setFailure({ familyId, message: subscriptionError.message });
         setLoadedFamilyId(familyId);
       },
     );
@@ -33,6 +41,7 @@ export function useFoods(familyId: string | undefined) {
   }, [familyId]);
 
   const loading = familyId ? loadedFamilyId !== familyId : false;
+  const error = familyId && failure?.familyId === familyId ? failure.message : null;
 
-  return { foods, loading, fromCache, hasPendingWrites };
+  return { foods, loading, fromCache, hasPendingWrites, error };
 }
