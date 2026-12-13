@@ -2558,6 +2558,31 @@ describe('EventModal — a food she has never had', () => {
     expect(screen.getByText(ADVICE)).toBeInTheDocument();
   });
 
+  // Without the catalog every food looks new: nothing is called new until it is known.
+  it('should call no food new while the catalog loads, then only the one never eaten', () => {
+    mockFoods.loading = true;
+    const settled = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 1, unit: 'tsp', acceptance: 'all' });
+    const props = { ...baseProps, mode: 'add' as const, date: new Date(), initialType: 'meal' as const, initialItems: [settled('carrot', 'Carrot'), settled('rice', 'Rice')] };
+    const { rerender } = render(<EventModal {...props} />);
+    expect(screen.queryByText('First time')).not.toBeInTheDocument();
+
+    mockFoods.loading = false;
+    mockFoods.list = [{
+      id: 'carrot', name: 'Carrot', group: 'vegetable', allergens: [], gramsPerTsp: 5, minStage: 1, status: 'safe',
+      usageCount: 3, exposureCount: 3, firstTriedAt: Timestamp.fromDate(new Date(2026, 1, 1)), reactionEventIds: [], nutrientSource: 'seed',
+    }];
+    rerender(<EventModal {...props} />);
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).queryByText('First time')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Edit Rice' })).getByText('First time')).toBeInTheDocument();
+  });
+
+  it('should keep a meal\'s stored first times while the catalog loads', () => {
+    mockFoods.loading = true;
+    render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+    expect(within(screen.getByRole('button', { name: 'Edit Carrot' })).getByText('First time')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Edit Rice' })).queryByText('First time')).not.toBeInTheDocument();
+  });
+
   it('should tag it, and advise nothing, on a meal being edited', async () => {
     const user = userEvent.setup();
     render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);

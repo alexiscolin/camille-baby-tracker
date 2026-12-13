@@ -279,7 +279,9 @@ export function EventModal(props: EventModalProps) {
   // arrives asynchronously, and losing a `firstTry` only ever widens the
   // suspected set (novelFoodIds falls back to every item), never narrows it.
   const itemsWithFirstTry = useMemo<MealItem[]>(() => {
-    const derived = markFirstTry(mealItems, foodById);
+    // Without the catalog every food looks new: nothing is derived until it is known. Save waits for
+    // it too (prepareMeal), so no payload is ever built from rows not derived yet.
+    const derived = foodsLoading ? mealItems : markFirstTry(mealItems, foodById);
     if (!editEvent) return derived;
     // A falsy firstTry is omitted from the payload, so an absent key means
     // "not recorded" and falls through to the derivation. Items added during
@@ -288,7 +290,7 @@ export function EventModal(props: EventModalProps) {
       ...item,
       firstTry: storedFirstTry.get(item.foodId) ?? item.firstTry,
     }));
-  }, [editEvent, mealItems, foodById, storedFirstTry]);
+  }, [editEvent, mealItems, foodById, foodsLoading, storedFirstTry]);
 
   const babyAgeDays = babyBirthDate
     ? Math.floor((Date.now() - babyBirthDate.getTime()) / (1000 * 60 * 60 * 24))
