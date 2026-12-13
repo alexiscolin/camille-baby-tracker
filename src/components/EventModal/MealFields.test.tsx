@@ -994,12 +994,11 @@ describe('MealFields', () => {
     it('should keep the other row\'s own amount in its field when one of a food held twice is removed', async () => {
       const user = userEvent.setup();
       const onItems = vi.fn();
-      const nattoFood = { id: 'natto', name: 'Natto', group: 'protein', usageCount: 1, unit: 'g' } as Food;
       const twice: MealItem[] = [
         { foodId: 'natto', name: 'Natto', quantity: 23, unit: 'g', acceptance: 'all' },
         { foodId: 'natto', name: 'Natto', quantity: 40, unit: 'g', acceptance: 'most' },
       ];
-      render(<KeptMeal initial={twice} onItems={onItems} mealFoods={[nattoFood]} />);
+      render(<KeptMeal initial={twice} onItems={onItems} />);
       const [first, second] = screen.getAllByRole('button', { name: 'Edit Natto' });
       await user.click(first);
       await user.click(second);
