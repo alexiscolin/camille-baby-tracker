@@ -47,16 +47,21 @@
   padding-bottom: var(--space-md);
 }
 
-/* The row or question a tap on the waiting Save went to: one short flash of its border. Set from
-   EventModal, never when the system asks for less motion. */
+/* The row or question a tap on the waiting Save went to: a ring that reads in both themes, the
+   border left as it is, pulsing once after the scroll has settled. Held still when the system asks
+   for less motion. Set and taken away by EventModal. */
 .scrollArea [data-pulse] {
-  animation: openPulse 600ms ease-in-out;
+  animation: openPulse 600ms ease-in-out 300ms;
+}
+
+.scrollArea [data-pulse='still'] {
+  animation: none;
+  box-shadow: 0 0 0 3px var(--color-primary);
 }
 
 @keyframes openPulse {
   50% {
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-bg);
+    box-shadow: 0 0 0 3px var(--color-primary);
   }
 }
 
@@ -255,7 +260,7 @@
   transition: background var(--transition-fast);
 }
 
-.saveBtn:hover:not(:disabled, [aria-disabled='true']) {
+.saveBtn:hover:not(:disabled, .saveBtnBlocked) {
   background: var(--color-primary-dark);
 }
 
@@ -270,18 +275,16 @@
  * 3.11:1 (dark); this pairing is the Dictate button's: primary-dark on
  * primary-bg is 5.62:1 in light mode; in dark mode primary-light on
  * primary-bg over the surface (#25254d) is 4.85:1. Waiting for an answer it
- * is aria-disabled, not disabled: still tappable, it goes to that answer.
+ * is not disabled, only looks blocked: still tappable, it goes to that answer.
  */
-.saveBtnBlocked:disabled,
-.saveBtnBlocked[aria-disabled='true'] {
+.saveBtn.saveBtnBlocked {
   opacity: 1;
   background: var(--color-primary-bg);
   color: var(--color-primary-dark);
 }
 
 @media (prefers-color-scheme: dark) {
-  .saveBtnBlocked:disabled,
-  .saveBtnBlocked[aria-disabled='true'] {
+  .saveBtn.saveBtnBlocked {
     color: var(--color-primary-light);
   }
 }

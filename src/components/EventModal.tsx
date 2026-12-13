@@ -85,20 +85,28 @@ function minimalFood(foodId: string, name: string): Food {
   };
 }
 
+/** How long the ring around what a waiting Save went to lasts: the scroll settling, then its pulse; or held still. */
+const RING_MS = 900;
+const STILL_RING_MS = 1000;
+
 /**
  * What a meal's Save does while it waits for an answer, instead of nothing: brings the first row or
- * question still asking (each marks itself `data-open`) into view, focused, and flashes its border
- * once, so a parent who tapped Save sees where to answer. No flash when the system asks for less motion.
+ * question still asking (each marks itself `data-open`) into view, focused, and rings it once, so a
+ * parent who tapped Save sees where to answer. When the system asks for less motion the ring is held
+ * still (a colour is not motion). A timer takes it away, as no animationend fires for a ring held
+ * still. False when nothing asking is on screen to go to.
  */
-function showFirstOpen(area: HTMLElement | null) {
+function showFirstOpen(area: HTMLElement | null): boolean {
   const open = area?.querySelector<HTMLElement>('[data-open]');
-  if (!area || !open) return;
+  if (!area || !open) return false;
   open.focus({ preventScroll: true });
   scrollIntoArea(open, area, 'center');
-  // A flash already running is left to end: a second tap during it changes nothing.
-  if (prefersReducedMotion() || open.hasAttribute('data-pulse')) return;
-  open.setAttribute('data-pulse', '');
-  open.addEventListener('animationend', () => open.removeAttribute('data-pulse'), { once: true });
+  // A ring already showing is left to end: a second tap during it changes nothing.
+  if (open.hasAttribute('data-pulse')) return true;
+  const still = prefersReducedMotion();
+  open.setAttribute('data-pulse', still ? 'still' : '');
+  setTimeout(() => open.removeAttribute('data-pulse'), still ? STILL_RING_MS : RING_MS);
+  return true;
 }
 
 /**
@@ -530,7 +538,9 @@ export function EventModal(props: EventModalProps) {
   async function handleSave() {
     if (!selectedType || saveInFlight.current) return;
     if (openQuestions > 0) {
-      showFirstOpen(scrollAreaRef.current);
+      // A row of a photo's line, or a question with nothing to show, has no card to go to: say why.
+      const shown = showFirstOpen(scrollAreaRef.current);
+      setError(shown ? '' : voiceQuestions.length > 0 ? 'Answer the open questions first' : 'Say how much of each food first');
       return;
     }
     saveInFlight.current = true;
@@ -972,9 +982,9 @@ export function EventModal(props: EventModalProps) {
               ref={saveBtnRef}
               className={saveBlocked ? `${styles.saveBtn} ${styles.saveBtnBlocked}` : styles.saveBtn}
               onClick={handleSave}
-              // Waiting for an answer, Save is dimmed but still tappable: a tap goes to that answer.
-              // Saving, a dictation or photos being analysed, and the catalog loading truly disable it.
-              aria-disabled={openQuestions > 0 || undefined}
+              // Waiting for an answer, Save looks blocked but is a plain button (never announced as
+              // dimmed, which a screen reader skips): a tap goes to that answer. Saving, a dictation or
+              // photos being analysed, and the catalog loading truly disable it.
               disabled={
                 saving
                 || (selectedType === 'medication' && (!medicationName.trim() || !dose.trim()))

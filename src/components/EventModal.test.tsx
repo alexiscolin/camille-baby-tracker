@@ -15,6 +15,17 @@ import { buildCatalog } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
 import { parseVoiceMealResponse } from '../utils/voice-meal-response';
 import { watchScrolls, type ScrollCall } from '../../tests/scroll-watch';
+import { webkitTap } from '../../tests/webkit-tap';
+
+/**
+ * Save waiting for an answer: blocked in look only. A plain, enabled button, never announced as
+ * dimmed (a screen reader skips those), as a tap on it goes to the answer.
+ */
+function expectWaiting(save: HTMLElement) {
+  expect(save).toHaveClass('saveBtnBlocked');
+  expect(save).toBeEnabled();
+  expect(save).not.toHaveAttribute('aria-disabled');
+}
 
 const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[] }));
 vi.mock('../hooks/useFoods', () => ({
@@ -946,11 +957,9 @@ describe('EventModal — dictating a meal', () => {
     dictate({ ready: [kabochaRow], questions: [someCarrot, egg] });
 
     const save = screen.getByRole('button', { name: 'Save · 2 to answer' });
-    // Dimmed, still tappable: a tap goes to the first question (see 'a Save waiting for an answer').
-    expect(save).toHaveAttribute('aria-disabled', 'true');
-    expect(save).toBeEnabled();
-    // Its own readable style, not the faded disabled one: the label is the only reason given.
-    expect(save).toHaveClass('saveBtnBlocked');
+    // Its own readable style, not the faded disabled one, still tappable: a tap goes to the first
+    // question (see 'a Save waiting for an answer').
+    expectWaiting(save);
     await user.click(save);
     expect(mockAddEvent).not.toHaveBeenCalled();
   });
@@ -963,7 +972,7 @@ describe('EventModal — dictating a meal', () => {
 
     expect(carrotQuestion()).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save · 2 to answer' })).toHaveAttribute('aria-disabled', 'true');
+    expectWaiting(screen.getByRole('button', { name: 'Save · 2 to answer' }));
   });
 
   it('should keep Dictate disabled while the food catalog loads', () => {
@@ -1051,7 +1060,7 @@ describe('EventModal — dictating a meal', () => {
 
     dictate({ questions: [someCarrot] });
 
-    expect(screen.getByRole('button', { name: 'Update · 1 to answer' })).toHaveAttribute('aria-disabled', 'true');
+    expectWaiting(screen.getByRole('button', { name: 'Update · 1 to answer' }));
   });
 
   it('should add the row and unblock Save once answered', async () => {
@@ -1089,6 +1098,7 @@ describe('EventModal — dictating a meal', () => {
     afterEach(() => {
       scrolls.restore();
       vi.unstubAllGlobals();
+      vi.useRealTimers();
       mockFoods.loading = false;
     });
 
@@ -1119,23 +1129,73 @@ describe('EventModal — dictating a meal', () => {
       expect(kabochaCard()).toHaveFocus();
     });
 
-    it('should flash the border of what it goes to, once', async () => {
-      const user = userEvent.setup();
+    // A ring (the CSS starts it once the scroll has settled), removed by a timer: no animationend
+    // fires for a ring held still, nor in a tab hidden meanwhile.
+    it('should ring what it goes to for a moment, a second tap meanwhile changing nothing', () => {
+      vi.useFakeTimers();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
-      await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
-      expect(kabochaCard()).toHaveAttribute('data-pulse');
-      fireEvent.animationEnd(kabochaCard());
+      const save = screen.getByRole('button', { name: 'Save · 1 to answer' });
+      fireEvent.click(save);
+      expect(kabochaCard()).toHaveAttribute('data-pulse', '');
+      act(() => vi.advanceTimersByTime(500));
+      fireEvent.click(save);
+      act(() => vi.advanceTimersByTime(400));
       expect(kabochaCard()).not.toHaveAttribute('data-pulse');
     });
 
-    it('should jump there without a flash when the system asks for less motion', async () => {
+    // A colour held still is not motion: the ring shows all the same, for a second.
+    it('should jump there and hold the ring still when the system asks for less motion', () => {
       reducedMotion = true;
-      const user = userEvent.setup();
+      vi.useFakeTimers();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
-      await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
       expect(scrolls.calls).toEqual([{ target: kabochaCard(), area: formArea(), options: expect.objectContaining({ behavior: 'auto' }) }]);
       expect(kabochaCard()).toHaveFocus();
+      expect(kabochaCard()).toHaveAttribute('data-pulse', 'still');
+      act(() => vi.advanceTimersByTime(1000));
       expect(kabochaCard()).not.toHaveAttribute('data-pulse');
+    });
+
+    // A row of a photo's line, or a question with nothing to show: no card to go to, so it says why.
+    it('should say what is missing when there is nothing to go to', async () => {
+      const user = userEvent.setup();
+      const line: MealItem = { ...openKabocha, scale: { one: 30, steps: 'fraction', estimated: true } };
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[line]} />);
+      await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      expect(screen.getByText('Say how much of each food first')).toBeInTheDocument();
+      expect(mockAddEvent).not.toHaveBeenCalled();
+    });
+
+    it('should say a question is left when it has nothing to show', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [{ ...someCarrot, amountOpen: false }] });
+      await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      expect(screen.getByText('Answer the open questions first')).toBeInTheDocument();
+      expect(mockAddEvent).not.toHaveBeenCalled();
+    });
+
+    // On an iPhone the field is left as Save is pressed: its amount is recorded first, and the same
+    // tap saves, once.
+    it('should save once when tapped on an iPhone right after an amount is typed', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
+      await user.type(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('textbox', { name: 'Amount' }), '15');
+      webkitTap(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      await vi.waitFor(() => expect(mockAddEvent).toHaveBeenCalledOnce());
+      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'tsp', acceptance: 'all' }]);
+    });
+
+    it('should never update a meal while an answer is missing, and go to it', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...baseProps} mode="edit" event={makeMealEvent()} />);
+      await user.type(screen.getByRole('combobox'), 'kab');
+      await user.click(await screen.findByRole('option', { name: /^Kabocha/ }));
+      const update = screen.getByRole('button', { name: 'Update · 1 to answer' });
+      expectWaiting(update);
+      await user.click(update);
+      expect(screen.getByRole('group', { name: 'Kabocha, boiled, how much?' })).toHaveFocus();
+      expect(mockUpdateEvent).not.toHaveBeenCalled();
     });
 
     it('should mark only what still asks', async () => {
@@ -1144,7 +1204,7 @@ describe('EventModal — dictating a meal', () => {
       expect(kabochaCard()).toHaveAttribute('data-open');
       await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
       expect(kabochaCard()).not.toHaveAttribute('data-open');
-      expect(screen.getByRole('button', { name: /^save$/i })).not.toHaveAttribute('aria-disabled');
+      expect(screen.getByRole('button', { name: /^save$/i })).not.toHaveClass('saveBtnBlocked');
     });
 
     // Waiting for the catalog is not an answer to give: nothing to go to, so Save stays truly off.
@@ -1180,7 +1240,7 @@ describe('EventModal — dictating a meal', () => {
 
     expect(screen.getByRole('button', { name: 'remove Carrot' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toHaveAttribute('aria-disabled', 'true');
+    expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
   });
 
   it('should create a food added as new from a question', async () => {
@@ -1674,7 +1734,7 @@ describe('EventModal — dictating a meal', () => {
 
     await user.click(within(carrotQuestion()).getByRole('button', { name: '2' }));
     const eggQuestion = screen.getByRole('group', { name: "« de l'œuf » — which one?" });
-    expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toHaveAttribute('aria-disabled', 'true');
+    expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
 
     await user.click(within(eggQuestion).getByRole('button', { name: 'Egg yolk' }));
     const eggAmount = screen.getByRole('group', { name: "Egg yolk · how much? heard « de l'œuf »" });
@@ -1700,7 +1760,7 @@ describe('EventModal — dictating a meal', () => {
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeInTheDocument();
     await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Kabocha{Enter}');
     // The row is open: no amount is ever invented, so Save waits for one.
-    expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toHaveAttribute('aria-disabled', 'true');
+    expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
     await user.click(within(screen.getByRole('group', { name: 'Kabocha, boiled amount' })).getByRole('button', { name: '2' }));
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -1724,7 +1784,7 @@ describe('EventModal — dictating a meal', () => {
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openRow]} />);
 
       const blocked = screen.getByRole('button', { name: 'Save · 1 to answer' });
-      expect(blocked).toHaveAttribute('aria-disabled', 'true');
+      expectWaiting(blocked);
       await userEvent.setup().click(blocked);
       expect(mockAddEvent).not.toHaveBeenCalled();
     });
@@ -1738,7 +1798,7 @@ describe('EventModal — dictating a meal', () => {
       expect(field).toHaveFocus();
       // Nothing is recorded while typing: the row still asks, and Save still says so.
       const blocked = screen.getByRole('button', { name: 'Save · 1 to answer' });
-      expect(blocked).toHaveAttribute('aria-disabled', 'true');
+      expectWaiting(blocked);
 
       // Leaving the field records the amount before the tap lands, so this one tap saves.
       await user.click(blocked);
@@ -1929,7 +1989,7 @@ describe('EventModal — dictating a meal', () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)}
         initialItems={[{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'tsp', unitOpen: true, amountOpen: true, acceptance: 'all' }]} />);
-      expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toHaveAttribute('aria-disabled', 'true');
+      expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
 
       await user.click(screen.getByRole('button', { name: 'Not sure' }));
       expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
