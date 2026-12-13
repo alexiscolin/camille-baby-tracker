@@ -1079,6 +1079,18 @@ describe('EventModal — dictating a meal', () => {
         await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
         expect(drawn()).toEqual(['Kabocha']);
       });
+
+      // Asked only as the jar's: a jar removed takes its question too, never a first chicken
+      // confirmed later for a jar she did not have, nor Save left waiting on it.
+      it('should take its open question with its jar', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[kabochaRow]} />);
+        dictate({ ready: [jarApple], questions: [chicken, someCarrot] });
+        await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
+        expect(screen.queryByRole('group', { name: CHICKEN })).not.toBeInTheDocument();
+        // What else is still asked stays: the carrot's amount.
+        expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeInTheDocument();
+      });
     });
 
     // « How much did she eat? » over the photo's lines only, and the typed rows saying « Served »: one

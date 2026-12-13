@@ -702,6 +702,10 @@ export function MealFields({
                   onChange={onItemsChange}
                   onRemoved={() => {
                     removedAt.current = drawnAt(`line:${line.id}`);
+                    // A pack's food asked apart was only ever the pack's: its question goes with it, as its
+                    // row would (removeLine), never a first allergen confirmed later for a pack not eaten.
+                    const pack = line.rows[0].scale?.pack;
+                    if (pack) for (const q of questions) if (q.pack?.key === pack.key) onAnswerQuestion(q.id, { type: 'remove' });
                   }}
                 />
               );
