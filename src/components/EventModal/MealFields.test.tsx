@@ -109,6 +109,14 @@ describe('MealFields', () => {
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
 
+    it('should say on a pack\'s line that one of its foods is asked below', () => {
+      const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
+      const jarKabocha: MealItem = { ...photoKabocha, scale: { ...photoKabocha.scale!, pack } };
+      const chicken: VoiceQuestion = { ...egg, id: 'q-chicken', heard: '鶏肉', firstAllergens: ['chicken'], pack: { key: 'jar', name: 'Jar' } };
+      render(<MealFields {...base} items={[jarKabocha]} questions={[chicken]} />);
+      expect(screen.getByRole('group', { name: 'Jar · 80 g' })).toHaveTextContent('Chicken: first time, confirm below');
+    });
+
     it('should show a photo food\'s age advice on its line', () => {
       const octopus: MealItem = { ...photoKabocha, foodId: 'octopus-boiled', name: 'Octopus' };
       render(<MealFields {...base} items={[octopus]} ageMonths={8} />);

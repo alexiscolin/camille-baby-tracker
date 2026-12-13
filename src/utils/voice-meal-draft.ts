@@ -330,9 +330,13 @@ export type Settled =
   | { kind: 'row'; settles: string; row: MealItem }
   | { kind: 'question'; settles: string | null; question: VoiceQuestion };
 
+/**
+ * `eaten`: every allergen of a food the family has eaten, which a first introduction of another
+ * food carrying it is not the first of.
+ */
 function settleItem(
   item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>,
-  claimed: Map<string, string | undefined>,
+  claimed: Map<string, string | undefined>, eaten: ReadonlySet<Allergen>,
 ): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
@@ -362,6 +366,9 @@ function settleItem(
     const choices = firstIntroduction
       ? withNewFood(item, entries, siblings, catalog, escapeLabel, claimed, told) : toChoices(entries, siblings, told);
     question.pick = { kind: 'variant', choices };
+    // Said on the question, so it reads as the reason it asks, not as the app failing to choose.
+    const first = firstIntroduction ? chosen.allergens.filter((a) => !eaten.has(a)) : [];
+    if (first.length > 0) question.firstAllergens = first;
     return { kind: 'question', settles: null, question };
   }
   if (!amount) {
@@ -412,8 +419,9 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   const settled = new Set(ctx.existingFoodIds);
   // New foods' ids, with the printed name each stands for: two products never share one.
   const claimed = new Map<string, string | undefined>();
+  const eaten = new Set([...catalog.values()].filter((e) => e.introduced).flatMap((e) => e.allergens));
   // Decided first: a food question whose guess is already in the meal still offers the other variants.
-  const reads = res.items.map((item) => ({ item, result: settleItem(item, res.transcript, catalog, claimed) }));
+  const reads = res.items.map((item) => ({ item, result: settleItem(item, res.transcript, catalog, claimed, eaten) }));
   const { units, repeated } = ctx.stage
     ? sizePhotoItems(reads, catalog, ctx.stage)
     : { units: reads.map((r) => [r.result]), repeated: false };

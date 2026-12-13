@@ -259,6 +259,17 @@ describe('toVoiceDraft', () => {
       expect(q).toMatchObject({ amountOpen: false, quantity: 2, unit: 'tsp' });
       expect(q.food).toBeUndefined();
     });
+    // Why it is asked, said on the question: the family's first chicken.
+    it('should say which allergen the food would be her first of', () => {
+      const d = toVoiceDraft(res({ items: [turkey()] }), ctx({ catalog: seed() }));
+      expect(d.questions[0].firstAllergens).toEqual(['chicken']);
+    });
+    // Egg yolk is eaten: a whole egg is still confirmed, but it is not her first egg.
+    it('should not call an allergen already eaten in another food a first', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: 'un œuf', foodId: 'egg-whole-boiled', alternatives: ['egg-yolk'] })] }), ctx());
+      expect(d.questions[0].pick?.kind).toBe('variant');
+      expect(d.questions[0]).not.toHaveProperty('firstAllergens');
+    });
     it('should name the new food from newFoodName when the model gave one', () => {
       const d = toVoiceDraft(res({ items: [turkey({ newFoodName: 'Turkey' })] }), ctx({ catalog: seed() }));
       expect(d.questions[0].pick?.choices.at(-1))
@@ -1835,6 +1846,13 @@ describe('toVoiceDraft for photos', () => {
       expect(yolk.pick?.kind).toBe('variant');
       expect(yolk.amountOpen).toBe(true);
       expect(yolk.pick?.choices.every((c) => c.scale === undefined)).toBe(true);
+      // Asked apart from its pack, it still says which pack it is in.
+      expect(yolk.pack).toEqual({ key: nameKey(POUCH), name: POUCH });
+    });
+
+    it('should give no pack to a food eaten on its own', () => {
+      const d = toVoiceDraft(res({ items: [item({ heard: '卵黄', foodId: 'egg-yolk', ...noAmount })] }), lines());
+      expect(d.questions[0]).not.toHaveProperty('pack');
     });
 
     it('should carry a pack ingredient\'s grams on the choices of its food question', () => {

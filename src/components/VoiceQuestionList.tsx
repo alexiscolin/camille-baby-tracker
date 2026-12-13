@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import type { FoodUnit, LabelIssue, ProductLabel } from '../types/food';
-import { amountUnit } from '../utils/voice-meal-questions';
+import { amountUnit, firstAllergenWords, questionSubject } from '../utils/voice-meal-questions';
 import { fittingUnits } from '../utils/voice-meal-amount';
 import { keepFocus } from '../utils/keep-focus';
 import { scrollBehavior } from '../utils/reduced-motion';
@@ -14,13 +14,28 @@ import styles from './VoiceQuestionList.module.css';
 const foodName = (food: FoodChoice) => (food.isNew ? food.name : food.label || food.name);
 
 /**
- * One short line; null for a question with nothing left to ask. A food to pick is asked in the
- * parent's own words. An amount question reads as a meal row does, « Carrot · how much? », the
- * food it settled first so a wrong one is the first thing seen, and the words it was heard as under it.
+ * One short line; null for a question with nothing left to ask. A food to pick says why it is asked:
+ * a first allergen (« First time with egg: which one? », the words heard under it), else in the
+ * parent's own words. A pack's food names its pack first (« Chicken in 鶏肉と野菜のおかゆ »): it is
+ * asked apart from the pack's line. An amount question reads as a meal row does, « Carrot · how
+ * much? », the food it settled first so a wrong one is the first thing seen, and the words it was
+ * heard as under it.
  */
 function questionLine(q: VoiceQuestion): ReactNode {
   const heard = `« ${q.heard} »`;
-  if (q.pick) return `${heard} — ${q.pick.kind === 'variant' ? 'which one?' : 'not in your list'}`;
+  if (q.pick) {
+    const first = firstAllergenWords(q);
+    const which = first ? `first time with ${first}: which one?` : q.pick.kind === 'variant' ? 'which one?' : 'not in your list';
+    const line = q.pack ? `${questionSubject(q)} in ${q.pack.name} · ${which}`
+      : first ? `F${which.slice(1)}` : `${heard} — ${which}`;
+    if (!first) return line;
+    return (
+      <span>
+        {line}{' '}
+        <span className={styles.heard}>heard {heard}</span>
+      </span>
+    );
+  }
   if (q.food && q.amountOpen) {
     return (
       <span>

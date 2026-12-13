@@ -395,6 +395,38 @@ describe('VoiceQuestionList', () => {
     });
   });
 
+  // A question that only says « which one? » reads as the app failing: it says why it asks.
+  describe('why it asks', () => {
+    const JAR = '鶏肉と野菜のおかゆ';
+    const mince: FoodChoice = { foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', label: 'Chicken mince', seed: true };
+    const breast: FoodChoice = { foodId: 'chicken-breast-boiled', name: 'Chicken breast, boiled', label: 'Chicken breast', seed: true };
+    const chicken: VoiceQuestion = {
+      id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'],
+      pick: { kind: 'variant', choices: [mince, breast] },
+    };
+
+    it('should say a first allergen is why a variant is asked, with the words heard', () => {
+      render(<VoiceQuestionList questions={[{ ...egg, firstAllergens: ['egg'] }]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: "First time with egg: which one? heard « de l'œuf »" })).toBeInTheDocument();
+    });
+
+    it('should name every allergen it would be a first of', () => {
+      render(<VoiceQuestionList questions={[{ ...egg, firstAllergens: ['wheat', 'milk', 'egg'] }]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: /^First time with wheat, milk and egg: which one\?/ })).toBeInTheDocument();
+    });
+
+    it('should name the pack a pack\'s food was read from, and why it asks', () => {
+      render(<VoiceQuestionList questions={[{ ...chicken, pack: { key: 'jar', name: JAR } }]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: `Chicken in ${JAR} · first time with chicken: which one? heard « 鶏肉 »` })).toBeInTheDocument();
+    });
+
+    it('should name a pack\'s food by the words read when no allergen is why', () => {
+      const rice: VoiceQuestion = { id: 'q-rice', heard: '米', amountOpen: true, pack: { key: 'jar', name: JAR }, pick: { kind: 'variant', choices: [mince, breast] } };
+      render(<VoiceQuestionList questions={[rice]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: `« 米 » in ${JAR} · which one?` })).toBeInTheDocument();
+    });
+  });
+
   it('should render nothing without questions', () => {
     const { container } = render(<VoiceQuestionList questions={[]} onAnswer={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();

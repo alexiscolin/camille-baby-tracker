@@ -190,6 +190,9 @@ export interface MealScale {
   pack?: { key: string; name: string; grams: number; guessed: boolean };
 }
 
+/** A pack a food was read from, as its line is keyed (`key`, its name's nameKey) and titled (`name`). */
+export type PackRef = Pick<NonNullable<MealScale['pack']>, 'key' | 'name'>;
+
 export const FOOD_STATUSES = [
   'untried', 'safe', 'watch', 'suspected', 'confirmed_allergy', 'avoid',
 ] as const;

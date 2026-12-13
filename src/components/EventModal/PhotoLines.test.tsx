@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MealItem, MealScale, PieceName, ProductLabel } from '../../types/food';
+import type { VoiceQuestion } from '../../types/voice-meal';
 import { PhotoLines } from './PhotoLines';
 
 const POUCH = 'まるごと果実 りんご バナナ にんじん';
@@ -133,6 +134,20 @@ describe('PhotoLines', () => {
     render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} hintOf={hintOf} />);
     expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).toHaveTextContent('Banana · Mash it well.');
     expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('Mash');
+  });
+
+  // The jar's chicken, asked under it: the jar itself says it is not forgotten.
+  it('should say on a pack\'s line which of its foods is still asked below', () => {
+    const chicken: VoiceQuestion = {
+      id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'], pack: { key: 'pouch', name: POUCH },
+      pick: { kind: 'variant', choices: [{ foodId: 'chicken-mince-cooked', name: 'Chicken mince', label: 'Chicken mince' }] },
+    };
+    const rice: VoiceQuestion = { ...chicken, id: 'q-rice', heard: '米', firstAllergens: undefined };
+    const elsewhere: VoiceQuestion = { ...chicken, id: 'q-other', pack: { key: 'other', name: 'Other jar' } };
+    render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} asked={[chicken, rice, elsewhere]} />);
+    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` }))
+      .toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g · Chicken: first time, confirm below · « 米 »: confirm below');
+    expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('confirm');
   });
 
   it('should say what a note said she ate', () => {

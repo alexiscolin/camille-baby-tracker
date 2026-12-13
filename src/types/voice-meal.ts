@@ -1,4 +1,4 @@
-import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, PieceName, PortionFood, NaturalUnit, ProductLabel, WeaningStage } from './food';
+import type { Acceptance, FoodUnit, MealItem, MealScale, MealSlot, PackRef, PieceName, PortionFood, NaturalUnit, ProductLabel, WeaningStage } from './food';
 import type { Allergen } from '../utils/allergens';
 
 /** Typed meal descriptions are cut to this many characters before they reach the model. */
@@ -42,6 +42,10 @@ export interface VoiceQuestion {
   food?: FoodChoice;                // set once the food is settled
   amountOpen: boolean;              // true while the amount is still to answer
   quantity?: number; unit?: FoodUnit; acceptance?: Acceptance;  // unit alone: the unit the open amount is asked in
+  /** Why a variant is asked: the allergens its food would be the family's first of (none eaten in any food yet). */
+  firstAllergens?: Allergen[];
+  /** Photos only: the pack its food was read from, asked apart from the pack's line. */
+  pack?: PackRef;
 }
 export type VoiceHint = 'reaction' | 'multiple-meals' | 'day-unclear' | 'day-changed' | 'time-rejected' | 'duplicate' | 'overflow' | 'full' | 'empty' | 'label-allergens';
 /** `labelAllergens`: allergens a label declares that no food of the meal carries (photos only). */

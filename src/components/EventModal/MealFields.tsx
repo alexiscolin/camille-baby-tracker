@@ -595,6 +595,7 @@ export function MealFields({
         ].filter((part) => part !== null).join(' ') || null}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
+        asked={questions}
         onChange={onItemsChange}
         onRemoved={(line) => {
           removedAt.current = { line };

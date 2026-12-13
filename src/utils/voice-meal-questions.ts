@@ -1,6 +1,7 @@
 import type { FoodUnit, MealItem, MealScale } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
+import { allergenLabel } from './allergens';
 
 /** The units a question can be asked in. Grams have none of their own and are asked in teaspoons. */
 export const ASKED_UNITS = ['tsp', 'ml', 'piece'] as const;
@@ -57,6 +58,25 @@ const askedRow = (food: FoodChoice, q: VoiceQuestion, quantity: number, unit: Fo
 function lineRow(food: FoodChoice, q: VoiceQuestion, scale: MealScale): MealItem {
   const unit = !scale.pack && (food.unit === 'piece' || food.unit === 'ml') ? food.unit : 'g';
   return { ...toRow(food, { ...q, acceptance: q.acceptance ?? 'all' }, scale.one * (food.factor ?? 1), unit), scale };
+}
+
+/** Words as a sentence says them: « egg », « wheat and milk », « wheat, milk and egg ». */
+function inWords(words: readonly string[]): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+}
+
+/** The allergens a question's food would be the family's first of, in a sentence's words; null when none. */
+export function firstAllergenWords(q: Pick<VoiceQuestion, 'firstAllergens'>): string | null {
+  return q.firstAllergens?.length ? inWords(q.firstAllergens.map((a) => allergenLabel(a).toLowerCase())) : null;
+}
+
+/**
+ * What a question asks about, as a title the parent recognises: the allergen it would be a first
+ * of (« Chicken »: the pack's label says 鶏肉), else the words heard or read.
+ */
+export function questionSubject(q: Pick<VoiceQuestion, 'firstAllergens' | 'heard'>): string {
+  const first = firstAllergenWords(q);
+  return first ? `${first[0].toUpperCase()}${first.slice(1)}` : `« ${q.heard} »`;
 }
 
 /** Applies one tap to a question: a finished row, a still-open question, or nothing (removed). */

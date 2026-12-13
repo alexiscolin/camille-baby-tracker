@@ -3,6 +3,8 @@ import { ACCEPTANCE_LABELS, type MealItem, type PieceName } from '../../types/fo
 import { chipsFor, formatAmount, formatQuantity, sameQuantity } from '../../utils/amount-format';
 import { photoLines, removeLine, setLine, type LineFactor, type PhotoLine } from '../../utils/photo-lines';
 import { isUnanswered } from '../../utils/natural-unit';
+import { firstAllergenWords, questionSubject } from '../../utils/voice-meal-questions';
+import type { VoiceQuestion } from '../../types/voice-meal';
 import styles from './PhotoLines.module.css';
 
 const FRACTIONS = [0.25, 0.5, 0.75, 1, 2];
@@ -40,10 +42,21 @@ function heard(row: MealItem): string {
   return row.acceptance && row.acceptance !== 'all' && row.acceptance !== 'refused' ? ` · ${ACCEPTANCE_LABELS[row.acceptance]}` : '';
 }
 
-/** What she ate, food by food; a lone estimate says where it comes from. */
-function amounts(line: PhotoLine, pieceNameOf?: PieceNameOf): string {
+/** A pack's food asked apart (never estimated), said on the pack's line: it is not forgotten. */
+function stillAsked(q: VoiceQuestion): string {
+  return `${questionSubject(q)}: ${firstAllergenWords(q) ? 'first time, confirm below' : 'confirm below'}`;
+}
+
+/** What she ate, food by food, then a pack's foods still asked; a lone estimate says where it comes from. */
+function amounts(line: PhotoLine, asked: readonly VoiceQuestion[], pieceNameOf?: PieceNameOf): string {
   const [first] = line.rows;
-  if (first.scale!.pack) return `${line.rows.map((row) => `${row.name} ${amount(row, pieceNameOf)}`).join(' · ')}${heard(first)}`;
+  const pack = first.scale!.pack;
+  if (pack) {
+    return [
+      ...line.rows.map((row) => `${row.name} ${amount(row, pieceNameOf)}`),
+      ...asked.filter((q) => q.pack?.key === pack.key).map(stillAsked),
+    ].join(' · ') + heard(first);
+  }
   const source = first.scale!.estimated ? (first.product?.piecesPerPack ? ', one bag' : ', a portion at her stage') : '';
   return `${amount(first, pieceNameOf)}${source}${heard(first)}`;
 }
@@ -81,13 +94,15 @@ interface Props {
   pieceNameOf?: PieceNameOf;
   /** A counted food's piece weight, which its chips are chosen by (parts of an egg, counts of strawberries). */
   gramsPerPieceOf?: GramsPerPieceOf;
+  /** The open questions: a pack's food asked apart is named on the pack's line. */
+  asked?: readonly VoiceQuestion[];
 }
 
 /**
  * The photo's foods, one line per thing eaten — a pouch with its foods, a food, a bag — its amount
  * already chosen. One tap rescales the whole line; Save confirms what is left as it is.
  */
-export function PhotoLines({ items, onChange, onRemoved, hintOf, pieceNameOf, gramsPerPieceOf }: Props) {
+export function PhotoLines({ items, onChange, onRemoved, hintOf, pieceNameOf, gramsPerPieceOf, asked = [] }: Props) {
   const headingId = useId();
   const lines = photoLines(items);
   if (lines.length === 0) return null;
@@ -127,7 +142,7 @@ export function PhotoLines({ items, onChange, onRemoved, hintOf, pieceNameOf, gr
                 >
                   Remove
                 </button>
-                <p className={styles.amounts}>{amounts(line, pieceNameOf)}</p>
+                <p className={styles.amounts}>{amounts(line, asked, pieceNameOf)}</p>
                 {line.rows.map((row) => {
                   const hint = hintOf?.(row);
                   if (!hint) return null;
