@@ -31,6 +31,8 @@ vi.mock('../../hooks/useVoiceMeal', () => ({
 
 import { MealFields } from './MealFields';
 import { webkitTap } from '../../../tests/webkit-tap';
+import { watchScrolls, type ScrollCall } from '../../../tests/scroll-watch';
+import styles from '../EventModal.module.css';
 import { isUnanswered } from '../../utils/natural-unit';
 
 const foods = [{ id: 'kabocha', name: 'Kabocha', group: 'vegetable', usageCount: 1 }] as Food[];
@@ -679,64 +681,61 @@ describe('MealFields', () => {
 
   // The opened card lands under the fold otherwise, and nothing says more of it exists.
   describe('a row opened out of view', () => {
-    const scrolled = vi.fn();
+    let scrolls: { calls: ScrollCall[]; restore: () => void };
     let reducedMotion = false;
     const rowOf = (name: string) => screen.getByRole('button', { name: `Edit ${name}` }).parentElement;
+    const area = () => document.querySelector(`.${styles.scrollArea}`);
     const pick = async (user: ReturnType<typeof userEvent.setup>, query: string, option: RegExp) => {
       await user.type(screen.getByRole('combobox'), query);
       await user.click(await screen.findByRole('option', { name: option }));
     };
+    /** As in the form: the meal scrolls inside the modal's scroll area. */
+    const renderInArea = (initial: MealItem[]) =>
+      render(<div className={styles.scrollArea}><KeptMeal initial={initial} onItems={vi.fn()} /></div>);
 
     beforeEach(() => {
-      scrolled.mockReset();
+      scrolls = watchScrolls();
       reducedMotion = false;
-      // jsdom has neither: the row scrolled is the element scrollIntoView is called on.
-      Object.defineProperty(Element.prototype, 'scrollIntoView', {
-        configurable: true,
-        value(this: Element, options?: ScrollIntoViewOptions) { scrolled(this, options); },
-      });
       vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query === '(prefers-reduced-motion: reduce)' }));
     });
 
     afterEach(() => {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      scrolls.restore();
       vi.unstubAllGlobals();
     });
 
-    it('should bring a food into view as it is added, smoothly', async () => {
+    it('should bring a food into view as it is added, smoothly, scrolling the form alone', async () => {
       const user = userEvent.setup();
-      render(<KeptMeal initial={[]} onItems={vi.fn()} />);
-      expect(scrolled).not.toHaveBeenCalled();
+      renderInArea([]);
+      expect(scrolls.calls).toEqual([]);
       await pick(user, 'kab', /^Kabocha/);
-      expect(scrolled).toHaveBeenCalledTimes(1);
-      expect(scrolled).toHaveBeenCalledWith(rowOf('Kabocha'), { block: 'nearest', behavior: 'smooth' });
+      expect(scrolls.calls).toHaveLength(1);
+      expect(scrolls.calls[0]).toEqual({ target: rowOf('Kabocha'), area: area(), options: expect.objectContaining({ behavior: 'smooth' }) });
     });
 
     it('should jump rather than glide when the system asks for less motion', async () => {
       reducedMotion = true;
       const user = userEvent.setup();
-      render(<KeptMeal initial={[]} onItems={vi.fn()} />);
+      renderInArea([]);
       await pick(user, 'kab', /^Kabocha/);
-      expect(scrolled).toHaveBeenCalledWith(rowOf('Kabocha'), { block: 'nearest', behavior: 'auto' });
+      expect(scrolls.calls[0].options).toMatchObject({ behavior: 'auto' });
     });
 
     it('should bring a row into view when its header opens it, never when it closes', async () => {
       const user = userEvent.setup();
-      render(<KeptMeal initial={[{ foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp' }]} onItems={vi.fn()} />);
+      renderInArea([{ foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp' }]);
       await user.click(screen.getByRole('button', { name: 'Edit Natto' }));
-      expect(scrolled).toHaveBeenCalledTimes(1);
-      expect(scrolled).toHaveBeenCalledWith(rowOf('Natto'), expect.anything());
+      expect(scrolls.calls.map((c) => c.target)).toEqual([rowOf('Natto')]);
       await user.click(screen.getByRole('button', { name: 'Edit Natto' }));
-      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolls.calls).toHaveLength(1);
     });
 
     it('should bring the open food into view again when it is picked again', async () => {
       const user = userEvent.setup();
-      render(<KeptMeal initial={[]} onItems={vi.fn()} />);
+      renderInArea([]);
       await pick(user, 'kab', /^Kabocha/);
       await pick(user, 'kab', /^Kabocha/);
-      expect(scrolled).toHaveBeenCalledTimes(2);
-      expect(scrolled).toHaveBeenLastCalledWith(rowOf('Kabocha'), expect.anything());
+      expect(scrolls.calls.map((c) => c.target)).toEqual([rowOf('Kabocha'), rowOf('Kabocha')]);
     });
   });
 

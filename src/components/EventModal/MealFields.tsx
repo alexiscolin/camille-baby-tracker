@@ -13,7 +13,7 @@ import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
 import { stageAtMonths } from '../../utils/weaning-stage';
-import { scrollBehavior } from '../../utils/reduced-motion';
+import { scrollIntoArea } from '../../utils/scroll-into-area';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
@@ -90,14 +90,10 @@ function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: num
 
 const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
 
-/**
- * Brings an open row into view in the form's scroll area, clear of the fade above Save (its
- * scroll-margin). « nearest » moves it only as far as needed, and aligns its top for a card taller
- * than the area, as an opened row always comes from below: its header was just tapped, or it was
- * just added under the input.
- */
+/** Brings an opened row into view in the form's scroll area, only as far as needed. */
 function revealRow(row: HTMLElement | undefined) {
-  row?.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() });
+  const area = row?.closest<HTMLElement>(`.${styles.scrollArea}`);
+  if (row && area) scrollIntoArea(row, area, 'nearest');
 }
 
 /**

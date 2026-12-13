@@ -26,7 +26,8 @@ import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { joinLine } from '../utils/photo-lines';
-import { prefersReducedMotion, scrollBehavior } from '../utils/reduced-motion';
+import { prefersReducedMotion } from '../utils/reduced-motion';
+import { scrollIntoArea } from '../utils/scroll-into-area';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
@@ -91,9 +92,9 @@ function minimalFood(foodId: string, name: string): Food {
  */
 function showFirstOpen(area: HTMLElement | null) {
   const open = area?.querySelector<HTMLElement>('[data-open]');
-  if (!open) return;
-  open.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
+  if (!area || !open) return;
   open.focus({ preventScroll: true });
+  scrollIntoArea(open, area, 'center');
   // A flash already running is left to end: a second tap during it changes nothing.
   if (prefersReducedMotion() || open.hasAttribute('data-pulse')) return;
   open.setAttribute('data-pulse', '');

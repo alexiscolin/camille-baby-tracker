@@ -14,6 +14,7 @@ import { FOOD_SEED } from '../data/food-seed';
 import { buildCatalog } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
 import { parseVoiceMealResponse } from '../utils/voice-meal-response';
+import { watchScrolls, type ScrollCall } from '../../tests/scroll-watch';
 
 const mockFoods = vi.hoisted(() => ({ loading: false, list: [] as Food[] }));
 vi.mock('../hooks/useFoods', () => ({
@@ -1073,24 +1074,20 @@ describe('EventModal — dictating a meal', () => {
 
   // A dead Save left the parent to hunt for what it waits for, often below the fold.
   describe('a Save waiting for an answer', () => {
-    const scrolled = vi.fn();
+    let scrolls: { calls: ScrollCall[]; restore: () => void };
     let reducedMotion = false;
+    const formArea = () => document.querySelector('.scrollArea');
     const openKabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true };
     const kabochaCard = () => screen.getByRole('button', { name: 'Edit Kabocha' }).parentElement!;
 
     beforeEach(() => {
-      scrolled.mockReset();
+      scrolls = watchScrolls();
       reducedMotion = false;
-      // jsdom has neither: what is scrolled is the element scrollIntoView is called on.
-      Object.defineProperty(Element.prototype, 'scrollIntoView', {
-        configurable: true,
-        value(this: Element, options?: ScrollIntoViewOptions) { scrolled(this, options); },
-      });
       vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query === '(prefers-reduced-motion: reduce)' }));
     });
 
     afterEach(() => {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      scrolls.restore();
       vi.unstubAllGlobals();
       mockFoods.loading = false;
     });
@@ -1099,12 +1096,12 @@ describe('EventModal — dictating a meal', () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
       dictate({ ready: [kabochaRow], questions: [someCarrot, egg] });
-      scrolled.mockReset();
+      scrolls.calls.length = 0;
 
       await user.click(screen.getByRole('button', { name: 'Save · 2 to answer' }));
 
-      expect(scrolled).toHaveBeenCalledTimes(1);
-      expect(scrolled).toHaveBeenCalledWith(carrotQuestion(), { block: 'center', behavior: 'smooth' });
+      // The form's scroll area alone, never the page under the sheet.
+      expect(scrolls.calls).toEqual([{ target: carrotQuestion(), area: formArea(), options: expect.objectContaining({ behavior: 'smooth' }) }]);
       expect(carrotQuestion()).toHaveFocus();
       expect(mockAddEvent).not.toHaveBeenCalled();
       expect(screen.queryByText('Answer the open questions first')).not.toBeInTheDocument();
@@ -1114,11 +1111,11 @@ describe('EventModal — dictating a meal', () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
       dictate({ questions: [someCarrot] });
-      scrolled.mockReset();
+      scrolls.calls.length = 0;
 
       await user.click(screen.getByRole('button', { name: 'Save · 2 to answer' }));
 
-      expect(scrolled).toHaveBeenCalledWith(kabochaCard(), expect.objectContaining({ block: 'center' }));
+      expect(scrolls.calls.map((c) => c.target)).toEqual([kabochaCard()]);
       expect(kabochaCard()).toHaveFocus();
     });
 
@@ -1136,7 +1133,7 @@ describe('EventModal — dictating a meal', () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[openKabocha]} />);
       await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
-      expect(scrolled).toHaveBeenCalledWith(kabochaCard(), { block: 'center', behavior: 'auto' });
+      expect(scrolls.calls).toEqual([{ target: kabochaCard(), area: formArea(), options: expect.objectContaining({ behavior: 'auto' }) }]);
       expect(kabochaCard()).toHaveFocus();
       expect(kabochaCard()).not.toHaveAttribute('data-pulse');
     });
