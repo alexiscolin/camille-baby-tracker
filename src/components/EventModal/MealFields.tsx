@@ -209,6 +209,13 @@ export function MealFields({
   const foodsField = useRef<HTMLDivElement>(null);
   /** The meal's one list: typed rows, a photo's lines and open questions, in the order they came. */
   const listRef = useRef<HTMLDivElement>(null);
+  /** The form's scroll area, the meal's list and its Foods field in it (the field is always drawn). */
+  const scrollArea = () => foodsField.current?.closest<HTMLElement>(`.${styles.scrollArea}`) ?? null;
+  /** What lay under the finger has moved: the meal takes no tap for a moment (see holdTaps). */
+  const holdList = () => {
+    const area = scrollArea();
+    if (area) holdTaps(area);
+  };
   /**
    * Where the entry a Remove took away stood in the list as drawn: its Remove went with it, so focus
    * goes on to what is now in its place, else the one before (a row's card while it still asks).
@@ -232,7 +239,7 @@ export function MealFields({
     if (question) {
       const became = drawn.find((el) => el.dataset.entry?.startsWith('row:') && !question.before.has(el.dataset.entry));
       const amount = became?.hasAttribute('data-open') ? became.querySelector<HTMLElement>('[data-amount]') : null;
-      const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
+      const area = scrollArea();
       if (amount && area) scrollIntoArea(amount, area, 'nearest');
       const active = document.activeElement;
       if (active && active !== document.body) return;
@@ -263,10 +270,9 @@ export function MealFields({
   useEffect(() => {
     const before = landed.current;
     landed.current = null;
-    const list = listRef.current;
-    const area = list?.closest<HTMLElement>(`.${styles.scrollArea}`);
+    const area = scrollArea();
     if (!before || !area) return;
-    const added = drawnEntries(list).find((el) => el.hasAttribute('data-open') && !before.has(el.dataset.entry ?? ''));
+    const added = drawnEntries(listRef.current).find((el) => el.hasAttribute('data-open') && !before.has(el.dataset.entry ?? ''));
     if (added) scrollIntoArea(added, area, 'nearest');
   }, [items, questions]);
   /**
@@ -384,8 +390,7 @@ export function MealFields({
   function removeRow(row: number) {
     // What lay under the card slides up under the finger (a question's « Something else », a
     // bar's header): the meal takes no tap for a moment, as after every removal.
-    const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
-    if (area) holdTaps(area);
+    holdList();
     const removed = typedItems[row];
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
@@ -399,8 +404,7 @@ export function MealFields({
    * so the card stays open. Its amount may be asked again under the finger: the meal is held.
    */
   function swapRow(item: MealItem, choice: FoodChoice) {
-    const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
-    if (area) holdTaps(area);
+    holdList();
     const next = items.map((i) => (i === item ? swapChoice(item, choice) : i));
     const nextKeys = rowKeys(next.filter((i) => !i.scale));
     setOpenKeys((open) => new Set(typedKeys.flatMap((key, i) => (open.has(key) ? [nextKeys[i]] : []))));
@@ -694,8 +698,7 @@ export function MealFields({
           onPick={(foodId, moveOn) => {
             // The list closes over the meal and the form goes to the food: whatever lies under the
             // finger now, a neighbour's row included, takes no tap for a moment.
-            const area = foodsField.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
-            if (area) holdTaps(area);
+            holdList();
             if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
               const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
                 .find((el) => el.dataset.food === foodId);
@@ -751,8 +754,7 @@ export function MealFields({
                   onChange={onItemsChange}
                   onRemoved={() => {
                     // The next entry slides up, its own Remove in the same corner, under the finger.
-                    const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
-                    if (area) holdTaps(area);
+                    holdList();
                     removedAt.current = drawnAt(`line:${line.id}`);
                     // A pack's food asked apart was only ever the pack's: its question goes with it, as its
                     // row would (removeLine), never a first allergen confirmed later for a pack not eaten.
@@ -772,8 +774,7 @@ export function MealFields({
                 onAnswer={(answer) => {
                   // Its card becomes a row, or goes: what lies under the finger changes, so the meal
                   // takes no tap for a moment, whatever the answer.
-                  const area = listRef.current?.closest<HTMLElement>(`.${styles.scrollArea}`);
-                  if (area) holdTaps(area);
+                  holdList();
                   const at = drawnAt(`q:${question.id}`);
                   if (answer.type === 'remove') removedAt.current = at;
                   else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
