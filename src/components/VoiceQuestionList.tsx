@@ -95,15 +95,15 @@ interface AmountQuestionProps {
 
 /**
  * The amount asked in the food's unit, Refused beside Not sure. A food with no known unit asks how it is given
- * first. A unit the model judged can be switched to any unit that fits the food, judged without
- * it, so a wrong one is corrected here; the seed's, a label's or the family's unit is shown alone.
+ * first. A unit the model judged can be switched, so a wrong one is corrected here, but only to a
+ * unit that fits how the model said the food is given: a counted food is never poured, a drink never
+ * counted. The seed's, a label's or the family's unit is shown alone.
  * The parent's pick wins over the unit asked and is said with every answer; it lives here, so it
  * belongs to this question alone (the list keys this by question id).
  */
 function AmountQuestion({ question: q, onAnswer }: AmountQuestionProps) {
   const [chosen, setChosen] = useState<FoodUnit | null>(null);
   const unit = chosen ?? amountUnit(q);
-  // The model's unit may be wrong, but never from solid to drink: a counted food is not poured, nor a drink counted.
   const units = q.food.unitFromModel ? fittingUnits(q.food, unit ?? undefined) : unit ? [unit] : [];
   const picked = chosen ? { unit: chosen } : {};
   // One block under the question, spanning it: left to the grid, the picker fell into the Remove column.
