@@ -142,9 +142,12 @@ export function PhotoLines({ items, onChange, hintOf, pieceNameOf, gramsPerPiece
                       {chip.label}
                     </button>
                   ))}
+                </div>
+                {/* An answer, not an amount: outlined, on its own row, as Not sure is in the amount picker. */}
+                <div className={styles.outcomes}>
                   <button
                     type="button"
-                    className={styles.chip}
+                    className={styles.outcome}
                     aria-pressed={line.factor === 'refused'}
                     onClick={() => tap('refused')}
                   >

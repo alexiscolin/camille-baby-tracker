@@ -49,6 +49,19 @@ describe('PhotoLines', () => {
     expect(within(screen.getByRole('group', { name: 'Rice cracker' })).queryByText('Jars')).not.toBeInTheDocument();
   });
 
+  // Filled chips are amounts, an outlined pill is not, in every card: Refused is never one more
+  // amount, nor wraps alone where a thumb lands after a quick chip tap.
+  it('should set Refused apart from the amounts, outlined, on its own row under them', () => {
+    render(<PhotoLines items={[kabocha]} onChange={vi.fn()} />);
+    const line = screen.getByRole('group', { name: 'Kabocha' });
+    const refused = within(line).getByRole('button', { name: 'Refused' });
+    const half = within(line).getByRole('button', { name: '½' });
+    expect(refused.parentElement).not.toBe(half.parentElement);
+    expect(half.parentElement!.compareDocumentPosition(refused) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(refused.className).toBe('outcome');
+    expect(refused.parentElement!.className).toBe('outcomes');
+  });
+
   it('should halve every food of the pouch on ½', async () => {
     const onChange = vi.fn();
     render(<PhotoLines items={pouch()} onChange={onChange} />);
