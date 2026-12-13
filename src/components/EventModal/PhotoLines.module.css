@@ -49,6 +49,16 @@
   background: var(--color-surface);
 }
 
+/* Focused from script (a pick, a waiting Save), as a row is: see EventModal.module.css. */
+.line:focus {
+  outline: none;
+}
+
+.line:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
 .title {
   grid-column: 1;
   grid-row: 1;

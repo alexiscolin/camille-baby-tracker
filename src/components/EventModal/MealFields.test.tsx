@@ -886,6 +886,31 @@ describe('MealFields', () => {
       expect(scrolls.calls.map((c) => c.target)).toEqual([rowOf('Kabocha'), rowOf('Kabocha')]);
     });
 
+    // Its panel shows while it asks, so it reads as open, and its header has nothing to close.
+    it('should read as open while it asks, and do nothing when its header is tapped', async () => {
+      const user = userEvent.setup();
+      renderInArea([openKabocha]);
+      expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveAttribute('aria-expanded', 'true');
+      await user.click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+      expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('group', { name: 'Kabocha amount' })).toBeInTheDocument();
+      expect(scrolls.calls).toEqual([]);
+      // Answered, it stays open: the header tapped meanwhile had changed nothing.
+      await user.click(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' }));
+      expect(screen.getByRole('button', { name: 'Edit Kabocha' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    // Already in view, a scroll would show nothing: the ring shows where the pick went.
+    it('should ring a food already in the meal when it is picked again, never one just added', async () => {
+      const user = userEvent.setup();
+      renderInArea([{ foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp' }]);
+      await pick(user, 'kab', /^Kabocha/);
+      expect(rowOf('Kabocha')).not.toHaveAttribute('data-pulse');
+      await user.type(screen.getByRole('combobox'), 'natto');
+      await user.click(await screen.findByRole('option', { name: /^Natto/ }));
+      expect(rowOf('Natto')).toHaveAttribute('data-pulse');
+    });
+
     // The parent's thumb is on the card: an answer moves nothing.
     it('should not scroll the open row again when it is answered', async () => {
       const user = userEvent.setup();
@@ -957,6 +982,7 @@ describe('MealFields', () => {
         const line = screen.getByRole('group', { name: 'Kabocha' });
         expect(line).toHaveFocus();
         expect(scrolls.calls.map((c) => c.target)).toEqual([line]);
+        expect(line).toHaveAttribute('data-pulse');
       });
 
       it('should go to the question asking how much of it, never add it', async () => {
@@ -968,6 +994,7 @@ describe('MealFields', () => {
         const question = screen.getByRole('group', { name: /^Carrot · how much\?/ });
         expect(question).toHaveFocus();
         expect(scrolls.calls.map((c) => c.target)).toEqual([question]);
+        expect(question).toHaveAttribute('data-pulse');
       });
 
       // A pouch's carrot and a carrot eaten alone are two things.

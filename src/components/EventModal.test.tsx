@@ -1156,22 +1156,28 @@ describe('EventModal — dictating a meal', () => {
       expect(kabochaCard()).not.toHaveAttribute('data-pulse');
     });
 
-    // A row of a photo's line, or a question with nothing to show: no card to go to, so it says why.
-    it('should say what is missing when there is nothing to go to', async () => {
+    it('should go to a photo line with a row still asking', async () => {
       const user = userEvent.setup();
       const line: MealItem = { ...openKabocha, scale: { one: 30, steps: 'fraction', estimated: true } };
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[line]} />);
       await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
-      expect(screen.getByText('Say how much of each food first')).toBeInTheDocument();
+      const card = screen.getByRole('group', { name: 'Kabocha' });
+      expect(card).toHaveFocus();
+      expect(card).toHaveAttribute('data-pulse');
+      expect(scrolls.calls.map((c) => c.target)).toEqual([card]);
       expect(mockAddEvent).not.toHaveBeenCalled();
     });
 
+    // A question with nothing to show: no card to go to, so it says why, where it is seen and heard.
     it('should say a question is left when it has nothing to show', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
       dictate({ questions: [{ ...someCarrot, amountOpen: false }] });
+      scrolls.calls.length = 0;
       await user.click(screen.getByRole('button', { name: 'Save · 1 to answer' }));
-      expect(screen.getByText('Answer the open questions first')).toBeInTheDocument();
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Answer the open questions first');
+      expect(scrolls.calls).toEqual([{ target: alert, area: formArea(), options: expect.anything() }]);
       expect(mockAddEvent).not.toHaveBeenCalled();
     });
 

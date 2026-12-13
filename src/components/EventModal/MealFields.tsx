@@ -14,6 +14,7 @@ import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
 import { stageAtMonths } from '../../utils/weaning-stage';
 import { scrollIntoArea } from '../../utils/scroll-into-area';
+import { ring } from '../../utils/ring';
 import { lineKey } from '../../utils/photo-lines';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
@@ -174,13 +175,19 @@ export function MealFields({
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
   const rowEls = useRef(new Map<string, HTMLDivElement>());
   const foodsField = useRef<HTMLDivElement>(null);
-  /** The row a pick or a header just opened, to bring into view once drawn; never one an answer kept open. */
-  const reveal = useRef<{ key: string; focus: boolean } | null>(null);
+  /**
+   * The row a pick or a header just opened, to bring into view once drawn; never one an answer kept
+   * open. `ring`: a food picked that was already in the meal, maybe in view already, where a scroll
+   * alone would show nothing.
+   */
+  const reveal = useRef<{ key: string; focus: boolean; ring: boolean } | null>(null);
   useEffect(() => {
     const opened = reveal.current;
     reveal.current = null;
     const row = opened && rowEls.current.get(opened.key);
-    if (row) bringIntoView(row, opened.focus ? focusTargetOf(row) : null);
+    if (!row) return;
+    bringIntoView(row, opened.focus ? focusTargetOf(row) : null);
+    if (opened.ring) ring(row);
   }, [openKeys]);
   // The reaction is drafted locally and mirrored up on every change, so the
   // block stays interactive regardless of when the parent re-renders.
@@ -309,12 +316,15 @@ export function MealFields({
             if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
               const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
                 .find((el) => el.dataset.food === foodId);
-              if (there) bringIntoView(there, moveOn ? there : null);
+              if (there) {
+                bringIntoView(there, moveOn ? there : null);
+                ring(there);
+              }
               return;
             }
             // A typed row's key is its food (the first of its rows), added now or already there; a
             // new set, so one already open is brought back into view too.
-            reveal.current = { key: foodId, focus: moveOn };
+            reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };
             setOpenKeys(new Set([foodId]));
           }}
           foods={foods}
@@ -384,9 +394,11 @@ export function MealFields({
                 className={styles.itemToggle}
                 aria-describedby={hint ? hintId : undefined}
                 aria-label={`Edit ${item.name}`}
-                aria-expanded={expanded}
+                // Still asking, its panel shows whatever its header says: open, with nothing to close.
+                aria-expanded={expanded || unanswered}
                 onClick={() => {
-                  if (!expanded) reveal.current = { key, focus: false };
+                  if (unanswered) return;
+                  if (!expanded) reveal.current = { key, focus: false, ring: false };
                   setOpenKeys((open) => toggled(open, key));
                 }}
               >

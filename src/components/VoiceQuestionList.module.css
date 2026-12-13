@@ -32,7 +32,8 @@
 
 .question:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  /* Inside the card: the scroll area clips what lies past a full-width card's sides. */
+  outline-offset: -2px;
 }
 
 .line {

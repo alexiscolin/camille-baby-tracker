@@ -26,7 +26,7 @@ import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { joinLine } from '../utils/photo-lines';
-import { prefersReducedMotion } from '../utils/reduced-motion';
+import { ring } from '../utils/ring';
 import { scrollIntoArea } from '../utils/scroll-into-area';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
@@ -85,27 +85,18 @@ function minimalFood(foodId: string, name: string): Food {
   };
 }
 
-/** How long the ring around what a waiting Save went to lasts: the scroll settling, then its pulse; or held still. */
-const RING_MS = 900;
-const STILL_RING_MS = 1000;
-
 /**
- * What a meal's Save does while it waits for an answer, instead of nothing: brings the first row or
- * question still asking (each marks itself `data-open`) into view, focused, and rings it once, so a
- * parent who tapped Save sees where to answer. When the system asks for less motion the ring is held
- * still (a colour is not motion). A timer takes it away, as no animationend fires for a ring held
- * still. False when nothing asking is on screen to go to.
+ * What a meal's Save does while it waits for an answer, instead of nothing: brings the first row,
+ * photo line or question still asking (each marks itself `data-open`) into view, focused, and rings
+ * it once, so a parent who tapped Save sees where to answer. False when nothing asking is on
+ * screen to go to.
  */
 function showFirstOpen(area: HTMLElement | null): boolean {
   const open = area?.querySelector<HTMLElement>('[data-open]');
   if (!area || !open) return false;
   open.focus({ preventScroll: true });
   scrollIntoArea(open, area, 'center');
-  // A ring already showing is left to end: a second tap during it changes nothing.
-  if (open.hasAttribute('data-pulse')) return true;
-  const still = prefersReducedMotion();
-  open.setAttribute('data-pulse', still ? 'still' : '');
-  setTimeout(() => open.removeAttribute('data-pulse'), still ? STILL_RING_MS : RING_MS);
+  ring(open);
   return true;
 }
 
@@ -242,6 +233,7 @@ export function EventModal(props: EventModalProps) {
   const saveInFlight = useRef(false);
   const saveBtnRef = useRef<HTMLButtonElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const focusSaveNext = useRef(false);
 
   // Only meals need the catalog; passing undefined keeps the listener closed
@@ -324,6 +316,12 @@ export function EventModal(props: EventModalProps) {
     focusSaveNext.current = false;
     if (voiceQuestions.length === 0) saveBtnRef.current?.focus();
   }, [voiceQuestions]);
+
+  // The error line sits at the end of the form, which the parent tapping Save may have scrolled
+  // away from: brought into view as it is set, the form scrolling alone.
+  useEffect(() => {
+    if (error && errorRef.current && scrollAreaRef.current) scrollIntoArea(errorRef.current, scrollAreaRef.current, 'nearest');
+  }, [error]);
 
   /** Ready rows join the meal, questions wait under them; day, slot and time only move a new entry. */
   function handleVoiceDraft(draft: VoiceDraft) {
@@ -986,7 +984,7 @@ export function EventModal(props: EventModalProps) {
               </div>
 
               {error && (
-                <div className={styles.error}>
+                <div ref={errorRef} role="alert" className={styles.error}>
                   <AlertCircle size={16} />
                   <span>{error}</span>
                 </div>

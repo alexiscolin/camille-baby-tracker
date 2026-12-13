@@ -47,21 +47,22 @@
   padding-bottom: var(--space-md);
 }
 
-/* The row or question a tap on the waiting Save went to: a ring that reads in both themes, the
-   border left as it is, pulsing once after the scroll has settled. Held still when the system asks
-   for less motion. Set and taken away by EventModal. */
+/* The card a tap on the waiting Save or a pick went to: a ring that reads in both themes, the border
+   left as it is, pulsing once after the scroll has settled. Held still when the system asks for less
+   motion. Inside the card: the scroll area clips what lies past a full-width card's sides. Set and
+   taken away from script (utils/ring). */
 .scrollArea [data-pulse] {
   animation: openPulse 600ms ease-in-out 300ms;
 }
 
 .scrollArea [data-pulse='still'] {
   animation: none;
-  box-shadow: 0 0 0 3px var(--color-primary);
+  box-shadow: inset 0 0 0 3px var(--color-primary);
 }
 
 @keyframes openPulse {
   50% {
-    box-shadow: 0 0 0 3px var(--color-primary);
+    box-shadow: inset 0 0 0 3px var(--color-primary);
   }
 }
 
@@ -485,6 +486,17 @@
 .item[data-state='ask'] {
   border-style: dashed;
   border-color: var(--color-primary-light);
+}
+
+/* Focused from script (a pick, a waiting Save): no browser ring over the dashed border, which the
+   ring above marks. Reached by keyboard, an outline inside the card, which the scroll area would clip. */
+.item[data-open]:focus {
+  outline: none;
+}
+
+.item[data-open]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .item[data-state] .itemToggle {
