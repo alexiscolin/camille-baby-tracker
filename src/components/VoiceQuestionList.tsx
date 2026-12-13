@@ -180,6 +180,8 @@ export function VoiceQuestionList({ questions, onAnswer }: VoiceQuestionListProp
               role="group"
               aria-labelledby={lineId}
               tabIndex={-1}
+              // Still asking: where a tap on the waiting Save brings focus (see EventModal).
+              data-open
               className={styles.question}
             >
               <p id={lineId} className={styles.line}>

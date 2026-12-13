@@ -329,6 +329,9 @@ export function MealFields({
               }}
               className={styles.item}
               data-state={unanswered ? 'ask' : expanded ? 'edit' : undefined}
+              // Still asking: where a tap on the waiting Save brings focus (see EventModal).
+              data-open={unanswered || undefined}
+              tabIndex={unanswered ? -1 : undefined}
             >
               <button
                 type="button"

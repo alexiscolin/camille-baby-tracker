@@ -47,6 +47,19 @@
   padding-bottom: var(--space-md);
 }
 
+/* The row or question a tap on the waiting Save went to: one short flash of its border. Set from
+   EventModal, never when the system asks for less motion. */
+.scrollArea [data-pulse] {
+  animation: openPulse 600ms ease-in-out;
+}
+
+@keyframes openPulse {
+  50% {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-bg);
+  }
+}
+
 @keyframes slideUp {
   from {
     opacity: 0;
@@ -242,7 +255,7 @@
   transition: background var(--transition-fast);
 }
 
-.saveBtn:hover:not(:disabled) {
+.saveBtn:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--color-primary-dark);
 }
 
@@ -256,16 +269,19 @@
  * dictating…"). The faded style above put that label at 2.31:1 (light) and
  * 3.11:1 (dark); this pairing is the Dictate button's: primary-dark on
  * primary-bg is 5.62:1 in light mode; in dark mode primary-light on
- * primary-bg over the surface (#25254d) is 4.85:1.
+ * primary-bg over the surface (#25254d) is 4.85:1. Waiting for an answer it
+ * is aria-disabled, not disabled: still tappable, it goes to that answer.
  */
-.saveBtnBlocked:disabled {
+.saveBtnBlocked:disabled,
+.saveBtnBlocked[aria-disabled='true'] {
   opacity: 1;
   background: var(--color-primary-bg);
   color: var(--color-primary-dark);
 }
 
 @media (prefers-color-scheme: dark) {
-  .saveBtnBlocked:disabled {
+  .saveBtnBlocked:disabled,
+  .saveBtnBlocked[aria-disabled='true'] {
     color: var(--color-primary-light);
   }
 }

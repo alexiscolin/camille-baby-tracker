@@ -26,6 +26,7 @@ import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
 import { answerQuestion } from '../utils/voice-meal-questions';
 import { joinLine } from '../utils/photo-lines';
+import { prefersReducedMotion, scrollBehavior } from '../utils/reduced-motion';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
@@ -81,6 +82,22 @@ function minimalFood(foodId: string, name: string): Food {
     reactionEventIds: [],
     nutrientSource: 'manual',
   };
+}
+
+/**
+ * What a meal's Save does while it waits for an answer, instead of nothing: brings the first row or
+ * question still asking (each marks itself `data-open`) into view, focused, and flashes its border
+ * once, so a parent who tapped Save sees where to answer. No flash when the system asks for less motion.
+ */
+function showFirstOpen(area: HTMLElement | null) {
+  const open = area?.querySelector<HTMLElement>('[data-open]');
+  if (!open) return;
+  open.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
+  open.focus({ preventScroll: true });
+  // A flash already running is left to end: a second tap during it changes nothing.
+  if (prefersReducedMotion() || open.hasAttribute('data-pulse')) return;
+  open.setAttribute('data-pulse', '');
+  open.addEventListener('animationend', () => open.removeAttribute('data-pulse'), { once: true });
 }
 
 /**
@@ -200,6 +217,7 @@ export function EventModal(props: EventModalProps) {
   const [deleting, setDeleting] = useState(false);
   const saveInFlight = useRef(false);
   const saveBtnRef = useRef<HTMLButtonElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
   const focusSaveNext = useRef(false);
 
   // Only meals need the catalog; passing undefined keeps the listener closed
@@ -348,12 +366,12 @@ export function EventModal(props: EventModalProps) {
    * has to run before any `firstTriedAt` is written.
    */
   async function prepareMeal(eventDate: Date) {
-    // Save is disabled while any is open; an unanswered food must never be dropped silently.
+    // Save goes to an open one instead (handleSave); an unanswered food must never be dropped silently.
     if (voiceQuestions.length > 0) {
       setError('Answer the open questions first');
       return null;
     }
-    // Save is disabled while any is unanswered; no amount is ever invented for a food.
+    // Save goes to an unanswered one instead (handleSave); no amount is ever invented for a food.
     if (itemsWithFirstTry.some(isUnanswered)) {
       setError('Say how much of each food first');
       return null;
@@ -510,6 +528,10 @@ export function EventModal(props: EventModalProps) {
 
   async function handleSave() {
     if (!selectedType || saveInFlight.current) return;
+    if (openQuestions > 0) {
+      showFirstOpen(scrollAreaRef.current);
+      return;
+    }
     saveInFlight.current = true;
     setError('');
 
@@ -764,7 +786,7 @@ export function EventModal(props: EventModalProps) {
           sibling below, not inside this scrolling region — see its own
           comment for why that matters for the reaction alert.
         */}
-        <div className={styles.scrollArea}>
+        <div ref={scrollAreaRef} className={styles.scrollArea}>
           <div className={styles.modalHeader}>
             <h2 className={styles.modalTitle}>
               {`${mode === 'edit' ? 'Edit' : 'Add'} ${selectedType === 'meal' ? 'meal' : 'Event'}`}
@@ -949,10 +971,13 @@ export function EventModal(props: EventModalProps) {
               ref={saveBtnRef}
               className={saveBlocked ? `${styles.saveBtn} ${styles.saveBtnBlocked}` : styles.saveBtn}
               onClick={handleSave}
+              // Waiting for an answer, Save is dimmed but still tappable: a tap goes to that answer.
+              // Saving, a dictation or photos being analysed, and the catalog loading truly disable it.
+              aria-disabled={openQuestions > 0 || undefined}
               disabled={
                 saving
                 || (selectedType === 'medication' && (!medicationName.trim() || !dose.trim()))
-                || (selectedType === 'meal' && (foodsLoading || voiceBusy !== null || openQuestions > 0))
+                || (selectedType === 'meal' && (foodsLoading || voiceBusy !== null))
               }
             >
               {saving
