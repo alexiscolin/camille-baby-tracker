@@ -80,7 +80,7 @@ export function VoiceQuestionCard({ entry, question: q, packRefused = false, onA
       </div>
       {/* The new product's Add is the last answer: its pack card sits right under it. */}
       {facts.length > 0 && <ProductFacts className={styles.card} facts={facts} ids={factIds} />}
-      {/* Last for keyboard and screen readers (answers first); shown in the top corner. */}
+      {/* Last, as on a row's card: for keyboard and screen readers, and on screen, bottom left. */}
       <button type="button" className={styles.remove} onClick={() => onAnswer({ type: 'remove' })}>
         Remove
       </button>

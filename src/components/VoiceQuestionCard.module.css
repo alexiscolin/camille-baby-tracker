@@ -5,16 +5,16 @@
  */
 
 /*
- * The card is the question's group. Remove sits in the top corner, away from
- * the answers, so a tired thumb aiming at "3 tsp" never lands on it — and the
- * answers keep a full row (four amounts fit on a 375px phone).
+ * The card is the question's group: its line, its answers, then Remove on its last row, bottom left,
+ * as on a row's card. Never in the top corner, where the entry sliding up after a removal or an
+ * answer above puts its own Remove or its header under the finger.
  */
 .question {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr;
   gap: 0 var(--space-xs);
-  /* 16 px around the answers on every side; Remove alone keeps its 2 px corner (see .answer). */
-  padding: var(--space-2xs) var(--space-2xs) var(--space-md) var(--space-md);
+  /* 16 px beside the answers, as a row's card; Remove's own 44 px make the bottom. */
+  padding: var(--space-2xs) var(--space-md) var(--space-sm);
   border: 1.5px dashed var(--color-primary-light);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -70,15 +70,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  /* + the card's 2 px = 16, as on the left. */
-  padding-right: calc(var(--space-md) - var(--space-2xs));
 }
 
 /* A new product's pack facts (see ProductFacts), under its Add, always the last answer. */
 .card {
   grid-column: 1 / -1;
   grid-row: 3;
-  margin: var(--space-sm) var(--space-sm) 0 0;
+  margin: var(--space-sm) 0 0;
 }
 
 /* All answers look alike and none is lit: nothing is pre-selected. */
@@ -101,11 +99,13 @@
   color: var(--color-text);
 }
 
-/* Not an answer: no fill, out of the answers' row. */
+/* Not an answer: no fill, on a row of its own after the answers, its word under their start (the
+   negative margin takes back its own padding), as a row's Remove. */
 .remove {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: start;
+  grid-column: 1;
+  grid-row: 4;
+  justify-self: start;
+  margin: var(--space-sm) 0 0 calc(-1 * var(--space-md));
   padding: 0 var(--space-md);
   color: var(--color-text-secondary);
 }
