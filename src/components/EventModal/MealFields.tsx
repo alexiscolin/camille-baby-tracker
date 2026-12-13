@@ -456,7 +456,7 @@ export function MealFields({
     const seed = seedById.get(item.foodId);
     // A name the model wrote, for a food the list does not have yet: created on Save. Said before the
     // amount is tapped, which confirms it.
-    const newFood = item.heard !== undefined && !food && !seed;
+    const notInList = item.heard !== undefined && !food && !seed;
     // A dictated food not saved yet has no catalog row: the noun its question was asked in.
     const pieceName = food?.pieceName ?? seed?.pieceName ?? item.pieceName;
     const unanswered = isUnanswered(item);
@@ -535,7 +535,7 @@ export function MealFields({
         data-open={unanswered || undefined}
         tabIndex={unanswered ? -1 : undefined}
         role={unanswered ? 'group' : undefined}
-        aria-label={unanswered ? `${item.name}${newFood ? ', not in your list' : ''}, how much?` : undefined}
+        aria-label={unanswered ? `${item.name}${notInList ? ', not in your list' : ''}, how much?` : undefined}
         aria-describedby={unanswered && describedBy ? describedBy : undefined}
       >
         <button
@@ -556,7 +556,7 @@ export function MealFields({
         >
           <span className={styles.itemName}>
             <span id={nameId}>{item.name}</span>
-            {newFood && <span className={styles.newFood}>· not in your list</span>}
+            {notInList && <span className={styles.notInList}>· not in your list</span>}
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
           {/* Its own line, whatever the amount: the header keeps its height as an amount is given. */}
