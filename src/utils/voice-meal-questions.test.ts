@@ -218,6 +218,12 @@ describe('splitAsked', () => {
     expect(splitAsked([amount, pick])).toEqual({ rows: [askRow({ ...amount, food: amount.food! })], picks: [pick] });
   });
 
+  // A refusal heard is not tapped: the row waits for the parent's, its Refused already lit.
+  it('should make a food heard refused its row, still waiting for a tap', () => {
+    const amount: VoiceQuestion = { id: 'qa', heard: 'carotte', food: { ...carrot, seed: true }, amountOpen: true, acceptance: 'refused' };
+    expect(splitAsked([amount]).rows[0]).toMatchObject({ acceptance: 'refused', amountOpen: true, refusalHeard: true });
+  });
+
   // « Add “Rice cakes” » alone only confirmed the name, which the row shows before its amount is tapped.
   describe('a new food that is the only answer', () => {
     const cakes: FoodChoice = { foodId: 'rice-cakes', name: 'Rice cakes', label: 'Add “Rice cakes”', isNew: true, unit: 'piece' };
@@ -252,6 +258,12 @@ describe('splitAsked', () => {
     it('should keep a question whose new food would join a photo line', () => {
       const q = unknown([{ ...cakes, scale: { one: 1, steps: 'count', estimated: true } }]);
       expect(splitAsked([q]).picks).toEqual([q]);
+    });
+
+    // Heard refused, its Add is the one tap confirming a food that is created on Save.
+    it('should keep a question for a new food heard refused', () => {
+      const q = unknown([cakes], { acceptance: 'refused' });
+      expect(splitAsked([q])).toEqual({ rows: [], picks: [q] });
     });
 
     // A jar's ingredient the list lacks (チキンエキス) is the jar's: confirmed in one tap, its amount not

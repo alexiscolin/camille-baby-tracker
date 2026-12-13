@@ -144,6 +144,11 @@ export interface MealItem {
   unitOpen?: true;
   /** In memory only: the amount was carried over from an earlier meal. Never saved on the meal. */
   remembered?: true;
+  /**
+   * In memory only: she was heard to refuse it, which no tap has confirmed: the row still asks, its
+   * Refused lit, until the parent taps it. Never saved on the meal.
+   */
+  refusalHeard?: true;
   /** In memory only: the weight of one piece this row was sized with. Never saved on the meal. */
   pieceGrams?: number;
   /**

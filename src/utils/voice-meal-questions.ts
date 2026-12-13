@@ -123,15 +123,18 @@ function onlyNewFood(q: VoiceQuestion): FoodChoice | null {
 
 /**
  * A draft's questions as the form keeps them: a food already settled asks only how much, on its own
- * row (askRow), as does a new food offered alone; a food still to pick stays a question.
+ * row (askRow), as does a new food offered alone; a food still to pick stays a question. Nothing
+ * heard is taken without a tap: a refusal heard waits on its row for the parent's, and a new food
+ * heard refused, whose row would ask nothing, keeps its Add.
  */
 export function splitAsked(questions: VoiceQuestion[]): { rows: MealItem[]; picks: VoiceQuestion[] } {
   const rows: MealItem[] = [];
   const picks: VoiceQuestion[] = [];
   for (const q of questions) {
     const only = onlyNewFood(q);
-    if (q.food && !q.pick) rows.push(askRow({ ...q, food: q.food }));
-    else if (only) rows.push(pickedRow(q, only));
+    const refused = q.acceptance === 'refused';
+    if (q.food && !q.pick) rows.push({ ...askRow({ ...q, food: q.food }), ...(refused ? { refusalHeard: true as const } : {}) });
+    else if (only && !refused) rows.push(pickedRow(q, only));
     else picks.push(q);
   }
   return { rows, picks };

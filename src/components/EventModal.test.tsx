@@ -1477,6 +1477,38 @@ describe('EventModal — dictating a meal', () => {
     expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
   });
 
+  // A refusal heard is the model's reading of the words: nothing is created or saved on it alone.
+  describe('a food heard refused', () => {
+    it('should not create a food the model named, heard refused, without a tap', async () => {
+      const user = userEvent.setup();
+      const refusedNew: VoiceQuestion = {
+        id: 'q-cakes', heard: 'des galettes de riz', amountOpen: true, acceptance: 'refused',
+        pick: { kind: 'unknown', choices: [{ foodId: 'rice-cakes', name: 'Rice cakes', label: 'Add “Rice cakes”', isNew: true }] },
+      };
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [refusedNew] });
+      expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      await user.click(screen.getByRole('button', { name: /^save/i }));
+      expect(mockUpsertFood).not.toHaveBeenCalled();
+      expect(mockAddEvent).not.toHaveBeenCalled();
+      // Its Add is the tap: refused, it asks nothing more.
+      await user.click(screen.getByRole('button', { name: 'Add “Rice cakes”' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(savedRows()).toEqual([{ foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'tsp', acceptance: 'refused', amountUnknown: true }]);
+    });
+
+    it('should wait for a tap on a food of the list heard refused, its amount never said', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      dictate({ questions: [{ ...someCarrot, acceptance: 'refused' }] });
+      expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+      // Refused, already lit as heard: tapped, it is the parent's.
+      await user.click(within(carrotQuestion()).getByRole('button', { name: 'Refused' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(savedRows()).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 0, unit: 'tsp', acceptance: 'refused', amountUnknown: true }]);
+    });
+  });
+
   // « Add “Kabocha maison” » alone only confirmed a name the row shows: the amount tapped confirms it.
   it('should create a food not in the list once its amount is tapped, with no Add first', async () => {
     const user = userEvent.setup();

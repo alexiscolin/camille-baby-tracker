@@ -71,6 +71,11 @@ describe('isUnanswered', () => {
     expect(isUnanswered(row)).toBe(false);
   });
 
+  // Heard, never tapped: the model's reading of the words waits for the parent's tap.
+  it('should be true for a refusal heard that no tap has confirmed', () => {
+    expect(isUnanswered({ ...row, amountOpen: true, acceptance: 'refused', refusalHeard: true })).toBe(true);
+  });
+
   it('should be false once the parent is not sure, even while the unit is still unknown', () => {
     expect(isUnanswered({ ...row, unitOpen: true, amountUnknown: true })).toBe(false);
     expect(isUnanswered({ ...row, amountOpen: true, amountUnknown: true })).toBe(false);

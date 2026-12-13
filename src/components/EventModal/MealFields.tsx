@@ -486,9 +486,10 @@ export function MealFields({
       ...(unanswered || expanded ? factIds : []),
     ].filter((id) => id !== null).join(' ');
     // An answer keeps its row open, a row still asking included: what she ate is the next thing
-    // to say, and a row closing under the thumb hides it. It scrolls nothing.
+    // to say, and a row closing under the thumb hides it. It scrolls nothing. Any tap on the row is
+    // the parent's: a refusal only heard is theirs once they tap.
     const answer = (patch: Partial<MealItem>) => {
-      patchItem(index, patch);
+      patchItem(index, { ...patch, refusalHeard: undefined });
       if (!expanded) setOpenKeys((open) => new Set(open).add(key));
     };
     return (
