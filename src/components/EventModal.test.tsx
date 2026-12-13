@@ -2542,7 +2542,7 @@ describe('EventModal — food age hint', () => {
 
 // Advice for a first taste is for a meal still to be given: a meal being edited was already eaten.
 describe('EventModal — a food she has never had', () => {
-  const ADVICE = 'First time: best in the morning, alone, then wait 3 days.';
+  const ADVICE = 'Best in the morning, alone, then wait 3 days.';
 
   beforeEach(() => {
     vi.clearAllMocks();

@@ -171,7 +171,9 @@ describe('MealFields', () => {
   // Which food is new, on the food itself: one box for the meal said neither which one, nor read
   // (green on green), and gave advice for a meal already eaten when one was edited.
   describe('a food she has never had', () => {
-    const ADVICE = 'First time: best in the morning, alone, then wait 3 days.';
+    // After the « First time » tag; a photo line, which has none, says it in full.
+    const ADVICE = 'Best in the morning, alone, then wait 3 days.';
+    const LINE_ADVICE = 'First time: best in the morning, alone, then wait 3 days.';
     const natto: MealItem = { foodId: 'natto', name: 'Natto', quantity: 1, unit: 'tsp', acceptance: 'all', firstTry: true };
     const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 1, unit: 'tsp', acceptance: 'all' };
     const toggle = (name: string) => screen.getByRole('button', { name: `Edit ${name}` });
@@ -190,15 +192,27 @@ describe('MealFields', () => {
       expect(screen.queryByText(/new food/i)).not.toBeInTheDocument();
     });
 
-    it('should give the advice on its open card, said with its header', async () => {
+    // A row born of a dictation's or a photo's answer lands closed: the advice is under its bar too.
+    it('should give the advice under its bar and on its card, said with its header', async () => {
       const user = userEvent.setup();
       render(<MealFields {...base} items={[natto]} />);
-      expect(screen.queryByText(ADVICE)).not.toBeInTheDocument();
-      // Natto's own note follows, as it does under the row.
-      expect(toggle('Natto')).toHaveAccessibleDescription(/^First time Pour boiling water/);
+      const described = `First time ${ADVICE} Pour boiling water over and chop, until 18 months.`;
+      expect(screen.getByText(ADVICE)).toBeInTheDocument();
+      expect(toggle('Natto')).toHaveAccessibleDescription(described);
       await user.click(toggle('Natto'));
       expect(screen.getByText(ADVICE)).toBeInTheDocument();
-      expect(toggle('Natto')).toHaveAccessibleDescription(`${ADVICE} Pour boiling water over and chop, until 18 months.`);
+      expect(toggle('Natto')).toHaveAccessibleDescription(described);
+    });
+
+    it('should advise no food already eaten', () => {
+      render(<MealFields {...base} items={[rice]} />);
+      expect(screen.queryByText(ADVICE)).not.toBeInTheDocument();
+    });
+
+    // A pick takes focus to the card still asking: what it is told there includes that it is new.
+    it('should describe a card still asking by its first time', () => {
+      render(<MealFields {...base} items={[{ ...natto, quantity: 0, amountOpen: true }]} />);
+      expect(screen.getByRole('group', { name: 'Natto, how much?' })).toHaveAccessibleDescription(new RegExp(`^First time ${ADVICE}`));
     });
 
     it('should give the advice on a card still asking how much', () => {
@@ -229,8 +243,8 @@ describe('MealFields', () => {
         photo({}),
         photo({ foodId: 'cabbage', name: 'Cabbage', scale: { one: 10, steps: 'fraction', estimated: true, pack: jar } }),
       ]} />);
-      expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent(ADVICE);
-      expect(screen.getByRole('group', { name: 'Veggie jar · 70 g' })).toHaveTextContent(`Cabbage · ${ADVICE}`);
+      expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent(LINE_ADVICE);
+      expect(screen.getByRole('group', { name: 'Veggie jar · 70 g' })).toHaveTextContent(`Cabbage · ${LINE_ADVICE}`);
     });
 
     it('should give no advice on a photo line of a meal being edited', () => {

@@ -127,8 +127,10 @@ function rowKeys(rows: MealItem[]): string[] {
   });
 }
 
-/** A first taste's advice, said on the food it is about. */
-const FIRST_TIME_HINT = 'First time: best in the morning, alone, then wait 3 days.';
+/** A first taste's advice, under its row's « First time » tag. */
+const FIRST_TIME_ADVICE = 'Best in the morning, alone, then wait 3 days.';
+/** The same, on a photo line, which has no tag to say it is a first time. */
+const FIRST_TIME_LINE_ADVICE = 'First time: best in the morning, alone, then wait 3 days.';
 
 interface MealFieldsProps {
   mealSlot: MealSlot;
@@ -248,8 +250,8 @@ export function MealFields({
     ...(stage ? { stage } : {}),
   };
 
-  /** What to do with a food she has never had, while the meal is still to be given. */
-  const firstTimeHint = (item: MealItem) => (item.firstTry && !editing ? FIRST_TIME_HINT : null);
+  /** Whether to say what to do with a food she has never had: only while the meal is still to be given. */
+  const advise = (item: MealItem) => item.firstTry === true && !editing;
 
   function patchItem(index: number, patch: Partial<MealItem>) {
     // A key set to undefined means "remove it": an item never holds `key: undefined`.
@@ -379,12 +381,13 @@ export function MealFields({
               item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
             ].filter((part) => part !== undefined).join(' · ');
             const expanded = openKeys.has(key);
-            // The advice is the open card's first line; a bar says « First time » and no more.
-            const advice = unanswered || expanded ? firstTimeHint(item) : null;
-            // The tag sits inside the header, whose label (its name) would leave it unsaid: said with it,
-            // or the advice in its place, which says it too.
+            // The advice is the row's first hint line, under a bar as on a card: a row born of a
+            // dictation's or a photo's answer lands closed. The tag sits inside the header, whose label
+            // (its name) would leave it unsaid: said with the header, then the advice and the hint.
+            const advice = advise(item);
             const describedBy = [
-              advice ? adviceId : item.firstTry ? tagId : null,
+              item.firstTry ? tagId : null,
+              advice ? adviceId : null,
               hint ? hintId : null,
             ].filter((id) => id !== null).join(' ');
             // An answer keeps its row open, a row still asking included: what she ate is the next thing
@@ -410,6 +413,7 @@ export function MealFields({
               tabIndex={unanswered ? -1 : undefined}
               role={unanswered ? 'group' : undefined}
               aria-label={unanswered ? `${item.name}, how much?` : undefined}
+              aria-describedby={unanswered && describedBy ? describedBy : undefined}
             >
               <button
                 type="button"
@@ -433,7 +437,7 @@ export function MealFields({
                 </span>
               </button>
 
-              {advice && <p id={adviceId} className={styles.foodHint}>{advice}</p>}
+              {advice && <p id={adviceId} className={styles.foodHint}>{FIRST_TIME_ADVICE}</p>}
               {hint && <p id={hintId} className={styles.foodHint}>{hint}</p>}
 
               {askWeight && (
@@ -493,8 +497,8 @@ export function MealFields({
 
       <PhotoLines
         items={items}
-        // The same words as a typed card's, first time first, on a line always open.
-        hintOf={(item) => [firstTimeHint(item), foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)]
+        // The same advice as a typed row's, first, said in full: a line has no tag.
+        hintOf={(item) => [advise(item) ? FIRST_TIME_LINE_ADVICE : null, foodHint(seedById.get(item.foodId), ageMonths, item.firstTry === true)]
           .filter((part) => part !== null).join(' ') || null}
         pieceNameOf={(foodId) => foodById.get(foodId)?.pieceName ?? seedById.get(foodId)?.pieceName}
         gramsPerPieceOf={(foodId) => foodById.get(foodId)?.gramsPerPiece ?? seedById.get(foodId)?.gramsPerPiece}
