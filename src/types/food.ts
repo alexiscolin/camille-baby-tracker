@@ -167,6 +167,11 @@ export interface MealItem {
    * a wrong one is swapped in place. Never saved on the meal.
    */
   choices?: FoodChoice[];
+  /**
+   * In memory only: the pack this food was read from and asked apart from (a first allergen in a
+   * jar): eaten as the pack is, its amount not known. Never saved on the meal.
+   */
+  partOf?: PackRef;
 }
 
 /**

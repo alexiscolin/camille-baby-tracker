@@ -217,10 +217,11 @@ export function MealFields({
    */
   const removedAt = useRef<number | null>(null);
   /**
-   * The question an answer was tapped on, and where it stood: its button is gone with the answer, so
-   * focus goes to the same question (still asking) or to what took its place, never the page.
+   * The question an answer was tapped on, where it stood, and the entries drawn then: its button is
+   * gone with the answer, so focus goes to the row it became, else to the same question or to what
+   * took its place. Never the page.
    */
-  const answered = useRef<{ entry: string; at: number } | null>(null);
+  const answered = useRef<{ entry: string; at: number; before: ReadonlySet<string> } | null>(null);
   useEffect(() => {
     const at = removedAt.current;
     const question = answered.current;
@@ -228,10 +229,11 @@ export function MealFields({
     answered.current = null;
     const drawn = drawnEntries(listRef.current);
     if (question) {
+      const became = drawn.find((el) => el.dataset.entry?.startsWith('row:') && !question.before.has(el.dataset.entry));
       const active = document.activeElement;
       if (active && active !== document.body) return;
       const same = drawn.find((el) => el.dataset.entry === question.entry);
-      const next = same ?? drawn[question.at] ?? drawn[question.at - 1];
+      const next = became ?? same ?? drawn[question.at] ?? drawn[question.at - 1];
       if (next) entryTargetOf(next).focus({ preventScroll: true });
       return;
     }
@@ -464,7 +466,9 @@ export function MealFields({
     const asking = item.unitOpen === true || item.amountOpen === true;
     // A row never given an amount shows no placeholder: refused, only the acceptance; not sure, says so.
     const summary = [
-      unanswered ? 'how much?' : asking && !item.amountUnknown ? undefined : formatAmount(item, pieceName),
+      unanswered ? 'how much?' : asking && !item.amountUnknown ? undefined
+        // A food of a jar, confirmed: how much of it the jar held is not known, and said so.
+        : item.partOf && item.amountUnknown ? `part of ${item.partOf.name}, amount not known` : formatAmount(item, pieceName),
       item.remembered && !unanswered ? 'same as last time' : undefined,
       item.acceptance ? ACCEPTANCE_LABELS[item.acceptance] : undefined,
     ].filter((part) => part !== undefined).join(' · ');
@@ -714,7 +718,10 @@ export function MealFields({
                   if (area) holdTaps(area);
                   const at = drawnAt(`q:${question.id}`);
                   if (answer.type === 'remove') removedAt.current = at;
-                  else answered.current = { entry: `q:${question.id}`, at };
+                  else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
+                  // The row a food picked becomes (a typed row, its key its food) opens where the card
+                  // was: never a bar collapsing under the thumb, and its variants stay in reach.
+                  if (answer.type === 'food' && !answer.choice.scale) setOpenKeys((open) => new Set(open).add(answer.choice.foodId));
                   onAnswerQuestion(question.id, answer);
                 }}
               />

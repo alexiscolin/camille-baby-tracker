@@ -178,5 +178,11 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
   // A new row: what was heard, else eaten, all of it.
   if (kept) return { done: toRow(a.choice, { ...q, acceptance: q.acceptance ?? 'all' }, kept.quantity, kept.unit) };
   if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
-  return { done: pickedRow(q, a.choice, q.pick.choices) };
+  const row = pickedRow(q, a.choice, q.pick.choices);
+  if (!q.pack) return { done: row };
+  // A pack's food (a first allergen in a jar): the tap confirms the food; its amount inside the
+  // pack is not known, and a number would be a guess. Said so, and it blocks nothing; the parent who
+  // knows can still give one on the row.
+  delete row.amountOpen;
+  return { done: { ...row, amountUnknown: true, partOf: q.pack } };
 }

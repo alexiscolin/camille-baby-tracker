@@ -44,6 +44,39 @@ describe('joinLine', () => {
   });
 });
 
+// A pack's food asked apart (a first allergen): its own row, its amount not known, part of the pack.
+describe('a row part of a pack', () => {
+  const chicken = (over: Partial<MealItem> = {}): MealItem => ({
+    foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'pouch', name: 'Pouch' }, ...over,
+  });
+
+  it('should join the meal eaten as its pack\'s line is: refused with a refused pack', () => {
+    const refused = setLine([inPouch('apple', 35)], 'pack|pouch', 'refused');
+    expect(joinLine(refused, chicken())).toEqual([...refused, chicken({ acceptance: 'refused' })]);
+    expect(joinLine([inPouch('apple', 35)], chicken())).toEqual([inPouch('apple', 35), chicken()]);
+  });
+
+  // The chicken was in the jar: a refused jar is a refused chicken, never a false first exposure.
+  it('should be refused with its pack, and eaten again when the pack is', () => {
+    const refused = setLine([inPouch('apple', 35), chicken(), plain('rice')], 'pack|pouch', 'refused');
+    expect(refused[1]).toEqual(chicken({ acceptance: 'refused' }));
+    expect(refused[2]).toEqual(plain('rice'));
+    expect(setLine(refused, 'pack|pouch', 0.5)[1]).toEqual(chicken());
+  });
+
+  it('should keep what the parent said she ate of it while the pack is only rescaled', () => {
+    expect(setLine([inPouch('apple', 35), chicken({ acceptance: 'half' })], 'pack|pouch', 0.5)[1]).toEqual(chicken({ acceptance: 'half' }));
+  });
+
+  it('should go with its pack', () => {
+    expect(removeLine([inPouch('apple', 35), chicken(), plain('rice')], 'pack|pouch')).toEqual([plain('rice')]);
+  });
+
+  it('should not draw a line of its own', () => {
+    expect(photoLines([inPouch('apple', 35), chicken()]).map((line) => line.rows.length)).toEqual([1]);
+  });
+});
+
 describe('photo lines', () => {
   const pouch = [inPouch('apple', 35), inPouch('banana', 23), inPouch('carrot', 12)];
   const kabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true } };

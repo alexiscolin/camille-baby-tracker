@@ -42,6 +42,21 @@ describe('answerQuestion', () => {
     });
   });
 
+  // A food of a jar is never dosed by a guess, and a number tapped for it would be one: its amount
+  // is not known, which is true, and blocks nothing. What she ate of the jar is set on joining it.
+  it('should make a pack\'s food, once picked, its row with the amount not known, part of its pack', () => {
+    const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined, acceptance: undefined, pack: { key: 'jar', name: 'Jar' } });
+    expect(answerQuestion(q, { type: 'food', choice: { ...pea, seed: true } }).done).toEqual({
+      foodId: 'pea', name: 'Pea', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true,
+      heard: 'carrot', choices: [carrot, pea], partOf: { key: 'jar', name: 'Jar' },
+    });
+  });
+
+  it('should keep asking how a pack\'s food is given when its unit is not known, its amount still not known', () => {
+    const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined, pack: { key: 'jar', name: 'Jar' } });
+    expect(answerQuestion(q, { type: 'food', choice: pea }).done).toMatchObject({ amountUnknown: true, unitOpen: true, partOf: { key: 'jar', name: 'Jar' } });
+  });
+
   it('should keep no variants on a row picked from a single answer', () => {
     const q = foodQuestion({ amountOpen: true, quantity: undefined, unit: undefined, pick: { kind: 'unknown', choices: [pea] } });
     expect(answerQuestion(q, { type: 'food', choice: pea }).done).not.toHaveProperty('choices');

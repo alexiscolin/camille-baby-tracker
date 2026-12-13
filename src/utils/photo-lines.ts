@@ -19,6 +19,11 @@ export const foodIdOf = (key: string): string => key.slice(key.lastIndexOf('|') 
 export function joinLine(items: MealItem[], row: MealItem): MealItem[] {
   const key = lineKey(row.foodId, row.scale);
   if (items.some((i) => lineKey(i.foodId, i.scale) === key)) return items;
+  // Asked apart from its pack: eaten as the pack's line is, refused with it.
+  if (row.partOf) {
+    const line = items.find((i) => i.scale?.pack?.key === row.partOf!.key);
+    return [...items, line?.acceptance ? { ...row, acceptance: line.acceptance } : row];
+  }
   const pack = row.scale?.pack;
   const mate = pack ? items.find((i) => i.scale?.pack?.key === pack.key) : undefined;
   if (!mate?.scale || !row.scale) return [...items, row];
@@ -53,17 +58,30 @@ export function photoLines(items: MealItem[]): PhotoLine[] {
 }
 
 const onLine = (item: MealItem, id: string) => item.scale !== undefined && lineIdOf(item) === id;
+/** A food asked apart from a pack's line (see MealItem.partOf): it goes, and is refused, with the line. */
+const partOfLine = (item: MealItem, id: string) => item.partOf !== undefined && `pack|${item.partOf.key}` === id;
 
-/** Every row of a line at one chip, together; a tapped line is no longer an estimate. */
+/**
+ * Every row of a line at one chip, together; a tapped line is no longer an estimate. A food asked
+ * apart from the pack is refused with it, and eaten again when the pack is; what the parent said
+ * she ate of it otherwise stands, its amount not being the line's.
+ */
 export function setLine(items: MealItem[], id: string, factor: LineFactor): MealItem[] {
-  return items.map((item) => (onLine(item, id) ? {
-    ...item,
-    quantity: item.scale!.one * (factor === 'refused' ? 1 : factor),
-    acceptance: factor === 'refused' ? 'refused' : 'all',
-    scale: { ...item.scale!, estimated: false },
-  } : item));
+  return items.map((item) => {
+    if (partOfLine(item, id)) {
+      if (factor === 'refused') return { ...item, acceptance: 'refused' };
+      return item.acceptance === 'refused' ? { ...item, acceptance: 'all' } : item;
+    }
+    return onLine(item, id) ? {
+      ...item,
+      quantity: item.scale!.one * (factor === 'refused' ? 1 : factor),
+      acceptance: factor === 'refused' ? 'refused' : 'all',
+      scale: { ...item.scale!, estimated: false },
+    } : item;
+  });
 }
 
+/** A line goes with the foods asked apart from it: they were only ever read as part of it. */
 export function removeLine(items: MealItem[], id: string): MealItem[] {
-  return items.filter((item) => !onLine(item, id));
+  return items.filter((item) => !onLine(item, id) && !partOfLine(item, id));
 }
