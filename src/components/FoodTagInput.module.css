@@ -46,9 +46,12 @@
   box-shadow: var(--shadow-md);
 }
 
+/* 44 px: a thumb target. A name alone was 36 px; centred, it sits as a two-line option does. */
 .option {
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
   padding: var(--space-sm) var(--space-md);
   font-size: var(--font-size-sm);
   color: var(--color-text);
