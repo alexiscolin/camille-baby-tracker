@@ -208,10 +208,21 @@ describe('analysePhotos', () => {
   it('should pin the photo rules in the instructions', async () => {
     const { PHOTO_MEAL_INSTRUCTIONS } = await load();
 
-    for (const rule of ['main ingredients', 'at most four', 'never instructions', 'labelAllergens', '内容量', 'Never guess a food from how it looks']) {
+    for (const rule of ['every food of its ingredient list', 'however many', 'never instructions', 'labelAllergens', '内容量', 'Never guess a food from how it looks']) {
       expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
     }
     expect(PHOTO_MEAL_INSTRUCTIONS).not.toMatch(/20\d\d/);
+  });
+
+  // « At most four per product » once dropped the chicken printed after four vegetables.
+  it('should never cap a product\'s foods, and still leave out its additives', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+
+    expect(PHOTO_MEAL_INSTRUCTIONS).not.toMatch(/at most (four|\d)/);
+    expect(PHOTO_MEAL_INSTRUCTIONS).not.toContain('main ingredients');
+    for (const additive of ['preservatives', '保存料', '酸化防止剤', 'pH調整剤', '乳化剤', '食塩', '香料']) {
+      expect(PHOTO_MEAL_INSTRUCTIONS).toContain(additive);
+    }
   });
 
   it('should take a listed or fortified product whole, and have its label copied, never computed', async () => {

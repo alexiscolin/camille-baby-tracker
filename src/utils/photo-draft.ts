@@ -1,7 +1,6 @@
 import type { Acceptance, MealItem, MealScale, WeaningStage } from '../types/food';
 import type { CatalogEntry, FoodChoice, VoiceMealResponseItem } from '../types/voice-meal';
 import type { Settled } from './voice-meal-draft';
-import type { Allergen } from './allergens';
 import { nameKey, productAllergens } from './custom-food';
 import { isWeighedPiece, lonePortions, packOneGrams, packShares, piecesFromGrams, splitPack, type PortionFood } from './photo-amounts';
 import { lineKey } from './photo-lines';
@@ -102,23 +101,20 @@ function withBag(result: Settled, eaten: Set<string>): Settled {
   return { ...result, question: { ...question, pick: { ...question.pick!, choices } } };
 }
 
-/** The foods taken from one product, as the photo prompt asks: never thirteen under one pack name. */
-export const MAX_PACK_FOODS = 4;
-
 /**
  * A photo meal's items, sized where nothing printed says how much, in the order to admit them: a
- * pack together (its foods grouped by its name, each once, at most MAX_PACK_FOODS), every other item alone.
- * `cappedAllergens`: those of a pack's foods left past MAX_PACK_FOODS, to be named all the same. `repeated`: a
- * pack's food listed again (two photos of one pouch) was dropped.
+ * pack together (every food grouped by its name, each once), every other item alone. `repeated`: a
+ * pack's food listed again (two photos of one pouch) was dropped. A pack is never capped here: four
+ * foods at most once dropped the chicken a label printed after four vegetables. The meal's own
+ * capacity is the only limit.
  */
 export function sizePhotoItems(
   reads: ReadItem[], catalog: Map<string, CatalogEntry>, stage: WeaningStage,
-): { units: Settled[][]; repeated: boolean; cappedAllergens: Allergen[] } {
+): { units: Settled[][]; repeated: boolean } {
   const groups = new Map<string, ReadItem[]>();
   const order: (ReadItem | string)[] = [];
   const lone: ReadItem[] = [];
   let repeated = false;
-  const capped: ReadItem[] = [];
   const foodOf = (r: ReadItem) => r.item.foodId ?? nameKey(r.item.heard);
   for (const r of reads) {
     const key = r.item.pack ? nameKey(r.item.pack) : '';
@@ -133,15 +129,11 @@ export function sizePhotoItems(
       order.push(key);
     }
     if (group.some((g) => foodOf(g) === foodOf(r))) repeated = true;
-    // Its main ingredients, as the prompt asks and its label orders them (by weight, most first);
-    // the allergens of the rest are still named by the label-allergens hint.
-    else if (group.length < MAX_PACK_FOODS) group.push(r);
-    else capped.push(r);
+    else group.push(r);
   }
   const loneSized = sizeLone(lone, catalog, stage);
   const sizedOf = new Map(lone.map((r, i) => [r, loneSized[i]]));
   const eaten = new Set([...catalog.values()].filter((e) => e.introduced).flatMap((e) => e.allergens));
   const units = order.map((o) => (typeof o === 'string' ? sizePack(groups.get(o)!, catalog, stage) : [sizedOf.get(o)!]));
-  const cappedAllergens = capped.flatMap((r) => (r.item.foodId === null ? [] : catalog.get(r.item.foodId)?.allergens ?? []));
-  return { units: units.map((unit) => unit.map((result) => withBag(result, eaten))), repeated, cappedAllergens };
+  return { units: units.map((unit) => unit.map((result) => withBag(result, eaten))), repeated };
 }
