@@ -1760,6 +1760,20 @@ describe('MealFields', () => {
         await pick(user, 'carr', /^Carrot, boiled/);
         expect(onItems).toHaveBeenCalledWith([pouch, expect.objectContaining({ foodId: 'carrot', amountOpen: true })]);
       });
+
+      // Picked by hand too, the jar's chicken is chicken she ate, not the jar's alone: no refused or
+      // removed jar takes it back, and the label's words go with the jar.
+      it('should make a pack\'s food asked apart a food of its own when it is picked by hand', async () => {
+        const user = userEvent.setup();
+        const onItems = vi.fn();
+        const chicken: MealItem = {
+          foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true,
+          heard: '鶏肉', partOf: { key: 'jar', name: 'Jar' },
+        };
+        render(<div className={styles.scrollArea}><KeptMeal initial={[chicken]} onItems={onItems} /></div>);
+        await pick(user, 'mince', /^Chicken mince/);
+        expect(onItems).toHaveBeenLastCalledWith([{ foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
+      });
     });
   });
 

@@ -665,6 +665,15 @@ export function MealFields({
               }
               return;
             }
+            // A pack's food asked apart, picked by hand too: a food she ate of its own, which no
+            // refused or removed pack takes back; the label's words go with the pack.
+            const ofAPack = typedItems.find((item) => item.foodId === foodId && item.partOf);
+            if (ofAPack) {
+              const own = { ...ofAPack };
+              delete own.partOf;
+              delete own.heard;
+              onItemsChange(items.map((item) => (item === ofAPack ? own : item)));
+            }
             // A typed row's key is its food (the first of its rows), added now or already there; a
             // new set, so one already open is brought back into view too.
             reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };

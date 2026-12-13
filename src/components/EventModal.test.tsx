@@ -1080,6 +1080,45 @@ describe('EventModal — dictating a meal', () => {
         expect(drawn()).toEqual(['Kabocha']);
       });
 
+      // Two jars with chicken: one row, which a refused jar no longer refuses alone; never a pick dropped.
+      it('should be one row, still eaten, when one of two jars holding it is refused', async () => {
+        const user = userEvent.setup();
+        const inJar = (foodId: string, key: string, name: string): MealItem => ({
+          foodId, name: foodId, quantity: 20, unit: 'g', acceptance: 'all',
+          scale: { one: 20, steps: 'fraction', estimated: true, pack: { key, name, grams: 80, guessed: false } },
+        });
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate({
+          ready: [inJar('apple', 'jar-a', 'Jar A'), inJar('banana', 'jar-b', 'Jar B')],
+          questions: [
+            { ...chicken, id: 'q-a', pack: { key: 'jar-a', name: 'Jar A' }, afterRows: 1 },
+            { ...chicken, id: 'q-b', pack: { key: 'jar-b', name: 'Jar B' }, afterRows: 2 },
+          ],
+        });
+        await user.click(within(screen.getByRole('group', { name: /^Chicken in Jar A/ })).getByRole('button', { name: 'Chicken mince' }));
+        await user.click(within(screen.getByRole('group', { name: /^Chicken in Jar B/ })).getByRole('button', { name: 'Chicken mince' }));
+        expect(screen.getAllByRole('button', { name: 'Edit Chicken mince' })).toHaveLength(1);
+        await user.click(within(screen.getByRole('group', { name: 'Jar A · 80 g' })).getByRole('button', { name: 'Refused' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+        expect(savedRows().find((row) => row.foodId === 'chicken-mince-cooked')).toMatchObject({ acceptance: 'all', amountUnknown: true });
+      });
+
+      // The chicken said on its own, with its amount: the jar's row takes it, and is no longer the jar's.
+      it('should take the amount said of it on its own, and stay when the jar goes', async () => {
+        const user = userEvent.setup();
+        const said: VoiceQuestion = { ...chicken, id: 'q-said', heard: 'poulet haché', amountOpen: false, quantity: 2, unit: 'tsp', pack: undefined, afterRows: undefined };
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[kabochaRow]} />);
+        dictate({ ready: [jarApple], questions: [chicken] });
+        dictate({ questions: [said] });
+        await pickMince(user);
+        await user.click(within(screen.getByRole('group', { name: /heard « poulet haché »/ })).getByRole('button', { name: 'Chicken mince' }));
+        expect(screen.getByRole('button', { name: 'Edit Chicken mince' })).toHaveTextContent('2 tsp · Ate it all');
+        await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
+        expect(drawn()).toEqual(['Kabocha', 'Chicken mince']);
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+        expect(savedRows()[1]).toEqual({ foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 2, unit: 'tsp', acceptance: 'all' });
+      });
+
       // Read from a photo, as the app reads it: through the photo guard, then the draft.
       describe('read from the photo of a jar', () => {
         const NOW = new Date(2026, 2, 14, 13, 0);

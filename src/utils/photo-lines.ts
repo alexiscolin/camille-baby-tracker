@@ -12,18 +12,50 @@ export function lineKey(foodId: string, scale?: MealScale): string {
 /** The food a line key stands for. */
 export const foodIdOf = (key: string): string => key.slice(key.lastIndexOf('|') + 1);
 
+/** A food asked apart from its pack, eaten as the pack's line is now: refused with a refused pack. */
+function asItsPack(items: MealItem[], row: MealItem): MealItem {
+  const line = row.partOf && items.find((i) => i.scale?.pack?.key === row.partOf!.key);
+  return line && line.acceptance ? { ...row, acceptance: line.acceptance } : row;
+}
+
+/**
+ * A food picked again, one of the two a pack's: one row, of no single pack now (another pack, or
+ * the food eaten on its own, holds it too), so no pack refuses or removes it alone. Never a pick
+ * dropped: an amount not known takes the other's, and she ate it if either says she did. The words
+ * a label printed go with its pack; words heard stay.
+ */
+function acrossPacks(kept: MealItem, row: MealItem): MealItem {
+  const merged: MealItem = { ...kept };
+  delete merged.partOf;
+  if (kept.partOf) delete merged.heard;
+  if (!row.partOf && row.heard !== undefined) merged.heard = row.heard;
+  if (kept.amountUnknown && !row.amountUnknown) {
+    delete merged.amountUnknown;
+    delete merged.amountOpen;
+    delete merged.unitOpen;
+    merged.quantity = row.quantity;
+    merged.unit = row.unit;
+    if (row.amountOpen) merged.amountOpen = true;
+    if (row.unitOpen) merged.unitOpen = true;
+  }
+  if (kept.acceptance === 'refused' && row.acceptance && row.acceptance !== 'refused') merged.acceptance = row.acceptance;
+  return merged;
+}
+
 /**
  * A picked food lands in the meal once: on its pack's line, at the factor that line is at now,
  * refused or corrected with it.
  */
 export function joinLine(items: MealItem[], row: MealItem): MealItem[] {
   const key = lineKey(row.foodId, row.scale);
-  if (items.some((i) => lineKey(i.foodId, i.scale) === key)) return items;
-  // Asked apart from its pack: eaten as the pack's line is, refused with it.
-  if (row.partOf) {
-    const line = items.find((i) => i.scale?.pack?.key === row.partOf!.key);
-    return [...items, line?.acceptance ? { ...row, acceptance: line.acceptance } : row];
+  const there = items.find((i) => lineKey(i.foodId, i.scale) === key);
+  if (there) {
+    if (!there.partOf && !row.partOf) return items;
+    const merged = acrossPacks(there, asItsPack(items, row));
+    return items.map((i) => (i === there ? merged : i));
   }
+  // Asked apart from its pack: eaten as the pack's line is, refused with it.
+  if (row.partOf) return [...items, asItsPack(items, row)];
   const pack = row.scale?.pack;
   const mate = pack ? items.find((i) => i.scale?.pack?.key === pack.key) : undefined;
   if (!mate?.scale || !row.scale) return [...items, row];

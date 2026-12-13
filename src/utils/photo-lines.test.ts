@@ -75,6 +75,43 @@ describe('a row part of a pack', () => {
   it('should not draw a line of its own', () => {
     expect(photoLines([inPouch('apple', 35), chicken()]).map((line) => line.rows.length)).toEqual([1]);
   });
+
+  // Picked twice (two jars with chicken, or a jar's and one said on its own): one row, which no
+  // single pack refuses or takes away any more, never a pick dropped.
+  describe('picked again', () => {
+    const jar = { key: 'jar', name: 'Jar' };
+    const said = (over: Partial<MealItem> = {}): MealItem => ({ foodId: 'chicken', name: 'Chicken', quantity: 2, unit: 'tsp', acceptance: 'all', heard: 'poulet', ...over });
+
+    it('should be one row of no single pack when a second pack holds it', () => {
+      const next = joinLine([inPouch('apple', 35), chicken({ heard: '鶏肉' })], chicken({ partOf: jar, heard: 'とり' }));
+      expect(next).toEqual([inPouch('apple', 35), { foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true }]);
+      expect(setLine(next, 'pack|pouch', 'refused')[1]).toMatchObject({ acceptance: 'all' });
+      expect(removeLine(next, 'pack|pouch')).toHaveLength(1);
+    });
+
+    it('should take the amount said on its own when the pack\'s was not known', () => {
+      expect(joinLine([chicken()], said())).toEqual([said()]);
+    });
+
+    it('should keep the amount of a row already said, leaving it in no pack', () => {
+      expect(joinLine([said()], chicken())).toEqual([said()]);
+    });
+
+    it('should ask the amount said on its own when it is still to say', () => {
+      const asking = said({ quantity: 0, amountOpen: true });
+      expect(joinLine([chicken()], asking)).toEqual([asking]);
+    });
+
+    // She ate it from one of them: a refused jar does not take back the chicken she ate on its own.
+    it('should be eaten when either side says she ate it', () => {
+      expect(joinLine([chicken({ acceptance: 'refused' })], said({ acceptance: 'most' }))[0]).toMatchObject({ acceptance: 'most' });
+      expect(joinLine([said({ acceptance: 'refused' })], chicken())[0]).toMatchObject({ acceptance: 'all' });
+    });
+
+    it('should still drop a food picked twice when neither is a pack\'s', () => {
+      expect(joinLine([said()], said({ quantity: 3 }))).toEqual([said()]);
+    });
+  });
 });
 
 describe('photo lines', () => {
