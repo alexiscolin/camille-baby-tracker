@@ -1553,7 +1553,7 @@ describe('EventModal — dictating a meal', () => {
 
     expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'milk', name: 'Milk', allergens: ['milk'] }));
     expect(mockUpsertFood).not.toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'milk-whole' }));
-    expect(savedRows()).toEqual([{ foodId: 'milk', name: 'Milk', quantity: 50, unit: 'ml' }]);
+    expect(savedRows()).toEqual([{ foodId: 'milk', name: 'Milk', quantity: 50, unit: 'ml', acceptance: 'all' }]);
   });
 
   it('should keep focus on the questions while some are still open', async () => {

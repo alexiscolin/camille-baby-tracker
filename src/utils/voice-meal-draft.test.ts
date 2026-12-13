@@ -53,8 +53,8 @@ describe('toVoiceDraft', () => {
   describe('ready rows', () => {
     it('should turn a known food with a valid amount into a ready row with the catalog name', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: 'banane', foodId: 'banana', quantity: 20, unit: 'g' })] }), ctx());
-      expect(d.ready).toEqual([{ foodId: 'banana', name: 'Banana (ripe)', quantity: 20, unit: 'g' }]);
-      expect(d.ready[0]).not.toHaveProperty('acceptance');
+      // Nothing heard about what she ate: eaten, all of it, as every new row starts.
+      expect(d.ready).toEqual([{ foodId: 'banana', name: 'Banana (ripe)', quantity: 20, unit: 'g', acceptance: 'all' }]);
       expect(d.questions).toEqual([]);
       expect(d.hints).toEqual([]);
     });
@@ -591,7 +591,7 @@ describe('toVoiceDraft', () => {
     it('should fill a ready row when the words are the chosen food name, whatever the alternatives', () => {
       const d = toVoiceDraft(res({ items: [silkenTofu()] }), ctx());
       expect(d.questions).toEqual([]);
-      expect(d.ready).toEqual([{ foodId: 'tofu-silken', name: 'Silken tofu', quantity: 2, unit: 'tsp' }]);
+      expect(d.ready).toEqual([{ foodId: 'tofu-silken', name: 'Silken tofu', quantity: 2, unit: 'tsp', acceptance: 'all' }]);
     });
     it('should ask only how much when the words name the chosen food without an amount', () => {
       const d = toVoiceDraft(res({ items: [silkenTofu({ quantity: null, unit: null })] }), ctx());
@@ -926,12 +926,12 @@ describe('toVoiceDraft', () => {
 
       it('should keep a count of a custom food, which a piece weighs 30 g for', () => {
         const d = toVoiceDraft(res({ items: [item({ heard: 'deux crêpes', foodId: 'carrot', quantity: 2, unit: 'piece' })] }), units);
-        expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'piece' }]);
+        expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'piece', acceptance: 'all' }]);
       });
 
       it('should keep a count of a seed food that has a piece weight', () => {
         const d = toVoiceDraft(res({ items: [item({ heard: 'deux fraises', foodId: 'strawberry', quantity: 2, unit: 'piece' })] }), units);
-        expect(d.ready).toEqual([{ foodId: 'strawberry', name: expect.any(String), quantity: 2, unit: 'piece' }]);
+        expect(d.ready).toEqual([{ foodId: 'strawberry', name: expect.any(String), quantity: 2, unit: 'piece', acceptance: 'all' }]);
       });
 
       it('should ask the amount in the picked food natural unit', () => {
@@ -1313,7 +1313,7 @@ describe('toVoiceDraft', () => {
         const d = toVoiceDraft(res({ items: [newBiscuits()] }), fresh);
         expect(d.questions[0]).toMatchObject({ amountOpen: false, quantity: 2, unit: 'piece' });
         expect(answerQuestion(d.questions[0], { type: 'food', choice: addOf(d) }).done).toEqual({
-          foodId: 'oat-biscuits', name: 'oat biscuits', quantity: 2, unit: 'piece', foodUnit: 'piece', pieceName: BISCUIT,
+          foodId: 'oat-biscuits', name: 'oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all', foodUnit: 'piece', pieceName: BISCUIT,
         });
       });
 
@@ -1372,7 +1372,7 @@ describe('toVoiceDraft', () => {
           items: [item({ heard: 'deux biscuits', foodId: 'oat-biscuits', foodUnit: 'piece', pieceName: 'biscuit', quantity: 2, unit: 'piece' })],
         }), told);
         expect(d.ready).toEqual([
-          { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', foodUnit: 'piece', pieceName: BISCUIT },
+          { foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all', foodUnit: 'piece', pieceName: BISCUIT },
         ]);
       });
 
@@ -1456,7 +1456,7 @@ describe('toVoiceDraft', () => {
         const d = toVoiceDraft(res({
           items: [item({ heard: 'deux fraises', foodId: 'strawberry', foodUnit: 'ml', pieceName: 'berry', quantity: 2, unit: 'piece' })],
         }), told);
-        expect(d.ready).toEqual([{ foodId: 'strawberry', name: expect.any(String), quantity: 2, unit: 'piece' }]);
+        expect(d.ready).toEqual([{ foodId: 'strawberry', name: expect.any(String), quantity: 2, unit: 'piece', acceptance: 'all' }]);
       });
 
       it('should keep the egg noun of the seed over the model noun', () => {
@@ -1527,7 +1527,7 @@ describe('toVoiceDraft for photos', () => {
 
   it('should keep an amount the photo gave', () => {
     const d = toVoiceDraft(res({ items: [item({ quantity: 2, unit: 'tsp' })] }), photo());
-    expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp' }]);
+    expect(d.ready).toEqual([{ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'all' }]);
     expect(d.questions).toEqual([]);
     expect(d.hints).toEqual([]);
   });
@@ -1972,7 +1972,7 @@ describe('toVoiceDraft for photos', () => {
 
     it('should keep an amount written on the photos, with no line', () => {
       const d = toVoiceDraft(res({ items: [item({ heard: 'かぼちゃ', foodId: 'kabocha', quantity: 3, unit: 'tsp' })] }), lines());
-      expect(d.ready).toEqual([{ foodId: 'kabocha', name: SEED_CATALOG.find((e) => e.id === 'kabocha')!.name, quantity: 3, unit: 'tsp' }]);
+      expect(d.ready).toEqual([{ foodId: 'kabocha', name: SEED_CATALOG.find((e) => e.id === 'kabocha')!.name, quantity: 3, unit: 'tsp', acceptance: 'all' }]);
     });
 
     it('should estimate nothing without her stage', () => {

@@ -370,9 +370,11 @@ function settleItem(
     question.food = food;
     return { kind: 'question', settles: chosen.id, question };
   }
-  // In memory, for Save to teach the family food the unit and noun the model gave it.
-  const row: MealItem = { foodId: chosen.id, name: chosen.name, ...amount, ...(told ? givenFields(told.fields) : {}) };
-  if (item.acceptance) row.acceptance = item.acceptance;
+  // In memory, for Save to teach the family food the unit and noun the model gave it. What she ate:
+  // what was heard, else all of it, as every new row starts.
+  const row: MealItem = {
+    foodId: chosen.id, name: chosen.name, ...amount, acceptance: item.acceptance ?? 'all', ...(told ? givenFields(told.fields) : {}),
+  };
   return { kind: 'row', settles: chosen.id, row };
 }
 

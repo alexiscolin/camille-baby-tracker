@@ -72,20 +72,22 @@ export function answerQuestion(q: VoiceQuestion, a: VoiceAnswer): { done?: MealI
     return { done: askedRow(q.food, { ...q, acceptance: 'all' }, a.quantity, unit) };
   }
 
-  // Eaten (all of it, as a typed row starts) or refused, no amount known: nothing is invented, the
-  // row says so. It is in the unit the parent picked, if any. A food of unknown unit keeps its unit
-  // asked (`tsp` is then a placeholder), so a later answer on the row asks it first.
+  // Refused, or eaten with no amount known: nothing is invented, the row says so. Not knowing the
+  // amount says nothing of what she ate: what was heard stays, else all of it, as a typed row starts.
+  // It is in the unit the parent picked, if any. A food of unknown unit keeps its unit asked (`tsp`
+  // is then a placeholder), so a later answer on the row asks it first.
   if (a.type === 'refused' || a.type === 'unknown') {
     if (!q.food) return { next: q };
     const unit = a.unit ?? amountUnit(q);
-    const row = askedRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : 'all' }, 0, unit ?? 'tsp');
+    const row = askedRow(q.food, { ...q, acceptance: a.type === 'refused' ? 'refused' : q.acceptance ?? 'all' }, 0, unit ?? 'tsp');
     return { done: { ...row, amountUnknown: true, ...(unit ? {} : { unitOpen: true as const }) } };
   }
 
   if (!q.pick?.choices.some((c) => c.foodId === a.choice.foodId)) return { next: q };
   // A kept amount was checked against the model's guess: 30 baby senbei are not 30 shoyu senbei.
   const kept = q.amountOpen || q.quantity === undefined || !q.unit ? null : validAmount(q.quantity, q.unit, a.choice);
-  if (kept) return { done: toRow(a.choice, q, kept.quantity, kept.unit) };
+  // A new row: what was heard, else eaten, all of it.
+  if (kept) return { done: toRow(a.choice, { ...q, acceptance: q.acceptance ?? 'all' }, kept.quantity, kept.unit) };
   if (a.choice.scale) return { done: lineRow(a.choice, q, a.choice.scale) };
   const next: VoiceQuestion = { ...q, food: a.choice, amountOpen: true };
   delete next.pick;
