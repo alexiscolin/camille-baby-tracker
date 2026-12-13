@@ -1056,6 +1056,20 @@ describe('EventModal — dictating a meal', () => {
       });
 
       // A refused jar is a refused chicken: never a first exposure that did not happen.
+      // The parent's own Refused on the chicken stands when the jar is corrected: only what the jar refused comes back.
+      it('should keep the chicken refused by the parent when the jar is corrected', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate({ ready: [jarApple], questions: [chicken] });
+        await pickMince(user);
+        const header = screen.getByRole('button', { name: 'Edit Chicken mince' });
+        if (header.getAttribute('aria-expanded') !== 'true') await user.click(header);
+        await user.click(within(header.parentElement!).getByRole('button', { name: 'Refused' }));
+        await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: '½' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+        expect(savedRows()[1]).toMatchObject({ foodId: 'chicken-mince-cooked', acceptance: 'refused' });
+      });
+
       it('should be refused with its jar, before or after it is picked', async () => {
         const user = userEvent.setup();
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);

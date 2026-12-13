@@ -487,9 +487,10 @@ export function MealFields({
     ].filter((id) => id !== null).join(' ');
     // An answer keeps its row open, a row still asking included: what she ate is the next thing
     // to say, and a row closing under the thumb hides it. It scrolls nothing. Any tap on the row is
-    // the parent's: a refusal only heard is theirs once they tap.
+    // the parent's: a refusal only heard is theirs once they tap, and what they say she ate is no
+    // longer what a refused pack would give back.
     const answer = (patch: Partial<MealItem>) => {
-      patchItem(index, { ...patch, refusalHeard: undefined });
+      patchItem(index, { ...patch, refusalHeard: undefined, ...('acceptance' in patch ? { ownAcceptance: undefined } : {}) });
       if (!expanded) setOpenKeys((open) => new Set(open).add(key));
     };
     return (

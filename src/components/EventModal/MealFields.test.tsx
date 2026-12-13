@@ -1929,6 +1929,22 @@ describe('MealFields', () => {
     });
 
     // A pouch's carrot and a carrot eaten alone are two things (see joinLine): a pack's food takes no variant.
+    // Said by the parent while its jar is refused: theirs, never undone when the jar is eaten again.
+    it('should make what she ate, tapped on a jar\'s food the jar refused, the parent\'s own', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      const refused: MealItem = {
+        foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'refused', ownAcceptance: 'all',
+        amountUnknown: true, partOf: { key: 'jar', name: 'Jar' },
+      };
+      render(<KeptMeal initial={[refused]} onItems={onItems} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Chicken mince, cooked' }));
+      await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'Half' }));
+      const [row] = onItems.mock.lastCall![0] as MealItem[];
+      expect(row).toMatchObject({ acceptance: 'half', partOf: { key: 'jar', name: 'Jar' } });
+      expect(row).not.toHaveProperty('ownAcceptance');
+    });
+
     it('should still offer a variant that a pack holds', () => {
       const pouch: MealItem = {
         foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', quantity: 10, unit: 'g', acceptance: 'all',

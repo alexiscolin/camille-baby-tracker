@@ -12,9 +12,18 @@ export function lineKey(foodId: string, scale?: MealScale): string {
 /** The food a line key stands for. */
 export const foodIdOf = (key: string): string => key.slice(key.lastIndexOf('|') + 1);
 
+/**
+ * A pack's food asked apart, refused with its pack: what she ate of it otherwise is kept, to give
+ * back when the pack is eaten again. One the parent refused stays as it is.
+ */
+function refusedWithPack(item: MealItem): MealItem {
+  return item.acceptance === 'refused' ? item : { ...item, acceptance: 'refused', ownAcceptance: item.acceptance ?? 'all' };
+}
+
 /** A food asked apart from its pack, eaten as the pack's line is now: refused with a refused pack. */
 function asItsPack(items: MealItem[], row: MealItem): MealItem {
   const line = row.partOf && items.find((i) => i.scale?.pack?.key === row.partOf!.key);
+  if (line?.acceptance === 'refused') return refusedWithPack(row);
   return line && line.acceptance ? { ...row, acceptance: line.acceptance } : row;
 }
 
@@ -27,6 +36,7 @@ function asItsPack(items: MealItem[], row: MealItem): MealItem {
 function acrossPacks(kept: MealItem, row: MealItem): MealItem {
   const merged: MealItem = { ...kept };
   delete merged.partOf;
+  delete merged.ownAcceptance;
   if (kept.partOf) delete merged.heard;
   if (!row.partOf && row.heard !== undefined) merged.heard = row.heard;
   if (kept.amountUnknown && !row.amountUnknown) {
@@ -95,14 +105,18 @@ const partOfLine = (item: MealItem, id: string) => item.partOf !== undefined && 
 
 /**
  * Every row of a line at one chip, together; a tapped line is no longer an estimate. A food asked
- * apart from the pack is refused with it, and eaten again when the pack is; what the parent said
- * she ate of it otherwise stands, its amount not being the line's.
+ * apart from the pack is refused with it, and given back what she ate of it when the pack is eaten
+ * again; what the parent said she ate of it stands, their Refused included, its amount not being the
+ * line's.
  */
 export function setLine(items: MealItem[], id: string, factor: LineFactor): MealItem[] {
   return items.map((item) => {
     if (partOfLine(item, id)) {
-      if (factor === 'refused') return { ...item, acceptance: 'refused' };
-      return item.acceptance === 'refused' ? { ...item, acceptance: 'all' } : item;
+      if (factor === 'refused') return refusedWithPack(item);
+      if (!item.ownAcceptance) return item;
+      const back: MealItem = { ...item, acceptance: item.ownAcceptance };
+      delete back.ownAcceptance;
+      return back;
     }
     return onLine(item, id) ? {
       ...item,

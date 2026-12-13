@@ -177,6 +177,11 @@ export interface MealItem {
    * jar): eaten as the pack is, its amount not known. Never saved on the meal.
    */
   partOf?: PackRef;
+  /**
+   * In memory only: what she ate of a `partOf` food before its pack was refused, given back when the
+   * pack is eaten again. Absent when the parent refused it: their Refused stands. Never saved on the meal.
+   */
+  ownAcceptance?: Acceptance;
 }
 
 /**

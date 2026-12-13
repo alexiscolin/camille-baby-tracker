@@ -52,16 +52,30 @@ describe('a row part of a pack', () => {
 
   it('should join the meal eaten as its pack\'s line is: refused with a refused pack', () => {
     const refused = setLine([inPouch('apple', 35)], 'pack|pouch', 'refused');
-    expect(joinLine(refused, chicken())).toEqual([...refused, chicken({ acceptance: 'refused' })]);
+    expect(joinLine(refused, chicken())).toEqual([...refused, chicken({ acceptance: 'refused', ownAcceptance: 'all' })]);
     expect(joinLine([inPouch('apple', 35)], chicken())).toEqual([inPouch('apple', 35), chicken()]);
   });
 
   // The chicken was in the jar: a refused jar is a refused chicken, never a false first exposure.
   it('should be refused with its pack, and eaten again when the pack is', () => {
     const refused = setLine([inPouch('apple', 35), chicken(), plain('rice')], 'pack|pouch', 'refused');
-    expect(refused[1]).toEqual(chicken({ acceptance: 'refused' }));
+    expect(refused[1]).toEqual(chicken({ acceptance: 'refused', ownAcceptance: 'all' }));
     expect(refused[2]).toEqual(plain('rice'));
     expect(setLine(refused, 'pack|pouch', 0.5)[1]).toEqual(chicken());
+  });
+
+  // Only what the pack refused is given back: what the parent said of the food stands.
+  it('should keep the parent\'s own Refused when the pack is eaten', () => {
+    const own = chicken({ acceptance: 'refused' });
+    expect(setLine([inPouch('apple', 35), own], 'pack|pouch', 0.5)[1]).toEqual(own);
+    const refused = setLine([inPouch('apple', 35), own], 'pack|pouch', 'refused');
+    expect(setLine(refused, 'pack|pouch', 1)[1]).toEqual(own);
+  });
+
+  it('should give back what she ate of it when the pack is eaten again', () => {
+    const refused = setLine([inPouch('apple', 35), chicken({ acceptance: 'half' })], 'pack|pouch', 'refused');
+    expect(refused[1]).toMatchObject({ acceptance: 'refused' });
+    expect(setLine(refused, 'pack|pouch', 1)[1]).toEqual(chicken({ acceptance: 'half' }));
   });
 
   it('should keep what the parent said she ate of it while the pack is only rescaled', () => {
