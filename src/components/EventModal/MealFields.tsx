@@ -13,7 +13,7 @@ import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
 import { stageAtMonths } from '../../utils/weaning-stage';
-import { scrollIntoArea } from '../../utils/scroll-into-area';
+import { nearestDelta, scrollIntoArea } from '../../utils/scroll-into-area';
 import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
 import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
@@ -105,6 +105,22 @@ interface KeptPlace { before: string | null; height: number; label: string | nul
 function said(labels: (string | null)[]): string | null {
   const gone = labels.filter((label) => label !== null);
   return gone.length > 0 ? gone.join(', ') : null;
+}
+
+/**
+ * How far the form scrolls for a row an answer opened, asking how much: its amount into view, only
+ * as far as needed, then further, either way, for its Served or She ate to lie under the finger that
+ * answered, where `finger` was, never what is above (its variants) or below (its Remove, another entry).
+ */
+function answerScroll(row: HTMLElement, area: HTMLElement, finger: { top: number; bottom: number } | null): number {
+  const served = row.querySelector('[data-amount]')?.getBoundingClientRect();
+  const ate = row.querySelector('[data-ate]')?.getBoundingClientRect();
+  if (!served) return 0;
+  const nearest = nearestDelta(served, area.getBoundingClientRect());
+  if (!finger || !ate) return nearest;
+  const least = served.top - finger.top;
+  const most = ate.bottom - finger.bottom;
+  return least <= most ? Math.min(Math.max(nearest, least), most) : nearest;
 }
 
 /** The room a list leaves between its entries. */
@@ -247,8 +263,7 @@ export function MealFields({
   /**
    * The question an answer was tapped on, where it stood, and the entries drawn then: its button is
    * gone with the answer, so focus goes to the row it became, else to the same question or to what
-   * took its place. Never the page. A row that still asks how much has its amount brought into view:
-   * its card is taller than the question was, the amount often below the fold.
+   * took its place. Never the page. Where the form scrolls for it: see `justAnswered`.
    */
   const answered = useRef<{ entry: string; at: number; before: ReadonlySet<string> } | null>(null);
   useEffect(() => {
@@ -259,9 +274,6 @@ export function MealFields({
     const drawn = drawnEntries(listRef.current);
     if (question) {
       const became = drawn.find((el) => el.dataset.entry?.startsWith('row:') && !question.before.has(el.dataset.entry));
-      const amount = became?.hasAttribute('data-open') ? became.querySelector<HTMLElement>('[data-amount]') : null;
-      const area = scrollArea();
-      if (amount && area) scrollIntoArea(amount, area, 'nearest');
       const active = document.activeElement;
       if (active && active !== document.body) return;
       const same = drawn.find((el) => el.dataset.entry === question.entry);
@@ -285,7 +297,7 @@ export function MealFields({
   /**
    * The places of the entries just removed, each kept blank before the entry that followed it
    * (`before`, null at the end), while the list holds the `count` entries left then: see keepPlaces.
-   * `label`: what went there; null where nothing went, only a card shrank (see `answeredAbove`).
+   * `label`: what went there; null where nothing went, room an answer made (see `justAnswered`).
    */
   const [kept, setKept] = useState<{ places: KeptPlace[]; count: number } | null>(null);
   /**
@@ -503,28 +515,6 @@ export function MealFields({
    * second tap to swap again. The form scrolls them back where they were, before the swap is drawn.
    */
   const swapped = useRef<{ key: string; top: number } | null>(null);
-  /**
-   * The entry that followed a question just answered, and how far down the list it stood (`below`;
-   * with none, the list's height). A card that shrinks as it becomes its row (the jar's chicken, a
-   * bar once picked; an amount said) let what followed slide up under the finger: the banana's
-   * amount, its Remove, for a second tap to take, the hold long past. What it freed is kept, blank,
-   * by the same rules as a removal's place (keepPlaces), before what is drawn: nothing went.
-   */
-  const answeredAbove = useRef<{ next: string | null; below: number } | null>(null);
-  useLayoutEffect(() => {
-    const was = answeredAbove.current;
-    answeredAbove.current = null;
-    const list = listRef.current;
-    if (!was || !list) return;
-    const next = was.next === null ? null : drawnEntries(list).find((el) => el.dataset.entry === was.next);
-    if (next === undefined) return;
-    // A place drawn between two entries brings its own gap with it.
-    const freed = was.below - belowIn(list, next) - gapIn(list);
-    if (freed <= 0) return;
-    // Beside the places still drawn, for as long as the list holds what it holds now.
-    const count = drawnEntries(list).length;
-    setKept((now) => ({ places: [...(now?.count === count ? now.places : []), { before: was.next, height: freed, label: null }], count }));
-  }, [items, questions]);
   useLayoutEffect(() => {
     const was = swapped.current;
     swapped.current = null;
@@ -534,6 +524,59 @@ export function MealFields({
     const moved = group.getBoundingClientRect().top - was.top;
     if (moved !== 0) area.scrollTop += moved;
   }, [items]);
+  /**
+   * A question just answered, as it was when tapped: the entry that followed its card and how far
+   * down the list it stood (`below`; with none, the list's height), the entries drawn then, and the
+   * answer tapped, where it was on screen: the finger. A second tap there, past the hold, may only
+   * change the amount being given, never the food, nor take another entry.
+   *
+   * A card that shrinks as it becomes its row (the jar's chicken, a bar once picked; an amount said)
+   * let what followed slide up under the finger: the banana's amount, its Remove. What it freed is
+   * kept, blank, by the same rules as a removal's place (keepPlaces): nothing went.
+   *
+   * A row that still asks how much is taller than its question: its amount, often below the fold, is
+   * brought into view, only as far as needed, and further if that left the finger on its variants
+   * (« Something else » changes the food) or past its She ate, onto its Remove or another entry: its
+   * Served or She ate comes under the finger. At once, before it is drawn: a smooth scroll still
+   * running past the hold carried what lies between under the finger. Where the form ends too soon to
+   * scroll that far, room is kept at its end, blank.
+   */
+  const justAnswered = useRef<{
+    next: string | null; below: number; before: ReadonlySet<string>; finger: { top: number; bottom: number } | null;
+  } | null>(null);
+  /** Where the form scrolls once the room an answer made at its end is drawn. */
+  const scrollOnceRoom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const was = justAnswered.current;
+    justAnswered.current = null;
+    const list = listRef.current;
+    if (!was || !list) return;
+    const area = scrollArea();
+    const drawn = drawnEntries(list);
+    const places: KeptPlace[] = [];
+    const next = was.next === null ? null : drawn.find((el) => el.dataset.entry === was.next);
+    // A place drawn between two entries brings its own gap with it.
+    const freed = next === undefined ? 0 : was.below - belowIn(list, next) - gapIn(list);
+    if (freed > 0) places.push({ before: was.next, height: freed, label: null });
+    const became = drawn.find((el) => el.dataset.entry?.startsWith('row:') && !was.before.has(el.dataset.entry) && el.hasAttribute('data-open'));
+    const moved = became && area ? answerScroll(became, area, was.finger) : 0;
+    const room = area ? area.scrollHeight - area.clientHeight - area.scrollTop : 0;
+    if (moved > room) places.push({ before: null, height: Math.max(0, moved - room - gapIn(list)), label: null });
+    if (places.length === 0) {
+      if (area && moved !== 0) area.scrollTop += moved;
+      return;
+    }
+    if (area && moved !== 0) scrollOnceRoom.current = area.scrollTop + moved;
+    // Beside the places still drawn, for as long as the list holds what it holds now.
+    const count = drawn.length;
+    setKept((now) => ({ places: [...(now?.count === count ? now.places : []), ...places], count }));
+  }, [items, questions]);
+  useLayoutEffect(() => {
+    const to = scrollOnceRoom.current;
+    scrollOnceRoom.current = null;
+    const area = scrollArea();
+    if (to !== null && area) area.scrollTop = to;
+  }, [kept]);
 
   function setReaction(next: Reaction | undefined) {
     setDraft(next);
@@ -742,7 +785,7 @@ export function MealFields({
             {facts.length > 0 && <ProductFacts facts={facts} ids={factIds} />}
             {weight}
             {/* Served, then what she ate of it: a count is the two together, never the amount alone.
-                data-amount: what a pick that still asks how much brings into view (see `answered`). */}
+                data-amount, data-ate: what a pick that still asks how much brings into view, and under the finger (see `justAnswered`). */}
             <div className={styles.field} data-amount>
               <span id={servedId} className={styles.label}>Served</span>
               <AmountPicker
@@ -763,7 +806,7 @@ export function MealFields({
                 onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
               />
             </div>
-            <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
+            <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`} data-ate>
               <span id={`${baseId}-acc-${index}`} className={styles.label}>She ate</span>
               {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
                   a double tap, or a second one to make sure, would silently record nothing. */}
@@ -845,9 +888,19 @@ export function MealFields({
           holdList();
           const at = drawnAt(`q:${question.id}`);
           const list = listRef.current;
-          const card = drawnEntries(list).find((el) => el.dataset.entry === `q:${question.id}`);
-          const next = drawnEntries(list).find((el) => card && card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null;
-          if (answer.type !== 'remove' && list) answeredAbove.current = { next: next?.dataset.entry ?? null, below: belowIn(list, next) };
+          const drawn = drawnEntries(list);
+          const card = drawn.find((el) => el.dataset.entry === `q:${question.id}`);
+          const next = drawn.find((el) => card && card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null;
+          // The answer tapped: where the finger is.
+          const chip = answer.type === 'food' ? [...(card?.querySelectorAll('button') ?? [])].find((b) => b.textContent === answer.choice.label) : undefined;
+          if (answer.type !== 'remove' && list) {
+            justAnswered.current = {
+              next: next?.dataset.entry ?? null,
+              below: belowIn(list, next),
+              before: new Set(drawn.map((el) => el.dataset.entry ?? '')),
+              finger: chip?.getBoundingClientRect() ?? null,
+            };
+          }
           if (answer.type === 'remove') {
             removedAt.current = at;
             keepPlaces(new Map([[`q:${question.id}`, `« ${question.heard} »`]]));

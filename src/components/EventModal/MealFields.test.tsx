@@ -595,6 +595,36 @@ describe('MealFields', () => {
       expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:egg-yolk', 'row:rice']);
     });
 
+    // In view already, the amount moved nothing: the finger was left on the variants, « Something
+    // else » among them, which changes the food. Its Served comes under the finger instead.
+    it('should bring the Served of the row it became under the finger, never its variants', async () => {
+      const user = userEvent.setup();
+      render(<Answering question={{ ...egg, seq: 0 }} />);
+      const scrolled = layout({ finger: 150, served: 250, ate: 380 });
+      await pick(user);
+      expect(scrolled()).toBe(100);
+    });
+
+    it('should bring the amount into view, only as far as needed, when that leaves the finger on it', async () => {
+      const user = userEvent.setup();
+      render(<Answering question={{ ...egg, seq: 0 }} />);
+      // Served 760 to 880, under the fold (684, its margin kept): 196 px brings it in, the finger landing on it.
+      const scrolled = layout({ finger: 600, served: 760, ate: 890 });
+      await pick(user);
+      expect(scrolled()).toBe(196);
+    });
+
+    // At the end of the form the scroll stops short: the finger would be left on the variants.
+    it('should make room at the end of the form for Served to come under the finger', async () => {
+      const user = userEvent.setup();
+      render(<Answering question={{ ...egg, seq: 0 }} />);
+      const scrolled = layout({ scrollHeight: 740, finger: 150, served: 250, ate: 380 });
+      await pick(user);
+      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:egg-yolk', 'row:rice', 'kept']);
+      expect(list()[2]).toHaveStyle({ height: '60px' });
+      expect(list()[2]).toBeEmptyDOMElement();
+      expect(scrolled()).toBe(100);
+    });
   });
 
   describe('removing a food', () => {

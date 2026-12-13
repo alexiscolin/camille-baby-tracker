@@ -1373,7 +1373,7 @@ describe('EventModal — dictating a meal', () => {
   });
 
   // Picked, a food asks how much where its question stood, its card taller: the amount, often below
-  // the fold, is brought into view, the form held while it moves.
+  // the fold, is brought into view.
   describe('a pick that still asks how much', () => {
     let scrolls: { calls: ScrollCall[]; restore: () => void };
     beforeEach(() => {
@@ -1386,16 +1386,8 @@ describe('EventModal — dictating a meal', () => {
     });
     const EGG = "« de l'œuf » — which one?";
 
-    it('should bring the amount of the row it became into view', async () => {
-      const user = userEvent.setup();
-      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
-      dictate({ questions: [egg] });
-      scrolls.calls.length = 0;
-      await user.click(within(screen.getByRole('group', { name: EGG })).getByRole('button', { name: 'Egg yolk' }));
-      const amount = screen.getByRole('group', { name: 'Egg yolk (boiled) Served' }).parentElement;
-      expect(scrolls.calls).toEqual([expect.objectContaining({ target: amount, area: document.querySelector('.scrollArea') })]);
-    });
-
+    // How far it scrolls, and what it leaves under the finger: MealFields' « what an answer leaves
+    // under the finger », which lays the form out.
     it('should bring nothing into view for a row that asks nothing', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
