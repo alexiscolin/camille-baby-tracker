@@ -110,6 +110,19 @@ function showFirstOpen(area: HTMLElement | null): boolean {
 }
 
 /**
+ * A stored meal keeps no « unit asked ». A row of it with no amount (not sure, or refused with none)
+ * in a teaspoon, of a food that is not a seed food, may hold the placeholder of a family food of no
+ * unit, which the first amount given would teach the food: it asks how the food is given again,
+ * before any amount, from the moment the form opens. Only the placeholder: another unit was the
+ * parent's. Whether the food has a unit after all is known once the catalog has loaded.
+ */
+function askPlaceholderUnit(row: MealItem): MealItem {
+  const noAmount = row.amountUnknown || (row.acceptance === 'refused' && row.quantity === 0);
+  const placeholder = row.unit === 'tsp' && naturalUnit({ id: row.foodId }) === null;
+  return noAmount && placeholder && !row.unitOpen && !row.scale ? { ...row, unitOpen: true } : row;
+}
+
+/**
  * A new product read from its pack: a free-text food with what its label gives. Its allergens are
  * the label's (none known when its list was not on the photos) plus those its English and Japanese
  * names imply; its nutrients, unit and piece weight only when the label gave them, so a product
@@ -193,18 +206,20 @@ export function EventModal(props: EventModalProps) {
   );
   /** Until the parent picks a slot (or a meal brings its own), the slot follows the time. */
   const slotPicked = useRef(source?.type === 'meal');
-  const [mealItems, setMealItems] = useState<MealItem[]>(() => {
+  /** The rows as the form opened them: a stored meal's are told from the parent's changes by identity (see unitsChecked). */
+  const [openedItems] = useState<MealItem[]>(() => {
     if (source?.type !== 'meal') return mode === 'add' ? props.initialItems ?? [] : [];
     const items = (source as MealEvent).items;
     // On a copy the stored flag is about the original serving. Dropped so the
     // "new food" hint is re-derived from the catalog, which by now has the food.
-    if (editEvent) return items;
-    return items.map((item) => {
+    const kept = editEvent ? items : items.map((item) => {
       const copy = { ...item };
       delete copy.firstTry;
       return copy;
     });
+    return kept.map(askPlaceholderUnit);
   });
+  const [mealItems, setMealItems] = useState<MealItem[]>(openedItems);
   const [reaction, setReaction] = useState<Reaction | undefined>(
     editEvent?.type === 'meal' ? (editEvent as MealEvent).reaction : undefined,
   );
@@ -236,17 +251,17 @@ export function EventModal(props: EventModalProps) {
   );
   const foodById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
 
-  // A stored meal keeps no « unit asked »: a row of it with no amount (not sure, or refused) of a
-  // food of unknown unit holds a placeholder teaspoon, which the first amount given would then teach
-  // the food. Asked again, once the catalog says which foods have no unit, so the row asks how the
-  // food is given before any amount. Set while rendering, once: the rows are the parent's after that.
-  const [unitsAsked, setUnitsAsked] = useState(source?.type !== 'meal');
-  if (!unitsAsked && !foodsLoading) {
-    setUnitsAsked(true);
+  // A stored row asking its placeholder unit again (askPlaceholderUnit) is asked before the catalog
+  // says whether its family food has a unit. Once it does, a row the parent left as it was stops
+  // asking when the food has one. Set while rendering, once.
+  const [unitsChecked, setUnitsChecked] = useState(source?.type !== 'meal');
+  if (!unitsChecked && !foodsLoading) {
+    setUnitsChecked(true);
     setMealItems((rows) => rows.map((row) => {
-      const noAmount = row.amountUnknown || (row.acceptance === 'refused' && row.quantity === 0);
-      const unknownUnit = naturalUnit({ id: row.foodId, unit: foodById.get(row.foodId)?.unit }) === null;
-      return noAmount && unknownUnit && !row.unitOpen && !row.scale ? { ...row, unitOpen: true } : row;
+      if (!row.unitOpen || !openedItems.includes(row) || !foodById.get(row.foodId)?.unit) return row;
+      const asked = { ...row };
+      delete asked.unitOpen;
+      return asked;
     }));
   }
 

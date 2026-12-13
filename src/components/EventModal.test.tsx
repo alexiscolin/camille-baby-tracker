@@ -2066,16 +2066,69 @@ describe('EventModal — dictating a meal', () => {
         expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', expect.objectContaining({ unit: 'tsp' }));
       });
 
-      // The catalog arrives after the form opens: whether the food has a unit is known only then.
-      it('should ask once the catalog has arrived', async () => {
+      // The catalog arrives after the form opens. Until then a food that is not a seed food may have no
+      // unit: it is asked, so no teaspoon chip can be taken and taught meanwhile, whatever the timing.
+      it.each([
+        ['not sure', { amountUnknown: true as const, acceptance: 'all' as const }],
+        ['refused', { acceptance: 'refused' as const }],
+      ])('should ask how it is given on a %s row while the catalog loads, and never teach the placeholder', async (_name, row) => {
+        mockFoods.loading = true;
+        const user = userEvent.setup();
+        const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        const picker = () => within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        expect(picker().queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+        await user.click(within(screen.getByRole('group', { name: 'Acceptance' })).getByRole('button', { name: 'All' }));
+        await user.click(picker().getByRole('button', { name: 'Pieces' }));
+        await user.click(picker().getByRole('button', { name: '2' }));
+
+        mockFoods.loading = false;
+        mockFoods.list = [familyFood('oat-biscuits')];
+        rerender(<EventModal {...baseProps} mode="edit" event={biscuits(row)} />);
+        await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece' });
+        expect(mockUpdateOwnFields).not.toHaveBeenCalledWith('fam-1', 'oat-biscuits', expect.objectContaining({ unit: 'tsp' }));
+      });
+
+      it('should offer the amount at once on a row left as it was, once the catalog gives the food a unit', async () => {
         mockFoods.loading = true;
         const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
         mockFoods.loading = false;
-        mockFoods.list = [familyFood('oat-biscuits')];
+        mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'tsp' }];
         rerender(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
         await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
-        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Pieces' })).toBeInTheDocument();
-        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
+      });
+
+      it('should keep what the parent chose while the catalog loaded', async () => {
+        mockFoods.loading = true;
+        const user = userEvent.setup();
+        const { rerender } = render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        await user.click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        await user.click(within(screen.getByRole('group', { name: 'Oat biscuits amount' })).getByRole('button', { name: 'Pieces' }));
+        mockFoods.loading = false;
+        mockFoods.list = [{ ...familyFood('oat-biscuits'), unit: 'tsp' }];
+        rerender(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true })} />);
+        expect(screen.getByRole('textbox', { name: 'Amount' }).parentElement).toHaveTextContent('pieces');
+      });
+
+      // Only the placeholder is asked again: a unit other than a teaspoon was the parent's.
+      it('should keep the unit of a stored not-sure row that is not a teaspoon', async () => {
+        mockFoods.list = [familyFood('oat-biscuits')];
+        render(<EventModal {...baseProps} mode="edit" event={biscuits({ amountUnknown: true, unit: 'piece' })} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Oat biscuits' }));
+        const picker = within(screen.getByRole('group', { name: 'Oat biscuits amount' }));
+        expect(picker.getByRole('button', { name: '2' })).toBeInTheDocument();
+        expect(picker.getByRole('textbox', { name: 'Amount' }).parentElement).toHaveTextContent('pieces');
+      });
+
+      it('should never ask the unit of a seed food', async () => {
+        const meal = { ...makeMealEvent(), items: [{ foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp' as const, amountUnknown: true as const }] };
+        mockFoods.loading = true;
+        render(<EventModal {...baseProps} mode="edit" event={meal} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Edit Kabocha' }));
+        expect(within(screen.getByRole('group', { name: 'Kabocha amount' })).getByRole('button', { name: '2' })).toBeInTheDocument();
       });
 
       it('should offer the amount at once for a food whose unit is known', async () => {
