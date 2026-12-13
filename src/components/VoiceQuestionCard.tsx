@@ -9,14 +9,16 @@ import styles from './VoiceQuestionCard.module.css';
 /**
  * One short line; null for a question with nothing left to ask. A food to pick says why it is asked:
  * a first allergen (« First time with egg: which one? », the words heard under it), else in the
- * parent's own words. A pack's food names its pack first (« Chicken in 鶏肉と野菜のおかゆ »): it is
- * asked apart from the pack's line.
+ * parent's own words. A pack's food names its pack first (« Chicken in 鶏肉と野菜のおかゆ · first
+ * time », its allergen said once): it is asked apart from the pack's line. A photo's words were
+ * printed on its label, never heard.
  */
 function questionLine(q: VoiceQuestion, packRefused: boolean): ReactNode {
   if (!q.pick) return null;
   const heard = `« ${q.heard} »`;
   const first = firstAllergenWords(q);
-  const which = first ? `first time with ${first}: which one?` : q.pick.kind === 'variant' ? 'which one?' : 'not in your list';
+  const read = q.pack !== undefined || q.pick.choices.some((choice) => choice.scale);
+  const which = first ? `first time${q.pack ? '' : ` with ${first}`}: which one?` : q.pick.kind === 'variant' ? 'which one?' : 'not in your list';
   const line = q.pack ? `${questionSubject(q)} in ${q.pack.name} · ${which}`
     : first ? `F${which.slice(1)}` : `${heard} — ${which}`;
   // Its pack refused, she ate none of it: why it waits for nothing, said with the question.
@@ -25,7 +27,7 @@ function questionLine(q: VoiceQuestion, packRefused: boolean): ReactNode {
   return (
     <span>
       {line}{' '}
-      {first && <span className={styles.heard}>heard {heard}</span>}
+      {first && <span className={styles.heard}>{read ? 'on the label' : 'heard'} {heard}</span>}
       {refused}
     </span>
   );

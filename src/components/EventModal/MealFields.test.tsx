@@ -1905,17 +1905,17 @@ describe('MealFields', () => {
 
     // Not in the family's list, a name the model wrote: said in the header before the amount is
     // tapped, which confirms it (it is created on Save).
-    it('should say a dictated food not in the list is a new food, by its name', () => {
+    it('should say a dictated food is not in the family\'s list, by its name', () => {
       const cakes: MealItem = { foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', acceptance: 'all', amountOpen: true, heard: 'des galettes de riz' };
       render(<MealFields {...base} items={[cakes]} />);
-      const row = screen.getByRole('group', { name: 'Rice cakes, new food, how much?' });
-      expect(within(row).getByRole('button', { name: 'Edit Rice cakes' })).toHaveTextContent(/^Rice cakes\s*· new food/);
+      const row = screen.getByRole('group', { name: 'Rice cakes, not in your list, how much?' });
+      expect(within(row).getByRole('button', { name: 'Edit Rice cakes' })).toHaveTextContent(/^Rice cakes\s*· not in your list/);
     });
 
     it('should not call a food of the list or of the seed new', () => {
       render(<MealFields {...base} items={[eggRow(), { foodId: 'kabocha', name: 'Kabocha', quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all', heard: 'kabocha' }]} />);
-      expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).not.toHaveTextContent('new food');
-      expect(screen.getByRole('group', { name: 'Kabocha, how much?' })).not.toHaveTextContent('new food');
+      expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).not.toHaveTextContent('not in your list');
+      expect(screen.getByRole('group', { name: 'Kabocha, how much?' })).not.toHaveTextContent('not in your list');
     });
 
     // The food, then how much and what she ate, then the advice: the amount right under the food

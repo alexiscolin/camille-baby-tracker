@@ -535,7 +535,7 @@ export function MealFields({
         data-open={unanswered || undefined}
         tabIndex={unanswered ? -1 : undefined}
         role={unanswered ? 'group' : undefined}
-        aria-label={unanswered ? `${item.name}${newFood ? ', new food' : ''}, how much?` : undefined}
+        aria-label={unanswered ? `${item.name}${newFood ? ', not in your list' : ''}, how much?` : undefined}
         aria-describedby={unanswered && describedBy ? describedBy : undefined}
       >
         <button
@@ -556,7 +556,7 @@ export function MealFields({
         >
           <span className={styles.itemName}>
             <span id={nameId}>{item.name}</span>
-            {newFood && <span className={styles.newFood}>· new food</span>}
+            {newFood && <span className={styles.newFood}>· not in your list</span>}
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
           {/* Its own line, whatever the amount: the header keeps its height as an amount is given. */}
@@ -566,7 +566,8 @@ export function MealFields({
           </span>
         </button>
 
-        {isOpen && item.heard && <p id={heardId} className={styles.heard}>heard « {item.heard} »</p>}
+        {/* A jar's food was read on its label, never heard. */}
+        {isOpen && item.heard && <p id={heardId} className={styles.heard}>{item.partOf ? 'on the label' : 'heard'} « {item.heard} »</p>}
         {/* Closed, a bar says what to know before the next meal under its header. */}
         {!isOpen && hints}
         {!isOpen && weight}

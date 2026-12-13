@@ -189,7 +189,18 @@ describe('VoiceQuestionCard', () => {
 
     it('should name the pack a pack\'s food was read from, and why it asks', () => {
       render(<VoiceQuestionList questions={[{ ...chicken, pack: { key: 'jar', name: JAR } }]} onAnswer={vi.fn()} />);
-      expect(screen.getByRole('group', { name: `Chicken in ${JAR} · first time with chicken: which one? heard « 鶏肉 »` })).toBeInTheDocument();
+      // The pack names the allergen once: « Chicken in … · first time », its label's words under it.
+      expect(screen.getByRole('group', { name: `Chicken in ${JAR} · first time: which one? on the label « 鶏肉 »` })).toBeInTheDocument();
+    });
+
+    // A photo's words were printed, not heard.
+    it('should say a photo\'s words were read on its label', () => {
+      const tamago: VoiceQuestion = {
+        ...egg, heard: 'たまご', firstAllergens: ['egg'],
+        pick: { kind: 'variant', choices: egg.pick!.choices.map((c) => ({ ...c, scale: { one: 1, steps: 'fraction' as const, estimated: true } })) },
+      };
+      render(<VoiceQuestionList questions={[tamago]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: 'First time with egg: which one? on the label « たまご »' })).toBeInTheDocument();
     });
 
     it('should name a pack\'s food by the words read when no allergen is why', () => {

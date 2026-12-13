@@ -1026,7 +1026,7 @@ describe('EventModal — dictating a meal', () => {
     // The jar's chicken, a first allergen: the variant tapped confirms the food; how much of it was
     // in the jar is not known, which is said, and nothing is invented or waited on.
     describe('a pack\'s food asked apart', () => {
-      const CHICKEN = /^Chicken in Jar · first time with chicken: which one\? heard/;
+      const CHICKEN = /^Chicken in Jar · first time: which one\? on the label « 鶏肉 »/;
       const chicken: VoiceQuestion = {
         id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'], pack: { key: 'jar', name: 'Jar' }, afterRows: 1,
         pick: { kind: 'variant', choices: [
@@ -1049,8 +1049,11 @@ describe('EventModal — dictating a meal', () => {
         expect(header).toHaveAttribute('aria-expanded', 'false');
         expect(header).toHaveFocus();
         expect(header).toHaveTextContent(/^Chicken mince\s*First time\s*part of Jar\s*amount not known · Ate it all$/);
-        // The amount stays there for a parent who knows it, and the header keeps its lines.
+        // The amount stays there for a parent who knows it, and the header keeps its lines. The jar's
+        // words were printed on it, not heard.
         await user.click(header);
+        expect(header.parentElement).toHaveTextContent('on the label « 鶏肉 »');
+        expect(header.parentElement).not.toHaveTextContent('heard');
         await user.click(within(screen.getByRole('group', { name: 'Chicken mince Served' })).getByRole('button', { name: '1' }));
         expect(header).toHaveTextContent(/part of Jar\s*1 tsp · Ate it all$/);
         await user.click(within(screen.getByRole('group', { name: 'Chicken mince Served' })).getByRole('button', { name: 'Not sure' }));
@@ -1609,7 +1612,7 @@ describe('EventModal — dictating a meal', () => {
 
     dictate({ questions: [homemade] });
     expect(screen.queryByRole('button', { name: 'Add “Kabocha maison”' })).not.toBeInTheDocument();
-    const amount = screen.getByRole('group', { name: 'Kabocha maison, new food, how much?' });
+    const amount = screen.getByRole('group', { name: 'Kabocha maison, not in your list, how much?' });
     expect(amount).toHaveTextContent('heard « kabocha maison »');
     await user.click(within(amount).getByRole('button', { name: 'Spoons' }));
     await user.click(within(amount).getByRole('button', { name: '1' }));
@@ -1875,7 +1878,7 @@ describe('EventModal — dictating a meal', () => {
       // Offered alone, it lands as its row: what the pack gives is checked there, and the amount
       // tapped confirms it, in the unit its label counts it in. A label with no unit asks how it is
       // given first.
-      const row = screen.getByRole('group', { name: `${NAME}, new food, how much?` });
+      const row = screen.getByRole('group', { name: `${NAME}, not in your list, how much?` });
       expect(within(row).getByText(/^(Label allergens|Allergen list not on the photos)/)).toBeInTheDocument();
       const counted = product.unit === 'ml' ? '50' : product.unit === 'piece' && product.gramsPerPiece !== null ? '1' : '1';
       if (!product.unit) await user.click(screen.getByRole('button', { name: 'Spoons' }));
