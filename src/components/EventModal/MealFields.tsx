@@ -442,8 +442,9 @@ export function MealFields({
     // A product read from its pack and not yet in the catalog: what its pack gives, to check before Save creates it.
     const facts = item.product && !food ? labelLines(item.product) : [];
     const factIds = facts.map((_, i) => `${baseId}-fact-${index}-${i}`);
-    // Every other food in the meal: a variant already there is not offered again.
-    const taken = new Set(items.filter((i) => i !== item).map((i) => i.foodId));
+    // Every other food in the meal: a variant already there is not offered again. A pack's food is
+    // the pack's: an egg eaten alone is another, as for the Foods field.
+    const taken = new Set(items.filter((i) => i !== item && !i.scale?.pack).map((i) => i.foodId));
     const seed = seedById.get(item.foodId);
     // A name the model wrote, for a food the list does not have yet: created on Save. Said before the
     // amount is tapped, which confirms it.

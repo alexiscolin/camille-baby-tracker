@@ -1892,6 +1892,16 @@ describe('MealFields', () => {
       expect(variants().getByRole('button', { name: 'Whole egg' })).toBeDisabled();
     });
 
+    // A pouch's carrot and a carrot eaten alone are two things (see joinLine): a pack's food takes no variant.
+    it('should still offer a variant that a pack holds', () => {
+      const pouch: MealItem = {
+        foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', quantity: 10, unit: 'g', acceptance: 'all',
+        scale: { one: 10, steps: 'fraction', estimated: true, pack: { key: 'pouch', name: 'Pouch', grams: 70, guessed: false } },
+      };
+      render(<MealFields {...base} items={[eggRow(), pouch]} />);
+      expect(variants().getByRole('button', { name: 'Whole egg' })).toBeEnabled();
+    });
+
     // What the parent checks before a new product exists moves with its Add onto its row.
     it('should show a new product\'s label on its row, and describe the row by it', () => {
       const product: ProductLabel = { group: 'grain', allergens: ['apple'], nutrients: null, gramsPerPiece: null, issue: 'no-weight' };
