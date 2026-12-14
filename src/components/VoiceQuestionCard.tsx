@@ -43,7 +43,10 @@ interface VoiceQuestionCardProps {
   /** Its name among the meal's list entries (see MealFields). */
   entry?: string;
   question: VoiceQuestion;
-  /** Its pack refused (see isRefusedPack): it asks nothing, and Save does not wait for it. */
+  /**
+   * Its pack refused (see isRefusedPack): it asks nothing, records nothing and Save does not wait for
+   * it; nothing on it to tap. Its pack's Remove takes it; its pack eaten again asks it again.
+   */
   packRefused?: boolean;
   onAnswer: (answer: VoiceAnswer) => void;
 }
@@ -73,7 +76,7 @@ export function VoiceQuestionCard({ entry, question: q, packRefused = false, onA
         <CircleHelp size={16} className={styles.lineIcon} aria-hidden="true" />
         {line}
       </p>
-      {/* Not asked, its pack refused: no choice to tap, only Remove. Eaten again, it asks again. */}
+      {/* Not asked, its pack refused: nothing to tap. Eaten again, it asks again, Remove with it. */}
       {!packRefused && (
         <>
           <div className={styles.options}>
@@ -93,10 +96,14 @@ export function VoiceQuestionCard({ entry, question: q, packRefused = false, onA
           {facts.length > 0 && <ProductFacts className={styles.card} facts={facts} ids={factIds} />}
         </>
       )}
-      {/* Last, as on a row's card: for keyboard and screen readers, and on screen, bottom left. */}
-      <button type="button" className={styles.remove} onClick={() => onAnswer({ type: 'remove' })}>
-        Remove
-      </button>
+      {/* Last, as on a row's card: for keyboard and screen readers, and on screen, bottom left. Not
+          while its pack is refused: removed then, it was gone for good, and the pack eaten again never
+          asked its food, a first exposure never recorded. */}
+      {!packRefused && (
+        <button type="button" className={styles.remove} onClick={() => onAnswer({ type: 'remove' })}>
+          Remove
+        </button>
+      )}
     </div>
   );
 }

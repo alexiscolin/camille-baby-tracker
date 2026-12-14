@@ -1119,6 +1119,23 @@ describe('EventModal — dictating a meal', () => {
         expect(savedRows()[1]).toEqual({ foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'refused', amountUnknown: true });
       });
 
+      // Its card had Remove alone while the jar was refused: removed there, the jar eaten again never
+      // asked its chicken, and a first exposure was never recorded (the round-3 safety review, R1).
+      it('should offer no Remove while its jar is refused, and ask again, Remove with it, once eaten', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate({ ready: [jarApple], questions: [chicken] });
+        const jar = () => within(screen.getByRole('group', { name: 'Jar · 80 g' }));
+        await user.click(jar().getByRole('button', { name: 'Refused' }));
+        expect(within(screen.getByRole('group', { name: /^Not asked: Jar refused/ })).queryByRole('button', { name: 'Remove' })).toBeNull();
+        await user.click(jar().getByRole('button', { name: '1' }));
+        expect(within(screen.getByRole('group', { name: CHICKEN })).getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+        expectWaiting(screen.getByRole('button', { name: 'Save · 1 to answer' }));
+        await pickMince(user);
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+        expect(savedRows()[1]).toMatchObject({ foodId: 'chicken-mince-cooked', acceptance: 'all' });
+      });
+
       it('should go with its jar', async () => {
         const user = userEvent.setup();
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[kabochaRow]} />);
