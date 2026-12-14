@@ -483,9 +483,9 @@ describe('MealFields', () => {
     });
   });
 
-  // An answer redraws its question as a row, under the finger, its hold long past by a second tap
-  // at 520 ms: what that tap may take is pinned here.
-  describe('what an answer leaves under the finger', () => {
+  // An answer redraws its question as a row where it was, held with the meal for a moment. A row that
+  // still asks how much brings its Served into view: the next thing to say.
+  describe('what an answer brings into view', () => {
     const rice: MealItem = { foodId: 'rice', name: 'Rice', quantity: 2, unit: 'tsp', acceptance: 'all', seq: 1 };
     const said: VoiceQuestion = { ...egg, seq: 0, amountOpen: false, quantity: 1, unit: 'tsp' };
     /** The meal as the form keeps it: an answer takes its question's place, as EventModal does. */
@@ -510,10 +510,10 @@ describe('MealFields', () => {
     const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
     /**
      * Drawn as a phone would: the form 700 px tall, scrolled to `scrollTop` of `scrollHeight`; a question
-     * 300 px, an open card 600, a bar 100, each under the one before; on screen, the answer tapped at
-     * `finger` and, once the row is drawn, its Served and She ate fields at `served` and `ate`.
+     * 300 px, an open card 600, a bar 100, each under the one before; once the row is drawn, its header
+     * at `header` and its Served at `served`, `servedHeight` tall.
      */
-    function layout({ scrollTop = 0, scrollHeight = 2000, finger = 150, served = 250, ate = 380 } = {}) {
+    function layout({ scrollTop = 0, scrollHeight = 2000, header = 100, served = 250, servedHeight = 120 } = {}) {
       let top = scrollTop;
       Object.defineProperty(area(), 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
       Object.defineProperty(area(), 'clientHeight', { configurable: true, value: 700 });
@@ -527,9 +527,8 @@ describe('MealFields', () => {
           for (let el = this.previousElementSibling; el; el = el.previousElementSibling) at += heightOf(el);
           return box(at, heightOf(this));
         }
-        if (this.closest('[data-entry^="q:"]') && this.textContent === 'Egg yolk') return box(finger, 44);
-        if (this.hasAttribute('data-amount')) return box(served, 120);
-        if (this.hasAttribute('data-ate')) return box(ate, 60);
+        if (this.closest('[data-entry^="row:"]') && this.hasAttribute('aria-expanded')) return box(header, 40);
+        if (this.hasAttribute('data-amount')) return box(served, servedHeight);
         return box(0, 0);
       });
       return () => top;
@@ -548,25 +547,35 @@ describe('MealFields', () => {
       expect(area()).toHaveAttribute('data-settling');
     });
 
-    // In view already, the amount moved nothing: the finger was left on the variants, « Something
-    // else » among them, which changes the food. Its Served comes under the finger instead.
-    it('should bring the Served of the row it became under the finger, never its variants', async () => {
+    // Moved further, what the finger rests on would change under it: nothing moves for an amount in view.
+    it('should leave the form where it is when Served is in view', async () => {
       const user = userEvent.setup();
       render(<Answering question={{ ...egg, seq: 0 }} />);
-      const scrolled = layout({ finger: 150, served: 250, ate: 380 });
+      const scrolled = layout({ served: 250 });
       await pick(user);
-      expect(scrolled()).toBe(100);
+      expect(scrolled()).toBe(0);
     });
 
-    it('should bring the amount into view, only as far as needed, when that leaves the finger on it', async () => {
+    // At once, before it is drawn: a glide still running past the hold carried what lay between under
+    // the finger. The hold runs from there.
+    it('should bring Served into view at once, only as far as needed, and hold the meal', async () => {
       const user = userEvent.setup();
       render(<Answering question={{ ...egg, seq: 0 }} />);
-      // Served 760 to 880, under the fold (684, its margin kept): 196 px brings it in, the finger landing on it.
-      const scrolled = layout({ finger: 600, served: 760, ate: 890 });
+      // Served 600 to 720, under the fold (684, its margin kept): 36 px brings it in.
+      const scrolled = layout({ header: 400, served: 600 });
       await pick(user);
-      expect(scrolled()).toBe(196);
+      expect(scrolled()).toBe(36);
+      expect(area()).toHaveAttribute('data-settling');
     });
 
+    // The food's name stays on screen, to say which food is asked: Served is scrolled to by the parent.
+    it('should keep the row\'s header in view, Served left cut below', async () => {
+      const user = userEvent.setup();
+      render(<Answering question={{ ...egg, seq: 0 }} />);
+      const scrolled = layout({ header: 100, served: 560, servedHeight: 300 });
+      await pick(user);
+      expect(scrolled()).toBe(84);
+    });
   });
 
   describe('removing a food', () => {
@@ -1456,11 +1465,11 @@ describe('MealFields', () => {
       vi.unstubAllGlobals();
     });
 
-    it('should bring its first question into view, smoothly, scrolling the form alone', () => {
+    it('should bring its first question into view, at once, scrolling the form alone', () => {
       render(<DictatedMeal />);
       land({ questions: [egg, { ...egg, id: 'q-egg-2' }] });
       expect(scrolls.calls).toEqual([{
-        target: screen.getAllByRole('group', { name: "« de l'œuf » — which one?" })[0], area: area(), options: expect.objectContaining({ behavior: 'smooth' }),
+        target: screen.getAllByRole('group', { name: "« de l'œuf » — which one?" })[0], area: area(), options: expect.objectContaining({ behavior: 'auto' }),
       }]);
     });
 
@@ -1833,13 +1842,13 @@ describe('MealFields', () => {
       vi.unstubAllGlobals();
     });
 
-    it('should bring a food into view as it is added, smoothly, scrolling the form alone', async () => {
+    it('should bring a food into view as it is added, at once, scrolling the form alone', async () => {
       const user = userEvent.setup();
       renderInArea([]);
       expect(scrolls.calls).toEqual([]);
       await pick(user, 'kab', /^Kabocha/);
       expect(scrolls.calls).toHaveLength(1);
-      expect(scrolls.calls[0]).toEqual({ target: rowOf('Kabocha'), area: area(), options: expect.objectContaining({ behavior: 'smooth' }) });
+      expect(scrolls.calls[0]).toEqual({ target: rowOf('Kabocha'), area: area(), options: expect.objectContaining({ behavior: 'auto' }) });
     });
 
     it('should jump rather than glide when the system asks for less motion', async () => {

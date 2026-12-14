@@ -1580,7 +1580,7 @@ describe('EventModal — dictating a meal', () => {
       await user.click(screen.getByRole('button', { name: 'Save · 2 to answer' }));
 
       // The form's scroll area alone, never the page under the sheet.
-      expect(scrolls.calls).toEqual([{ target: askingCarrot(), area: formArea(), options: expect.objectContaining({ behavior: 'smooth' }) }]);
+      expect(scrolls.calls).toEqual([{ target: askingCarrot(), area: formArea(), options: expect.objectContaining({ behavior: 'auto' }) }]);
       expect(askingCarrot()).toHaveFocus();
       expect(mockAddEvent).not.toHaveBeenCalled();
       expect(screen.queryByText('Answer the open questions first')).not.toBeInTheDocument();

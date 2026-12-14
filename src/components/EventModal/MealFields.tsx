@@ -13,7 +13,7 @@ import { formatAmount, parseQuantity } from '../../utils/amount-format';
 import { isUnanswered } from '../../utils/natural-unit';
 import { MAX_PIECE_GRAMS, MIN_PIECE_GRAMS } from '../../utils/product-label';
 import { stageAtMonths } from '../../utils/weaning-stage';
-import { nearestDelta, scrollIntoArea } from '../../utils/scroll-into-area';
+import { revealDelta, scrollIntoArea } from '../../utils/scroll-into-area';
 import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
 import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
@@ -97,22 +97,6 @@ function PieceWeightField({ id, initial, onWeight }: { id: string; initial?: num
 }
 
 const seedById = new Map(FOOD_SEED.map((seed) => [seed.id, seed]));
-
-/**
- * How far the form scrolls for a row an answer opened, asking how much: its amount into view, only
- * as far as needed, then further, either way, for its Served or She ate to lie under the finger that
- * answered, where `finger` was, never what is above (its variants) or below (its Remove, another entry).
- */
-function answerScroll(row: HTMLElement, area: HTMLElement, finger: { top: number; bottom: number } | null): number {
-  const served = row.querySelector('[data-amount]')?.getBoundingClientRect();
-  const ate = row.querySelector('[data-ate]')?.getBoundingClientRect();
-  if (!served) return 0;
-  const nearest = nearestDelta(served, area.getBoundingClientRect());
-  if (!finger || !ate) return nearest;
-  const least = served.top - finger.top;
-  const most = ate.bottom - finger.bottom;
-  return least <= most ? Math.min(Math.max(nearest, least), most) : nearest;
-}
 
 /**
  * Brings what a pick or a header opened into view, only as far as needed, by scrolling the form's
@@ -453,26 +437,27 @@ export function MealFields({
     if (moved !== 0) area.scrollTop += moved;
   }, [items]);
   /**
-   * A question just answered, as it was when tapped: the entries drawn then, and the answer tapped,
-   * where it was on screen: the finger. A second tap there, past the hold, may only change the amount
-   * being given, never the food, nor take another entry.
-   *
-   * A row that still asks how much is taller than its question: its amount, often below the fold, is
-   * brought into view, only as far as needed, and further if that left the finger on its variants
-   * (« Something else » changes the food) or past its She ate, onto its Remove or another entry: its
-   * Served or She ate comes under the finger. At once, before it is drawn: a smooth scroll still
-   * running past the hold carried what lies between under the finger.
+   * The entries drawn as a question was answered. The row it became, still asking how much, is
+   * taller than its question: its Served, often below the fold, is brought into view, only as far as
+   * needed and never so far that its header, the food's name, leaves the view (revealDelta). At once,
+   * before it is drawn, and held from there: a glide still running past the hold carried what lay
+   * between under the finger.
    */
-  const justAnswered = useRef<{ before: ReadonlySet<string>; finger: { top: number; bottom: number } | null } | null>(null);
+  const justAnswered = useRef<ReadonlySet<string> | null>(null);
   useLayoutEffect(() => {
-    const was = justAnswered.current;
+    const before = justAnswered.current;
     justAnswered.current = null;
     const area = scrollArea();
-    if (!was || !area) return;
+    if (!before || !area) return;
     const became = drawnEntries(listRef.current)
-      .find((el) => el.dataset.entry?.startsWith('row:') && !was.before.has(el.dataset.entry) && el.hasAttribute('data-open'));
-    const moved = became ? answerScroll(became, area, was.finger) : 0;
-    if (moved !== 0) area.scrollTop += moved;
+      .find((el) => el.dataset.entry?.startsWith('row:') && !before.has(el.dataset.entry) && el.hasAttribute('data-open'));
+    const served = became?.querySelector('[data-amount]');
+    const head = became?.querySelector('button[aria-expanded]');
+    if (!served || !head) return;
+    const moved = revealDelta(served.getBoundingClientRect(), head.getBoundingClientRect(), area.getBoundingClientRect());
+    if (moved === 0) return;
+    area.scrollTop += moved;
+    holdTaps(area);
   }, [items, questions]);
 
   function setReaction(next: Reaction | undefined) {
@@ -683,7 +668,7 @@ export function MealFields({
             {facts.length > 0 && <ProductFacts facts={facts} ids={factIds} />}
             {weight}
             {/* Served, then what she ate of it: a count is the two together, never the amount alone.
-                data-amount, data-ate: what a pick that still asks how much brings into view, and under the finger (see `justAnswered`). */}
+                data-amount: what a pick that still asks how much brings into view (see `justAnswered`). */}
             <div className={styles.field} data-amount>
               <span id={servedId} className={styles.label}>Served</span>
               <AmountPicker
@@ -704,7 +689,7 @@ export function MealFields({
                 onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
               />
             </div>
-            <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`} data-ate>
+            <div className={styles.field} role="group" aria-labelledby={`${baseId}-acc-${index}`}>
               <span id={`${baseId}-acc-${index}`} className={styles.label}>She ate</span>
               {/* Nothing chosen is "not recorded", as an old row may be. A tap never clears an answer:
                   a double tap, or a second one to make sure, would silently record nothing. */}
@@ -771,15 +756,12 @@ export function MealFields({
           // takes no tap for a moment, whatever the answer.
           holdList();
           const at = drawnAt(`q:${question.id}`);
-          const drawn = drawnEntries(listRef.current);
-          const card = drawn.find((el) => el.dataset.entry === `q:${question.id}`);
-          // The answer tapped: where the finger is.
-          const chip = answer.type === 'food' ? [...(card?.querySelectorAll('button') ?? [])].find((b) => b.textContent === answer.choice.label) : undefined;
-          if (answer.type !== 'remove') {
-            justAnswered.current = { before: new Set(drawn.map((el) => el.dataset.entry ?? '')), finger: chip?.getBoundingClientRect() ?? null };
-          }
+          const before = new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? ''));
           if (answer.type === 'remove') removedAt.current = at;
-          else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
+          else {
+            answered.current = { entry: `q:${question.id}`, at, before };
+            justAnswered.current = before;
+          }
           // The row a food picked becomes (a typed row, keyed where it stands) opens where the card
           // was while it still asks how much: its amount is the next thing to say. With nothing
           // left to answer (an amount said, a pack's food), it is a bar, its header focused.
