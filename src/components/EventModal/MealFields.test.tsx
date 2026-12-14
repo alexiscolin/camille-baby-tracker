@@ -1404,7 +1404,7 @@ describe('MealFields', () => {
         const user = setup();
         const onItems = vi.fn();
         render(<InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />);
-        await user.click(screen.getByRole('button', { name: 'Type instead' }));
+        await user.click(screen.getByRole('button', { name: 'Describe' }));
         expect(area()).toHaveAttribute('data-settling');
         act(() => vi.advanceTimersByTime(700));
         await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -1642,6 +1642,37 @@ describe('MealFields', () => {
       render(<DictatedMeal />);
       land({ questions: [egg] });
       expect(scrolls.calls[0].options).toMatchObject({ behavior: 'auto' });
+    });
+  });
+
+  // One text field at a time: the empty Foods input under the text box read as a second box to fill.
+  describe('the Foods field while the meal is described', () => {
+    it('should hide the Foods input while the text box is open, and bring it back when it closes', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} />);
+      await user.click(screen.getByRole('button', { name: 'Describe' }));
+      expect(screen.getByLabelText('Describe the meal')).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Add food' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toBeInTheDocument();
+    });
+
+    it('should bring the Foods input back once the description is sent', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} />);
+      await user.click(screen.getByRole('button', { name: 'Describe' }));
+      await user.type(screen.getByLabelText('Describe the meal'), 'du riz');
+      await user.click(screen.getByRole('button', { name: 'Analyse' }));
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toBeInTheDocument();
+    });
+
+    // The three pills take the Foods row alone: with the label beside them they did not fit at 342 px.
+    // The input says what it is for itself.
+    it('should leave the Foods row to Describe, Photo and Dictate', () => {
+      render(<MealFields {...base} />);
+      expect(screen.queryByText('Foods')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toHaveAttribute('placeholder', 'Search or add a food');
     });
   });
 
@@ -2308,7 +2339,7 @@ describe('MealFields', () => {
       expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).toHaveTextContent('in the photo « たまご »');
     });
 
-    // Typed with « Type instead », never heard: its row says so, as its question did.
+    // Typed with « Describe », never heard: its row says so, as its question did.
     it('should say its words were typed', () => {
       render(<MealFields {...base} items={[eggRow({ heard: 'たまご', heardIn: 'typed' })]} />);
       expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).toHaveTextContent('typed « たまご »');

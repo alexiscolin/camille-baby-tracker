@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import type { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { VoiceDraft, VoiceErrorKind } from '../types/voice-meal';
 import { VOICE_ERROR_MESSAGES } from '../utils/voice-meal-errors';
+import styles from './VoiceMealInput.module.css';
+import stylesheet from './VoiceMealInput.module.css?raw';
 
 type VoiceState = ReturnType<typeof useVoiceMeal>;
 type VoiceArgs = Parameters<typeof useVoiceMeal>[0];
@@ -100,19 +102,19 @@ describe('VoiceMealInput', () => {
     expect(dictate()).toHaveAttribute('title', 'Needs a connection');
     expect(screen.getByText('Needs a connection')).toBeInTheDocument();
     // Typed text goes through the same request: no way to start it offline.
-    expect(screen.queryByRole('button', { name: 'Type instead' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Describe' })).not.toBeInTheDocument();
     offline.unmount();
 
     mockUseOnlineStatus.mockReturnValue(true);
     const loading = renderInput(voiceState(), { disabled: true });
     expect(dictate()).toBeDisabled();
     // A catalog still loading would turn every food into a question, typed or spoken.
-    expect(screen.getByRole('button', { name: 'Type instead' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled();
     loading.unmount();
 
     // The box was already open when the catalog started loading again.
     const { rerenderWith } = renderInput(voiceState());
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.type(screen.getByLabelText('Describe the meal'), 'okayu');
     rerenderWith(voiceState(), { disabled: true });
     expect(screen.getByRole('button', { name: 'Analyse' })).toBeDisabled();
@@ -189,7 +191,7 @@ describe('VoiceMealInput', () => {
       const retry = screen.queryByRole('button', { name: 'Retry' });
       if (noRetry.includes(kind)) expect(retry, kind).not.toBeInTheDocument();
       else expect(retry, kind).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Type instead' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Describe' })).toBeInTheDocument();
       expect(dictate()).toBeEnabled();
       unmount();
     }
@@ -231,12 +233,50 @@ describe('VoiceMealInput', () => {
     }
   });
 
-  it('should analyse typed text from Type instead', async () => {
+  // Three ways to the same draft, one look: Describe was an underlined word that read as a caption.
+  it('should offer Describe as a third pill, styled as Photo and Dictate', () => {
+    renderInput(voiceState());
+    const describe = screen.getByRole('button', { name: 'Describe' });
+    expect(describe).toHaveTextContent(/^Describe$/);
+    expect(describe).toHaveClass(styles.describeBtn);
+    // Every rule that draws Photo draws Describe, hover and disabled included (in a media query too).
+    const selectorLists = stylesheet.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((rule) => (rule.split('{').at(-2) ?? '').split(',').map((one) => one.trim()));
+    const photo = /\.photoBtn\b/;
+    const drawingPhoto = selectorLists.filter((list) => list.some((one) => photo.test(one)));
+    expect(drawingPhoto.length).toBeGreaterThan(0);
+    for (const list of drawingPhoto) {
+      for (const one of list.filter((sel) => photo.test(sel))) expect(list).toContain(one.replace(photo, '.describeBtn'));
+    }
+  });
+
+  // Hidden, it would let Photo and Dictate slide over to where it was, under a second tap; wrapped at
+  // a larger text size, they would change lines.
+  it('should keep Describe in its place, disabled, while it cannot be used', async () => {
+    const user = userEvent.setup();
+    const toolbar = () => screen.getByRole('button', { name: 'Describe' }).parentElement!;
+    const { rerenderWith } = renderInput(voiceState());
+    const names = () => [...toolbar().querySelectorAll('button')].map((b) => b.textContent);
+    expect(names()).toEqual(['Describe', 'Photo', 'Dictate']);
+
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled();
+    expect(names()).toEqual(['Describe', 'Photo', 'Dictate']);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeEnabled();
+
+    for (const phase of ['starting', 'recording', 'analysing'] as const) {
+      rerenderWith(voiceState({ phase }));
+      expect(screen.getByRole('button', { name: 'Describe' }), phase).toBeDisabled();
+      expect(names(), phase).toEqual(['Describe', 'Photo', 'Dictate']);
+    }
+  });
+
+  it('should analyse typed text from Describe', async () => {
     const user = userEvent.setup();
     const state = voiceState();
     renderInput(state);
 
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     // The AI chunk, reCAPTCHA and App Check load while the parent types.
     expect(state.prepare).toHaveBeenCalledTimes(1);
     const box = screen.getByLabelText('Describe the meal');
@@ -257,12 +297,12 @@ describe('VoiceMealInput', () => {
   it('should close the text box on Cancel and keep the text for later', async () => {
     const user = userEvent.setup();
     renderInput(voiceState());
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.type(screen.getByLabelText('Describe the meal'), 'okayu');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Describe the meal')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     expect(screen.getByLabelText('Describe the meal')).toHaveValue('okayu');
   });
 
@@ -270,7 +310,7 @@ describe('VoiceMealInput', () => {
     const user = userEvent.setup();
     const state = voiceState();
     const { rerenderWith } = renderInput(state);
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.type(screen.getByLabelText('Describe the meal'), 'okayu');
     await user.click(screen.getByRole('button', { name: 'Analyse' }));
 
@@ -281,21 +321,21 @@ describe('VoiceMealInput', () => {
     expect(failed.retry).not.toHaveBeenCalled();
     expect(failed.startRecording).not.toHaveBeenCalled();
 
-    // Type instead reopens the box with the text, to fix it before trying again.
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    // Describe reopens the box with the text, to fix it before trying again.
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     expect(screen.getByLabelText('Describe the meal')).toHaveValue('okayu');
   });
 
   it('should reopen the text box on Retry when the typed text was emptied', async () => {
     const user = userEvent.setup();
     const { rerenderWith } = renderInput(voiceState());
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.type(screen.getByLabelText('Describe the meal'), 'okayu');
     await user.click(screen.getByRole('button', { name: 'Analyse' }));
 
     const failed = voiceState({ phase: 'error', error: 'bad-response' });
     rerenderWith(failed);
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.clear(screen.getByLabelText('Describe the meal'));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
@@ -313,7 +353,7 @@ describe('VoiceMealInput', () => {
     const user = userEvent.setup();
     const onDraft = vi.fn();
     const { rerenderWith } = renderInput(voiceState(), { onDraft });
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.type(screen.getByLabelText('Describe the meal'), 'okayu');
     await user.click(screen.getByRole('button', { name: 'Analyse' }));
 
@@ -323,7 +363,7 @@ describe('VoiceMealInput', () => {
     expect(onDraft).toHaveBeenCalledWith(result);
 
     rerenderWith(voiceState({ phase: 'done', lastDraft: result }));
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     expect(screen.getByLabelText('Describe the meal')).toHaveValue('');
   });
 
@@ -331,13 +371,13 @@ describe('VoiceMealInput', () => {
     const user = userEvent.setup();
     const { unmount } = renderInput(voiceState({ phase: 'recording', elapsedMs: 1_000 }));
     expect(dictate()).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Type instead' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled();
     unmount();
 
     const state = voiceState({ phase: 'analysing' });
     renderInput(state);
     expect(dictate()).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Type instead' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled();
     expect(visibleText('Analysing…')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Analysing…');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -384,7 +424,7 @@ describe('VoiceMealInput', () => {
     const user = userEvent.setup();
     const onPanelChange = vi.fn();
     renderInput(voiceState(), { onPanelChange });
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     expect(onPanelChange).toHaveBeenLastCalledWith('describe');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onPanelChange).toHaveBeenLastCalledWith(null);
@@ -431,7 +471,7 @@ describe('VoiceMealInput', () => {
     expect(container.querySelector('.recDot')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
     expect(dictate()).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Type instead' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled();
   });
 
   it('should keep Cancel away from the spot where Dictate or Retry was tapped', () => {

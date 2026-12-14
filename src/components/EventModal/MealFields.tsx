@@ -210,6 +210,8 @@ export function MealFields({
    * on an iPhone take away the button being tapped when the field left first records its amount.
    */
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  /** The meal is being described in words: one text field at a time, the Foods input waits. */
+  const [describing, setDescribing] = useState(false);
   const rowEls = useRef(new Map<string, HTMLDivElement>());
   const foodsField = useRef<HTMLDivElement>(null);
   /** The meal's one list: typed rows, a photo's lines and open questions, in the order they came. */
@@ -796,8 +798,9 @@ export function MealFields({
       </div>
 
       <div ref={foodsField} className={`${styles.field} ${styles.foodsField}`}>
+        {/* No Foods label: Describe, Photo and Dictate take the row, and fit it at 342 px only alone.
+            The Foods input says what it is for. */}
         <div className={styles.foodsHeader}>
-          <label className={styles.label}>Foods</label>
           <VoiceMealInput
             foods={foods}
             disabled={voice.disabled}
@@ -809,10 +812,13 @@ export function MealFields({
             onBusyChange={onVoiceBusyChange}
             // Results land where Cancel was, an error opens its panel, a panel closes: the Foods field
             // and the entries below moved under the finger that was there, up or down.
-            onPanelChange={() => holdList(SLIDE_UP_MS)}
+            onPanelChange={(panel) => {
+              holdList(SLIDE_UP_MS);
+              setDescribing(panel === 'describe');
+            }}
           />
         </div>
-        <FoodTagInput
+        {!describing && <FoodTagInput
           items={ownItems}
           elsewhere={elsewhere}
           // The food added goes last: the meal keeps its order, a photo's lines included.
@@ -837,7 +843,7 @@ export function MealFields({
           }}
           foods={foods}
           maxItems={freeSlots - (items.length - ownItems.length)}
-        />
+        />}
       </div>
 
       {/* What the ≈ of a photo's estimates means, once, above the list that shows them. */}

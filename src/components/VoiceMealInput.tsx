@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { format, isValid } from 'date-fns';
-import { Camera, CircleAlert, Info, LoaderCircle, Mic, RotateCcw, Square } from 'lucide-react';
+import { Camera, CircleAlert, Info, LoaderCircle, Mic, PenLine, RotateCcw, Square } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useVoiceMeal } from '../hooks/useVoiceMeal';
 import type { Food } from '../types/food';
@@ -32,7 +32,7 @@ const OFFLINE_REASON = 'Needs a connection';
 /** A second tap on Dictate or Retry lands on the panel that just opened: Cancel ignores it. */
 const CANCEL_GUARD_MS = 400;
 
-type FocusTarget = 'dictate' | 'photo' | 'stop' | 'panel' | 'textarea' | 'typeInstead';
+type FocusTarget = 'dictate' | 'photo' | 'stop' | 'panel' | 'textarea' | 'describe';
 /**
  * What shows under the toolbar: the recording, the wait (the microphone starting or the analysis),
  * the text box, an error, the photos' tray, or what a draft said. Null: nothing.
@@ -94,8 +94,8 @@ interface VoiceMealInputProps {
 }
 
 /**
- * Dictate, type or photograph a meal. Renders the toolbar and the state panel as siblings, so the toolbar
- * can share the Foods label's row while the panel wraps under it at full width.
+ * Describe, photograph or dictate a meal. Renders the toolbar and the state panel as siblings, so the
+ * toolbar takes the Foods row while the panel wraps under it at full width.
  */
 export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange, onPanelChange }: VoiceMealInputProps) {
   const online = useOnlineStatus();
@@ -120,7 +120,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   const dictateRef = useRef<HTMLButtonElement>(null);
   const photoRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const typeInsteadRef = useRef<HTMLButtonElement>(null);
+  const describeRef = useRef<HTMLButtonElement>(null);
   const stopRef = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -164,7 +164,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
       stop: stopRef.current,
       panel: panelRef.current,
       textarea: textareaRef.current,
-      typeInstead: typeInsteadRef.current,
+      describe: describeRef.current,
     };
     for (const target of order) {
       const el = elements[target];
@@ -212,7 +212,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   }
 
   function closeText() {
-    focusNext.current = 'typeInstead';
+    focusNext.current = 'describe';
     setTyping(false);
   }
 
@@ -414,22 +414,22 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   return (
     <>
       <div className={styles.toolbar}>
+        {/* Short labels: the three pills fit one row at 342 px. Never hidden while it cannot be used,
+            only disabled: Photo and Dictate would slide over to where it was, under a second tap, or
+            change lines where a larger text size wraps them. */}
         {!online ? (
           <span className={styles.offline}>{OFFLINE_REASON}</span>
         ) : (
-          !busy && !typing && !staged && (
-            <button
-              ref={typeInsteadRef}
-              type="button"
-              className={styles.linkBtn}
-              disabled={disabled}
-              onClick={openText}
-              aria-label="Type instead"
-            >
-              {/* Short beside Photo and Dictate: all three fit the Foods row at 360px. */}
-              Type
-            </button>
-          )
+          <button
+            ref={describeRef}
+            type="button"
+            className={styles.describeBtn}
+            disabled={disabled || busy || staged || typing}
+            onClick={openText}
+          >
+            <PenLine size={16} aria-hidden="true" />
+            Describe
+          </button>
         )}
         <button
           ref={photoRef}

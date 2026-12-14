@@ -1,5 +1,5 @@
 /*
- * Dictate control. The toolbar sits on the Foods label's row; the panel wraps
+ * Describe, Photo and Dictate. The toolbar takes the Foods row; the panel wraps
  * under it at full width (flex-basis 100% in a wrapping row, a plain block
  * anywhere else). Every tap target is at least 44px tall.
  *
@@ -9,6 +9,7 @@
 .toolbar {
   --voice-action: var(--color-primary-dark);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-xs);
@@ -31,12 +32,12 @@
 
 /* ─── Buttons ─── */
 
+.describeBtn,
 .dictateBtn,
 .photoBtn,
 .solidBtn,
 .softBtn,
-.ghostBtn,
-.linkBtn {
+.ghostBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -49,17 +50,18 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
+.describeBtn:disabled,
 .dictateBtn:disabled,
 .photoBtn:disabled,
 .solidBtn:disabled,
-.softBtn:disabled,
-.linkBtn:disabled {
+.softBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-/* Inviting but not loud: the manual inputs stay the main path. Photo and
-   Dictate are two ways to the same draft: one look, side by side. */
+/* Inviting but not loud: the manual inputs stay the main path. Describe, Photo
+   and Dictate are three ways to the same draft: one look, side by side. */
+.describeBtn,
 .dictateBtn,
 .photoBtn {
   padding: 0 var(--space-md);
@@ -88,15 +90,8 @@
   color: var(--color-text-secondary);
 }
 
-.linkBtn {
-  padding: 0 var(--space-sm);
-  color: var(--color-text-secondary);
-  text-decoration: underline;
-  text-decoration-color: var(--color-border);
-  text-underline-offset: 3px;
-}
-
 @media (hover: hover) {
+  .describeBtn:hover:not(:disabled),
   .dictateBtn:hover:not(:disabled),
   .photoBtn:hover:not(:disabled),
   .softBtn:hover:not(:disabled) {
@@ -107,8 +102,7 @@
     background: var(--color-primary);
   }
 
-  .ghostBtn:hover,
-  .linkBtn:hover {
+  .ghostBtn:hover {
     color: var(--color-text);
   }
 }

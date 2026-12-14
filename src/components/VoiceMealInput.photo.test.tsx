@@ -62,10 +62,10 @@ describe('VoiceMealInput with photos', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   });
 
-  it('should show Type, Photo and Dictate as three short labels, Type still named Type instead', () => {
-    // Three buttons beside the Foods label at 360px: the long label pushed them onto their own row.
+  it('should show Describe, Photo and Dictate as three short labels', () => {
+    // Three pills on the Foods row at 342 px: a longer label pushed them onto two rows.
     renderInput(voiceState());
-    expect(screen.getByRole('button', { name: 'Type instead' })).toHaveTextContent(/^Type$/);
+    expect(screen.getByRole('button', { name: 'Describe' })).toHaveTextContent(/^Describe$/);
     expect(photoBtn()).toHaveTextContent(/^Photo$/);
     expect(screen.getByRole('button', { name: 'Dictate' })).toHaveTextContent(/^Dictate$/);
   });
@@ -223,18 +223,18 @@ describe('VoiceMealInput with photos', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
-  it('should keep Dictate and Type out of reach while photos wait in the tray', async () => {
+  it('should keep Dictate and Describe out of reach while photos wait in the tray', async () => {
     // One input at a time: a dictation result would land under the tray, unseen.
     const user = userEvent.setup();
     renderInput(voiceState());
     pick(images(1));
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Type instead' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled();
     expect(photoBtn()).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Type instead' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeEnabled();
   });
 
   it('should show a photo error in the tray, with Retry, Cancel and Remove at hand', async () => {
@@ -301,7 +301,7 @@ describe('VoiceMealInput with photos', () => {
     expect(visibleText("Dictation couldn't verify this app. Add foods by hand, or reopen the app.")).toBeInTheDocument();
 
     rerenderWith(voiceState());
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.click(photoBtn());
     expect(screen.getByLabelText('Describe the meal')).toBeInTheDocument();
   });

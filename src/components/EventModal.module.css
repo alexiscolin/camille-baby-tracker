@@ -187,8 +187,8 @@
   outline-offset: 2px;
 }
 
-/* The Foods label and the Dictate control share a row; the control's state
-   panel (flex-basis 100%) wraps under them at full width. */
+/* Describe, Photo and Dictate take a row; their state panel (flex-basis 100%)
+   wraps under them at full width. */
 .foodsHeader {
   display: flex;
   flex-wrap: wrap;
