@@ -501,24 +501,6 @@
   gap: var(--space-sm);
 }
 
-/* The place of an entry just removed (see MealFields' keepPlaces), or what an answer that shrank its
-   card freed (answeredAbove): blank, so the finger finds nothing to tap there, but for a removal's
-   quiet line saying what went, at its bottom, where the Remove was: a tall card's top is often above
-   the view. An answer's place says nothing: nothing went. */
-.kept {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  overflow: hidden;
-}
-
-.keptNote {
-  margin: 0;
-  padding: var(--space-sm) var(--space-md);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
 /* What a photo line's « ≈ » means, said once above the list while any line is an estimate. */
 .linesLegend {
   margin: 0;

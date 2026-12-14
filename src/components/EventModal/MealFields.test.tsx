@@ -435,11 +435,9 @@ describe('MealFields', () => {
     expect(screen.getByRole('button', { name: 'Edit Natto' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  // One food, one place: its row. Removing it is rare, so it lives on the open card, a 44 px target
-  // in its corner, never on a closed bar (a tap there opens it) nor as a chip above the input.
-  // What a removal left slid under the finger, for a second tap to take past the hold: what followed
-  // slid up (the next line's Remove in the same corner), or, scrolled to the end of the form, the
-  // browser clamped the scroll and what lay above slid down. Its place is kept.
+  // What a removal leaves under the finger is held with the whole meal for a moment (holdList):
+  // past that, the list closes up as anywhere else. A place kept blank for it read as the meal lost,
+  // and a blank the parent had to scroll past.
   describe('the place of an entry removed', () => {
     const asking = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
     const rice = asking('rice', 'Rice');
@@ -451,97 +449,37 @@ describe('MealFields', () => {
     const area = () => document.querySelector<HTMLElement>(`.${styles.scrollArea}`)!;
     const list = () => [...document.querySelector(`.${styles.itemList}`)!.children] as HTMLElement[];
     const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
-    /** The form scrolled to `top` of `height`, 500 px shown; each entry 300 px tall; the kept place at `keptTop`. */
-    function layout(top: number, height: number, keptTop = 0) {
-      let scrollTop = top;
+    /** The form scrolled to its end, 500 px shown of 1200; each entry 300 px tall. */
+    function layout() {
+      let scrollTop = 700;
       Object.defineProperty(area(), 'scrollTop', { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
       Object.defineProperty(area(), 'clientHeight', { configurable: true, value: 500 });
-      Object.defineProperty(area(), 'scrollHeight', { configurable: true, value: height });
-      return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-        if (this.hasAttribute('data-entry')) return box(0, 300);
-        if (this.hasAttribute('data-kept')) return box(keptTop, 300);
-        return box(0, 500);
+      Object.defineProperty(area(), 'scrollHeight', { configurable: true, value: 1200 });
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return this.hasAttribute('data-entry') ? box(0, 300) : box(0, 500);
       });
     }
     afterEach(() => vi.restoreAllMocks());
 
-    it('should keep the place of the last entry, blank, when the form would scroll back', async () => {
+    it('should let the list close up, scrolled to the end of the form or not', async () => {
       const user = userEvent.setup();
       render(<Meal />);
-      layout(700, 1200);
+      layout();
       await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice', 'kept']);
-      // Blank but for what went: nothing to tap there.
-      expect(list()[1]).toHaveTextContent(/^Pea removed$/);
-      expect(within(list()[1]).queryByRole('button')).not.toBeInTheDocument();
-      expect(list()[1]).toHaveStyle({ height: '300px' });
-      expect(area().scrollTop).toBe(700);
-    });
-
-    it('should keep the place where the entry was, the next one staying under it', async () => {
-      const user = userEvent.setup();
-      render(<Meal />);
-      layout(500, 1100);
+      expect(list().map((el) => el.dataset.entry ?? 'blank')).toEqual(['row:rice']);
       await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['kept', 'row:pea']);
+      expect(document.querySelector(`.${styles.itemList}`)).toBeNull();
     });
 
-    // A jar's chicken, picked, is the jar's: it goes with the jar's line, and its place is kept too.
-    it('should keep the place of every entry a removal takes', async () => {
+    it('should let it close up over every entry a removal takes', async () => {
       const user = userEvent.setup();
       const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
       const apple: MealItem = { foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'all', scale: { one: 20, steps: 'fraction', estimated: true, pack } };
       const chicken: MealItem = { foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'jar', name: 'Jar' } };
       render(<Meal initial={[apple, chicken, rice]} />);
-      layout(700, 1200);
+      layout();
       await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['kept', 'row:rice']);
-      expect(list()[0]).toHaveTextContent(/^Jar, Chicken mince removed$/);
-    });
-
-    it('should keep it too when the form would not scroll back: what followed would slide up', async () => {
-      const user = userEvent.setup();
-      render(<Meal />);
-      layout(100, 1200);
-      await user.click(screen.getByRole('button', { name: 'Remove Rice' }));
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['kept', 'row:pea']);
-    });
-
-    // The list moves anyway: a food added takes it back, wherever it is.
-    it('should give the place back when a food is added', async () => {
-      const user = userEvent.setup();
-      render(<Meal />);
-      layout(700, 1200);
-      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
-      await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Kabocha{Enter}');
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice', 'row:kabocha']);
-    });
-
-    it('should never draw a place kept for an earlier removal again', async () => {
-      const user = userEvent.setup();
-      render(<Meal />);
-      const spy = layout(700, 1200);
-      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
-      await user.type(screen.getByRole('combobox', { name: /add food/i }), 'Kabocha{Enter}');
-      spy.mockRestore();
-      layout(100, 1200);
-      await user.click(await screen.findByRole('button', { name: 'Edit Kabocha' }));
-      await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice', 'kept']);
-      expect(list()[1]).toHaveTextContent(/^Kabocha removed$/);
-    });
-
-    // Out of view below, taking it away moves nothing on screen; in view, it would.
-    it('should give the place back once it is scrolled out of view below, not before', async () => {
-      const user = userEvent.setup();
-      render(<Meal />);
-      layout(700, 1200, 200);
-      await user.click(screen.getByRole('button', { name: 'Remove Pea' }));
-      fireEvent.scroll(area());
-      expect(list()).toHaveLength(2);
-      layout(400, 1200, 520);
-      fireEvent.scroll(area());
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:rice']);
+      expect(list().map((el) => el.dataset.entry ?? 'blank')).toEqual(['row:rice']);
     });
   });
 
@@ -580,8 +518,7 @@ describe('MealFields', () => {
       Object.defineProperty(area(), 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
       Object.defineProperty(area(), 'clientHeight', { configurable: true, value: 700 });
       Object.defineProperty(area(), 'scrollHeight', { configurable: true, value: scrollHeight });
-      const heightOf = (el: Element) => (el instanceof HTMLElement && el.dataset.kept !== undefined ? parseFloat(el.style.height)
-        : el.getAttribute('data-entry')?.startsWith('q:') ? 300 : el.hasAttribute('data-open') ? 600 : 100);
+      const heightOf = (el: Element) => (el.getAttribute('data-entry')?.startsWith('q:') ? 300 : el.hasAttribute('data-open') ? 600 : 100);
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
         if (this === area()) return box(0, 700);
         if (this.classList.contains(styles.itemList)) return box(0, [...this.children].reduce((sum, el) => sum + heightOf(el), 0));
@@ -601,23 +538,14 @@ describe('MealFields', () => {
     const pick = (user: ReturnType<typeof userEvent.setup>) =>
       user.click(within(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).getByRole('button', { name: 'Egg yolk' }));
 
-    // The 300 px question becomes a 100 px bar: rice slid up 200 px, its controls under the finger.
-    it('should keep what an answer that shrinks its card freed, blank: nothing went', async () => {
+    // The 300 px question becomes a 100 px bar: rice slides up 200 px, held with the meal for a moment.
+    it('should let the list close up under an answer that shrinks its card', async () => {
       const user = userEvent.setup();
       render(<Answering question={said} />);
       layout();
       await pick(user);
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:egg-yolk', 'kept', 'row:rice']);
-      expect(list()[1]).toHaveStyle({ height: '200px' });
-      expect(list()[1]).toBeEmptyDOMElement();
-    });
-
-    it('should keep no place for an answer that grows its card', async () => {
-      const user = userEvent.setup();
-      render(<Answering question={{ ...egg, seq: 0 }} />);
-      layout();
-      await pick(user);
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:egg-yolk', 'row:rice']);
+      expect(list().map((el) => el.dataset.entry ?? 'blank')).toEqual(['row:egg-yolk', 'row:rice']);
+      expect(area()).toHaveAttribute('data-settling');
     });
 
     // In view already, the amount moved nothing: the finger was left on the variants, « Something
@@ -639,17 +567,6 @@ describe('MealFields', () => {
       expect(scrolled()).toBe(196);
     });
 
-    // At the end of the form the scroll stops short: the finger would be left on the variants.
-    it('should make room at the end of the form for Served to come under the finger', async () => {
-      const user = userEvent.setup();
-      render(<Answering question={{ ...egg, seq: 0 }} />);
-      const scrolled = layout({ scrollHeight: 740, finger: 150, served: 250, ate: 380 });
-      await pick(user);
-      expect(list().map((el) => el.dataset.entry ?? 'kept')).toEqual(['row:egg-yolk', 'row:rice', 'kept']);
-      expect(list()[2]).toHaveStyle({ height: '60px' });
-      expect(list()[2]).toBeEmptyDOMElement();
-      expect(scrolled()).toBe(100);
-    });
   });
 
   describe('removing a food', () => {
