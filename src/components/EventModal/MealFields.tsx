@@ -18,7 +18,7 @@ import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
 import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
-import { isRefusedPack, lineKey } from '../../utils/photo-lines';
+import { isRefusedPack, keyOf, lineKey } from '../../utils/photo-lines';
 import { mealEntries, type MealEntry } from '../../utils/meal-order';
 import { answerQuestion, swapChoice } from '../../utils/voice-meal-questions';
 import { labelLines } from '../../utils/label-lines';
@@ -172,16 +172,18 @@ function toggled(keys: ReadonlySet<string>, key: string): ReadonlySet<string> {
 }
 
 /**
- * Each typed row's key, in order: its food, which stays with it when another row is removed or a
- * photo line changes. A meal saved before a food could be added only once may hold it twice: the
- * later row is told apart by its rank.
+ * Each typed row's key, in order: where it stands (its food, or that food within the pack it was
+ * asked apart from: see lineKey), which stays with it when another row is removed or a photo line
+ * changes. A meal saved before a food could be added only once may hold it twice: the later row is
+ * told apart by its rank.
  */
 function rowKeys(rows: MealItem[]): string[] {
   const seen = new Map<string, number>();
-  return rows.map(({ foodId }) => {
-    const rank = (seen.get(foodId) ?? 0) + 1;
-    seen.set(foodId, rank);
-    return rank === 1 ? foodId : `${foodId}#${rank}`;
+  return rows.map((row) => {
+    const key = keyOf(row);
+    const rank = (seen.get(key) ?? 0) + 1;
+    seen.set(key, rank);
+    return rank === 1 ? key : `${key}#${rank}`;
   });
 }
 
@@ -421,7 +423,9 @@ export function MealFields({
   );
 
   const isSystemic = (draft?.symptoms ?? []).some((s) => SYSTEMIC_SYMPTOMS.includes(s));
-  const widenable = items.filter((item) => !mandatorySuspects.includes(item.foodId));
+  // A food, not a row: a jar's chicken and chicken eaten on its own are one food to suspect.
+  const widenable = items.filter((item, i) => !mandatorySuspects.includes(item.foodId)
+    && items.findIndex((other) => other.foodId === item.foodId) === i);
 
   // Reserved space keeps the sticky Save bar from ever covering this alert
   // (see EventModal.module.css); this scrolls it into view too, so a parent
@@ -442,14 +446,17 @@ export function MealFields({
   // How many rows each food has: part of a row's React key, so a food held twice draws both rows
   // anew when one goes. Keyed by rank alone, the row left would take the removed one's field.
   const rowsOf = new Map<string, number>();
-  for (const { foodId } of typedItems) rowsOf.set(foodId, (rowsOf.get(foodId) ?? 0) + 1);
+  for (const row of typedItems) rowsOf.set(keyOf(row), (rowsOf.get(keyOf(row)) ?? 0) + 1);
+  // The foods eaten on their own: what Foods adds to, or brings up. A pack's food asked apart is the
+  // pack's: chicken picked in Foods is another row beside the jar's.
+  const ownItems = typedItems.filter((item) => !item.partOf);
   const lineItems = items.filter((item) => item.scale);
   // In the meal as a photo's own line: picked, the food is gone to, never added beside it to count
   // twice. A pack's food is the pack's: a carrot eaten alone is another.
   const elsewhere = lineItems.flatMap((item) => (item.scale?.pack ? [] : [item.foodId]));
   const stage = ageMonths === undefined ? null : stageAtMonths(ageMonths);
   const voiceContext = {
-    existingFoodIds: items.map((item) => lineKey(item.foodId, item.scale)),
+    existingFoodIds: items.map(keyOf),
     capacity: freeSlots - items.length,
     allowSlotTime: voice.allowSlotTime,
     formDay: voice.formDay,
@@ -626,8 +633,9 @@ export function MealFields({
     const factIds = facts.map((_, i) => `${baseId}-fact-${index}-${i}`);
     // Every other food in the meal: a variant already there is not offered again. A pack's food is
     // the pack's: an egg eaten alone is another, as for the Foods field.
-    const taken = new Set(items.filter((i) => i !== item && !i.scale?.pack).map((i) => i.foodId));
-    const isTaken = (choice: FoodChoice) => choice.foodId !== item.foodId && taken.has(choice.foodId);
+    // Where each other row stands: a variant there already would be a second row of it (see lineKey).
+    const taken = new Set(items.filter((i) => i !== item).map(keyOf));
+    const isTaken = (choice: FoodChoice) => choice.foodId !== item.foodId && taken.has(lineKey(choice.foodId, undefined, item.partOf));
     const seed = seedById.get(item.foodId);
     // A name the model wrote, for a food the list does not have yet: created on Save. Said before the
     // amount is tapped, which confirms it.
@@ -700,7 +708,7 @@ export function MealFields({
       // dictation question; solid while a settled row is edited. A closed settled row is a bar.
       <div
         // Its place in the list when it has one: a variant swapped in keeps the card, and the focus on it.
-        key={item.seq !== undefined ? `seq:${item.seq}` : `${key}/${rowsOf.get(item.foodId)}`}
+        key={item.seq !== undefined ? `seq:${item.seq}` : `${key}/${rowsOf.get(keyOf(item))}`}
         data-entry={`row:${key}`}
         ref={(el) => {
           if (el) rowEls.current.set(key, el);
@@ -739,7 +747,7 @@ export function MealFields({
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
           {/* Its own line, whatever the amount: the header keeps its height as an amount is given. */}
-          {item.partOf && <span id={partOfId} className={styles.partOf}>part of {item.partOf.map((pack) => pack.name).join(' and ')}</span>}
+          {item.partOf && <span id={partOfId} className={styles.partOf}>part of {item.partOf.name}</span>}
           <span id={summaryId} className={styles.itemAmount}>
             {summary}
           </span>
@@ -861,11 +869,11 @@ export function MealFields({
             // The next entry slides up, its own Remove in the same corner, under the finger.
             holdList();
             const pack = line.rows[0].scale?.pack;
-            // The line, its pack's foods picked apart from it alone (their rows) and its questions: all go (removeLine).
+            // The line, its pack's foods picked apart (their rows) and its questions: all go (removeLine).
             keepPlaces(new Map([
               [`line:${line.id}`, pack?.name ?? line.rows[0].name],
               ...entries.flatMap((e): [string, string][] => (
-                (e.kind === 'row' && pack && e.item.partOf?.every((of) => of.key === pack.key)) ? [[entryKeyOf(e), e.item.name]]
+                (e.kind === 'row' && pack && e.item.partOf?.key === pack.key) ? [[entryKeyOf(e), e.item.name]]
                   : (e.kind === 'question' && pack && e.question.pack?.key === pack.key) ? [[entryKeyOf(e), `« ${e.question.heard} »`]]
                     : [])),
             ]));
@@ -905,13 +913,11 @@ export function MealFields({
             removedAt.current = at;
             keepPlaces(new Map([[`q:${question.id}`, `« ${question.heard} »`]]));
           } else answered.current = { entry: `q:${question.id}`, at, before: new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? '')) };
-          // The row a food picked becomes (a typed row, its key its food) opens where the card
+          // The row a food picked becomes (a typed row, keyed where it stands) opens where the card
           // was while it still asks how much: its amount is the next thing to say. With nothing
           // left to answer (an amount said, a pack's food), it is a bar, its header focused.
           const became = answer.type === 'food' ? answerQuestion(question, answer).done : undefined;
-          if (answer.type === 'food' && became && !became.scale && isUnanswered(became)) {
-            setOpenKeys((open) => new Set(open).add(answer.choice.foodId));
-          }
+          if (became && !became.scale && isUnanswered(became)) setOpenKeys((open) => new Set(open).add(keyOf(became)));
           onAnswerQuestion(question.id, answer);
         }}
       />
@@ -957,10 +963,10 @@ export function MealFields({
           />
         </div>
         <FoodTagInput
-          items={typedItems}
+          items={ownItems}
           elsewhere={elsewhere}
           // The food added goes last: the meal keeps its order, a photo's lines included.
-          onChange={(next) => onItemsChange([...items, ...next.slice(typedItems.length)])}
+          onChange={(next) => onItemsChange([...items, ...next.slice(ownItems.length)])}
           onPick={(foodId, moveOn) => {
             // The list closes over the meal and the form goes to the food: whatever lies under the
             // finger now, a neighbour's row included, takes no tap for a moment.
@@ -974,16 +980,13 @@ export function MealFields({
               }
               return;
             }
-            // A food already in the meal is only brought up: a pack's food asked apart stays the
-            // pack's, refused with it. Cut loose, a pack refused later would leave a first exposure
-            // that never happened.
-            // A typed row's key is its food (the first of its rows), added now or already there; a
-            // new set, so one already open is brought back into view too.
+            // A food eaten on its own is keyed by its food (the first of its rows), added now or
+            // already there; a new set, so one already open is brought back into view too.
             reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };
             setOpenKeys(new Set([foodId]));
           }}
           foods={foods}
-          maxItems={freeSlots - lineItems.length}
+          maxItems={freeSlots - (items.length - ownItems.length)}
         />
       </div>
 

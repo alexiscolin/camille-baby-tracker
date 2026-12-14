@@ -88,6 +88,31 @@ describe('MealFields', () => {
     vi.clearAllMocks();
   });
 
+  // A jar's chicken and chicken eaten on its own are two rows of one food: each drawn, the food
+  // itself named once wherever the meal speaks of foods rather than rows.
+  describe('one food in two rows', () => {
+    const jar = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
+    const inJar: MealItem = { foodId: 'carrot', name: 'Carrot', quantity: 20, unit: 'g', acceptance: 'all', scale: { one: 20, steps: 'fraction', estimated: true, pack: jar } };
+    const own: MealItem = { foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'all' };
+
+    it('should offer the food once to suspect', () => {
+      const kabocha: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 1, unit: 'tsp', acceptance: 'all', firstTry: true };
+      render(<MealFields {...base} items={[kabocha, inJar, own]} reaction={{ symptoms: ['hives'], severity: 'mild', suspectedFoodIds: [] }} />);
+      const suspect = screen.getByText('Also suspect').parentElement!;
+      expect(within(suspect).getAllByRole('button', { name: 'Carrot' })).toHaveLength(1);
+    });
+
+    it('should open a saved meal holding it twice as two rows, each its own amount', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} editing items={[own, { ...own, quantity: 5, unit: 'g' }]} />);
+      const rows = screen.getAllByRole('button', { name: 'Edit Carrot' });
+      expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('2 tsp'), expect.stringContaining('5 g')]);
+      await user.click(rows[1]);
+      expect(rows[1]).toHaveAttribute('aria-expanded', 'true');
+      expect(rows[0]).toHaveAttribute('aria-expanded', 'false');
+    });
+  });
+
   describe('photo lines', () => {
     const photoKabocha: MealItem = {
       foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true },
@@ -466,7 +491,7 @@ describe('MealFields', () => {
       const user = userEvent.setup();
       const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
       const apple: MealItem = { foodId: 'apple', name: 'Apple', quantity: 20, unit: 'g', acceptance: 'all', scale: { one: 20, steps: 'fraction', estimated: true, pack } };
-      const chicken: MealItem = { foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: [{ key: 'jar', name: 'Jar' }] };
+      const chicken: MealItem = { foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'jar', name: 'Jar' } };
       render(<Meal initial={[apple, chicken, rice]} />);
       layout(700, 1200);
       await user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }));
@@ -2037,19 +2062,21 @@ describe('MealFields', () => {
         expect(onItems).toHaveBeenCalledWith([pouch, expect.objectContaining({ foodId: 'carrot', amountOpen: true })]);
       });
 
-      // Picked by hand too, the jar's chicken is only brought up: still the jar's, refused with it. Cut
-      // loose, a jar refused later would leave a first exposure that never happened.
-      it('should only open a pack\'s food asked apart when it is picked by hand, still the pack\'s', async () => {
+      // Picked by hand, the jar's chicken is chicken eaten on its own: a row of its own, asking how
+      // much, beside the jar's, which stays the jar's and follows it alone.
+      it('should add a pack\'s food picked by hand as a row of its own, beside the pack\'s', async () => {
         const user = userEvent.setup();
         const onItems = vi.fn();
         const chicken: MealItem = {
           foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true,
-          heard: '鶏肉', partOf: [{ key: 'jar', name: 'Jar' }],
+          heard: '鶏肉', partOf: { key: 'jar', name: 'Jar' },
         };
         render(<div className={styles.scrollArea}><KeptMeal initial={[chicken]} onItems={onItems} /></div>);
         await pick(user, 'mince', /^Chicken mince/);
-        expect(onItems).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Edit Chicken mince, cooked' })).toHaveAttribute('aria-expanded', 'true');
+        const [jars, own] = onItems.mock.lastCall![0] as MealItem[];
+        expect(jars).toBe(chicken);
+        expect(own).toMatchObject({ foodId: 'chicken-mince-cooked', amountOpen: true });
+        expect(own).not.toHaveProperty('partOf');
       });
     });
   });
@@ -2181,7 +2208,7 @@ describe('MealFields', () => {
       it('should tell a jar\'s food\'s pack and that its amount is not known, first', () => {
         const mince: MealItem = {
           foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all',
-          amountUnknown: true, partOf: [{ key: 'jar', name: 'Jar' }], heard: '鶏肉',
+          amountUnknown: true, partOf: { key: 'jar', name: 'Jar' }, heard: '鶏肉',
         };
         render(<MealFields {...base} items={[mince]} />);
         expect(header('Chicken mince')).toHaveAccessibleDescription(/^part of Jar amount not known · Ate it all/);
@@ -2281,14 +2308,37 @@ describe('MealFields', () => {
       const onItems = vi.fn();
       const refused: MealItem = {
         foodId: 'chicken-mince-cooked', name: 'Chicken mince, cooked', quantity: 0, unit: 'tsp', acceptance: 'refused', ownAcceptance: 'all',
-        amountUnknown: true, partOf: [{ key: 'jar', name: 'Jar' }],
+        amountUnknown: true, partOf: { key: 'jar', name: 'Jar' },
       };
       render(<KeptMeal initial={[refused]} onItems={onItems} />);
       await user.click(screen.getByRole('button', { name: 'Edit Chicken mince, cooked' }));
       await user.click(within(screen.getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'Half' }));
       const [row] = onItems.mock.lastCall![0] as MealItem[];
-      expect(row).toMatchObject({ acceptance: 'half', partOf: [{ key: 'jar', name: 'Jar' }] });
+      expect(row).toMatchObject({ acceptance: 'half', partOf: { key: 'jar', name: 'Jar' } });
       expect(row).not.toHaveProperty('ownAcceptance');
+    });
+
+    // A jar's egg and an egg eaten on its own are two rows (see lineKey): neither takes the other's variant.
+    it('should offer a variant held elsewhere than where this row stands', async () => {
+      const user = userEvent.setup();
+      const jar = { key: 'jar', name: 'Jar' };
+      const own: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', quantity: 1, unit: 'piece', acceptance: 'all' };
+      const inJar = (over: Partial<MealItem>): MealItem => ({ ...over, amountUnknown: true, partOf: jar } as MealItem);
+      const { unmount } = render(<MealFields {...base} items={[inJar(eggRow({ amountOpen: undefined })), own]} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Egg yolk (boiled)' }));
+      expect(variants().getByRole('button', { name: 'Whole egg' })).toBeEnabled();
+      unmount();
+      render(<MealFields {...base} items={[eggRow(), inJar({ ...own, quantity: 0, seq: 1 })]} />);
+      expect(variants().getByRole('button', { name: 'Whole egg' })).toBeEnabled();
+    });
+
+    it('should not offer one held where it stands: in its own jar', async () => {
+      const user = userEvent.setup();
+      const jar = { key: 'jar', name: 'Jar' };
+      const whole: MealItem = { foodId: 'egg-whole-boiled', name: 'Whole egg (boiled)', quantity: 0, unit: 'piece', acceptance: 'all', amountUnknown: true, partOf: jar, seq: 1 };
+      render(<MealFields {...base} items={[eggRow({ amountOpen: undefined, amountUnknown: true, partOf: jar }), whole]} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Egg yolk (boiled)' }));
+      expect(variants().getByRole('button', { name: 'Whole egg' })).toBeDisabled();
     });
 
     it('should still offer a variant that a pack holds', () => {

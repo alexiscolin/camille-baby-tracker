@@ -1835,6 +1835,19 @@ describe('toVoiceDraft for photos', () => {
       expect(yolk.pack).toEqual({ key: nameKey(POUCH), name: POUCH });
     });
 
+    // A pack's food asked apart is a row of that pack's (see lineKey): the same pouch read again
+    // finds it there, an egg yolk said on its own does not.
+    it('should ask a pack\'s first allergen again for its own pack only once it is not there', () => {
+      const yolk = () => [inPouch('にんじん', 'carrot'), inPouch('卵黄', 'egg-yolk')];
+      const pouchYolk = `${nameKey(POUCH)}|egg-yolk`;
+      const again = toVoiceDraft(res({ items: yolk() }), lines({ existingFoodIds: [`${nameKey(POUCH)}|carrot`, pouchYolk] }));
+      expect(again.questions).toEqual([]);
+      const own = toVoiceDraft(res({ items: yolk() }), lines({ existingFoodIds: ['egg-yolk'] }));
+      expect(own.questions.map((q) => q.pick?.choices.map((c) => c.foodId))).toEqual([expect.arrayContaining(['egg-yolk'])]);
+      const said = toVoiceDraft(res({ items: [item({ heard: '卵黄', foodId: 'egg-yolk', ...noAmount })] }), ctx({ existingFoodIds: [pouchYolk] }));
+      expect(said.questions.map((q) => q.food?.foodId)).toEqual(['egg-yolk']);
+    });
+
     // The form draws it under its pack's line, whatever its place on the label.
     it('should place a pack\'s question after all the pack\'s rows', () => {
       const d = toVoiceDraft(res({ items: [

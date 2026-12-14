@@ -10,10 +10,11 @@ const inPouch = (foodId: string, one: number, factor = 1, over: Partial<MealItem
 const plain = (foodId: string): MealItem => ({ foodId, name: foodId, quantity: 1, unit: 'tsp' });
 
 describe('lineKey', () => {
-  it('should name a pack\'s food within its pack, any other row by its food', () => {
+  it('should name a pack\'s food, or a food asked apart from a pack, within its pack, any other row by its food', () => {
     expect(lineKey('carrot', inPouch('carrot', 12).scale)).toBe('pouch|carrot');
     expect(lineKey('carrot', { one: 30, steps: 'fraction', estimated: true })).toBe('carrot');
     expect(lineKey('carrot')).toBe('carrot');
+    expect(lineKey('chicken', undefined, { key: 'jar', name: 'Jar' })).toBe('jar|chicken');
     expect(foodIdOf('pouch|carrot')).toBe('carrot');
     expect(foodIdOf('carrot')).toBe('carrot');
   });
@@ -47,7 +48,7 @@ describe('joinLine', () => {
 // A pack's food asked apart (a first allergen): its own row, its amount not known, part of the pack.
 describe('a row part of a pack', () => {
   const chicken = (over: Partial<MealItem> = {}): MealItem => ({
-    foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: [{ key: 'pouch', name: 'Pouch' }], ...over,
+    foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'pouch', name: 'Pouch' }, ...over,
   });
 
   it('should join the meal eaten as its pack\'s line is: refused with a refused pack', () => {
@@ -98,96 +99,54 @@ describe('a row part of a pack', () => {
     expect(photoLines([inPouch('apple', 35), chicken()]).map((line) => line.rows.length)).toEqual([1]);
   });
 
-  // Picked twice (two jars with chicken, or a jar's and one said on its own): one row, which no
-  // single pack refuses or takes away any more, never a pick dropped.
-  describe('picked again', () => {
+  // Two jars with chicken, or a jar's and one eaten on its own: a row for each, which follows its own
+  // jar, or the parent, alone. Merged, each answer had to be read off the other's: false and missed
+  // first exposures, a dose invented, a pick lost, three rounds running.
+  describe('beside the same food elsewhere', () => {
+    const pouch = { key: 'pouch', name: 'Pouch' };
     const jar = { key: 'jar', name: 'Jar' };
+    const JAR = { ...PACK, key: 'jar', name: 'Jar' };
+    const inJar = (foodId: string): MealItem => ({ ...inPouch(foodId, 20), scale: { one: 20, steps: 'fraction', estimated: true, pack: JAR } });
     const said = (over: Partial<MealItem> = {}): MealItem => ({ foodId: 'chicken', name: 'Chicken', quantity: 2, unit: 'tsp', acceptance: 'all', heard: 'poulet', ...over });
+    const twoJars = () => joinLine([inPouch('apple', 35), inJar('pea'), chicken()], chicken({ partOf: jar }));
+    const keys = (items: MealItem[]) => items.map((i) => lineKey(i.foodId, i.scale, i.partOf));
 
-    it('should be one row of both packs when a second pack holds it, eaten while either is', () => {
-      const next = joinLine([inPouch('apple', 35), chicken({ heard: '鶏肉' })], chicken({ partOf: [jar], heard: 'とり' }));
-      expect(next).toEqual([inPouch('apple', 35), {
-        foodId: 'chicken', name: 'Chicken', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: [{ key: 'pouch', name: 'Pouch' }, jar],
-      }]);
-      expect(setLine(next, 'pack|pouch', 'refused')[1]).toMatchObject({ acceptance: 'all' });
-      expect(removeLine(next, 'pack|pouch')).toEqual([{ ...next[1], partOf: [jar] }]);
+    it('should be a row of each jar, keyed by its jar', () => {
+      expect(twoJars().slice(2)).toEqual([chicken(), chicken({ partOf: jar })]);
+      expect(keys(twoJars())).toEqual(['pouch|apple', 'jar|pea', 'pouch|chicken', 'jar|chicken']);
     });
 
-    // Both jars hold it: refused, it was refused, never a false first exposure.
-    describe('from two jars', () => {
-      const JAR = { ...PACK, key: 'jar', name: 'Jar' };
-      const inJar = (foodId: string): MealItem => ({ ...inPouch(foodId, 20), scale: { one: 20, steps: 'fraction', estimated: true, pack: JAR } });
-      const both = () => joinLine([inPouch('apple', 35), inJar('pea'), chicken()], chicken({ partOf: [jar] }));
-
-      it('should be refused once both jars are, and eaten again with either', () => {
-        const one = setLine(both(), 'pack|pouch', 'refused');
-        expect(one[2]).toMatchObject({ acceptance: 'all' });
-        const none = setLine(one, 'pack|jar', 'refused');
-        expect(none[2]).toMatchObject({ acceptance: 'refused', ownAcceptance: 'all' });
-        expect(setLine(none, 'pack|pouch', 1)[2]).toMatchObject({ acceptance: 'all' });
-      });
-
-      // Jar A refused with its chicken picked, then jar B's picked, then B refused.
-      it('should stay tied to a jar refused before the other jar\'s pick', () => {
-        const first = setLine([inPouch('apple', 35), inJar('pea'), chicken()], 'pack|pouch', 'refused');
-        const then = joinLine(first, chicken({ partOf: [jar] }));
-        expect(then[2]).toMatchObject({ acceptance: 'all', partOf: [{ key: 'pouch', name: 'Pouch' }, jar] });
-        expect(setLine(then, 'pack|jar', 'refused')[2]).toMatchObject({ acceptance: 'refused' });
-      });
-
-      it('should go once both jars are removed, and only then', () => {
-        const one = removeLine(both(), 'pack|pouch');
-        expect(one.map((i) => i.foodId)).toEqual(['pea', 'chicken']);
-        expect(removeLine(one, 'pack|jar')).toEqual([]);
-      });
-
-      // The jar left was refused: it is all she had it from.
-      it('should be refused when the jar left is refused', () => {
-        const refusedJar = setLine(both(), 'pack|jar', 'refused');
-        expect(removeLine(refusedJar, 'pack|pouch')[1]).toMatchObject({ acceptance: 'refused', partOf: [jar] });
-      });
+    it('should change nothing when a jar\'s food is picked for that jar again', () => {
+      const items = twoJars();
+      expect(joinLine(items, chicken({ acceptance: 'refused' }))).toBe(items);
     });
 
-    // A part of a jar plus a food on its own: no known total. Said once, it would teach the catalog a dose.
-    it('should record no amount when both sides were eaten, leaving it in no pack', () => {
-      const unknown = { ...said(), quantity: 0, amountUnknown: true };
-      expect(joinLine([chicken()], said())).toEqual([unknown]);
-      expect(joinLine([said()], chicken())).toEqual([unknown]);
-      expect(joinLine([chicken()], said({ quantity: 0, amountOpen: true }))).toEqual([unknown]);
+    it('should keep the food eaten on its own apart from a jar\'s, whichever came first', () => {
+      expect(joinLine([chicken()], said())).toEqual([chicken(), said()]);
+      expect(joinLine([said()], chicken())).toEqual([said(), chicken()]);
     });
 
-    it('should record no amount when both sides were eaten with different amounts, and the amount when they agree', () => {
-      const noted = chicken({ quantity: 2, amountUnknown: undefined });
-      expect(joinLine([noted], said({ quantity: 3 }))[0]).toMatchObject({ quantity: 0, amountUnknown: true });
-      expect(joinLine([noted], said())[0]).toEqual(said());
+    it('should refuse, give back and take away each jar\'s row with its jar alone', () => {
+      const one = setLine(twoJars(), 'pack|pouch', 'refused');
+      expect(one.slice(2)).toEqual([chicken({ acceptance: 'refused', ownAcceptance: 'all' }), chicken({ partOf: jar })]);
+      expect(setLine(one, 'pack|pouch', 1)[2]).toEqual(chicken());
+      expect(keys(removeLine(twoJars(), 'pack|pouch'))).toEqual(['jar|pea', 'jar|chicken']);
     });
 
-    it('should take the more eaten of two eaten sides', () => {
-      expect(joinLine([chicken({ acceptance: 'half' })], said())[0]).toMatchObject({ acceptance: 'all' });
-      expect(joinLine([said({ acceptance: 'taste' })], chicken({ acceptance: 'most' }))[0]).toMatchObject({ acceptance: 'most' });
+    // The parent's Refused of the food on its own is theirs: no jar refuses, eats or removes it.
+    it('should leave the food on its own as it is when a jar is refused, eaten again or removed', () => {
+      const own = said({ acceptance: 'refused' });
+      const items = [inPouch('apple', 35), chicken(), own];
+      const refused = setLine(items, 'pack|pouch', 'refused');
+      expect(refused[2]).toBe(own);
+      expect(setLine(refused, 'pack|pouch', 1)[2]).toBe(own);
+      expect(removeLine(items, 'pack|pouch')).toEqual([own]);
     });
 
-    // « 2 tsp, Refused » typed, then the jar's chicken eaten: never « 2 tsp, Ate it all », a first dose invented.
-    it('should take the eaten side\'s answer whole, its amount with it, when only one side was eaten', () => {
-      const typed = said({ acceptance: 'refused', heard: undefined });
-      expect(joinLine([typed], chicken())[0]).toEqual(chicken({ quantity: 0, heard: undefined }));
-      expect(joinLine([chicken()], said({ acceptance: 'refused' }))[0]).toEqual(chicken({ heard: 'poulet' }));
-      expect(joinLine([chicken({ acceptance: 'refused' })], said({ acceptance: 'most' }))[0]).toEqual(said({ acceptance: 'most' }));
-    });
-
-    it('should keep the kept row when both sides were refused', () => {
-      const typed = said({ acceptance: 'refused', heard: undefined });
-      expect(joinLine([typed], chicken({ acceptance: 'refused' }))[0]).toMatchObject({ acceptance: 'refused', quantity: 2, unit: 'tsp' });
-    });
-
-    // She ate it from one of them: a refused jar does not take back the chicken she ate on its own.
-    it('should be eaten when either side says she ate it', () => {
-      expect(joinLine([chicken({ acceptance: 'refused' })], said({ acceptance: 'most' }))[0]).toMatchObject({ acceptance: 'most' });
-      expect(joinLine([said({ acceptance: 'refused' })], chicken())[0]).toMatchObject({ acceptance: 'all' });
-    });
-
-    it('should still drop a food picked twice when neither is a pack\'s', () => {
-      expect(joinLine([said()], said({ quantity: 3 }))).toEqual([said()]);
+    it('should keep the amount each jar noted on its own row', () => {
+      const noted = (pack: typeof jar) => chicken({ quantity: 5, unit: 'g', amountUnknown: undefined, partOf: pack });
+      const out = joinLine([inPouch('apple', 35), inJar('pea'), noted(pouch)], noted(jar));
+      expect(out.slice(2).map((i) => `${i.quantity} ${i.unit}`)).toEqual(['5 g', '5 g']);
     });
   });
 });

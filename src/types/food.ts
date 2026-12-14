@@ -184,15 +184,14 @@ export interface MealItem {
    */
   choices?: FoodChoice[];
   /**
-   * In memory only: the packs this food was read from and asked apart from (a first allergen in a
-   * jar; two jars when both hold it): eaten while any of them is, refused once every one is, gone
-   * once every one is removed, its amount not known. Absent once she ate it on its own too: no pack
-   * takes that back. Never saved on the meal.
+   * In memory only: the pack this food was read from and asked apart from (a first allergen in a
+   * jar): eaten as the pack is, its amount not known, a row of that pack's (see lineKey) beside the
+   * same food from another pack or eaten on its own. Never saved on the meal.
    */
-  partOf?: PackRef[];
+  partOf?: PackRef;
   /**
-   * In memory only: what she ate of a `partOf` food before its packs were refused, given back when one
-   * is eaten again. Absent when the parent refused it: their Refused stands. Never saved on the meal.
+   * In memory only: what she ate of a `partOf` food before its pack was refused, given back when the
+   * pack is eaten again. Absent when the parent refused it: their Refused stands. Never saved on the meal.
    */
   ownAcceptance?: Acceptance;
 }

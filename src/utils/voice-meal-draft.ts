@@ -390,12 +390,13 @@ function settleItem(
  * said later. One choice left is still asked (plus Remove); none left means the food is already
  * there: null. A variant question is about catalog foods: an « Add » left alone does not keep it.
  * A sibling left alone does not keep any question: it was only added to one asked anyway.
- * A choice that joins a pack's line is that food within that pack.
+ * A choice that joins a pack's line, or is asked apart from a pack, is that food within that pack:
+ * the same food eaten on its own, or in another pack, is another row.
  */
 function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQuestion | null {
   if (!question.pick || question.pick.choices.length === 0) return question;
   const { kind } = question.pick;
-  const choices = question.pick.choices.filter((c) => !settled.has(lineKey(c.foodId, c.scale)));
+  const choices = question.pick.choices.filter((c) => !settled.has(lineKey(c.foodId, c.scale, question.pack)));
   const asked = choices.filter((c) => !c.sibling && !(kind === 'variant' && c.isNew));
   if (asked.length === 0) return null;
   return { ...question, pick: { ...question.pick, choices } };
