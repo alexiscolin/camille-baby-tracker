@@ -123,6 +123,18 @@ export interface Reaction {
 /** How a counted food's piece is named, singular and plural: « egg » / « eggs ». */
 export interface PieceName { one: string; other: string }
 
+/**
+ * `unit`: the food's natural unit, which its amount is asked in once it is picked. `unit`,
+ * `gramsPerPiece` and `seed`: what an amount kept on the question is checked against once picked.
+ * `sibling`: offered only because its name holds the words heard, not named by the model.
+ * `product`: a new food read from its pack (photos), created with its label on Save. `fromLabel`:
+ * counted from a pack label, so never in pieces without a piece weight.
+ * `scale`: photos only, the line its row joins once picked, at `factor` (default 1) times its `one`.
+ * `unitFromModel`: `unit` is the model's judgment (a new food, or a family food with no unit yet),
+ * not the seed's, its label's or one the family gave: the parent may switch it, and the switch wins.
+ */
+export interface FoodChoice { foodId: string; name: string; label: string; isNew?: true; unit?: NaturalUnit; gramsPerPiece?: number; pieceName?: PieceName; seed?: true; fromLabel?: true; sibling?: true; product?: ProductLabel; scale?: MealScale; factor?: number; unitFromModel?: true }
+
 export interface MealItem {
   foodId: string;
   /** Denormalised label at logging time, so history survives a rename. */
@@ -143,6 +155,11 @@ export interface MealItem {
   unitOpen?: true;
   /** In memory only: the amount was carried over from an earlier meal. Never saved on the meal. */
   remembered?: true;
+  /**
+   * In memory only: she was heard to refuse it, which no tap has confirmed: the row still asks, its
+   * Refused lit, until the parent taps it. Never saved on the meal.
+   */
+  refusalHeard?: true;
   /** In memory only: the weight of one piece this row was sized with. Never saved on the meal. */
   pieceGrams?: number;
   /**
@@ -153,7 +170,48 @@ export interface MealItem {
   foodUnit?: NaturalUnit;
   /** In memory only: the noun one piece of it is called, with `foodUnit` piece. Never saved on the meal. */
   pieceName?: PieceName;
+  /**
+   * In memory only: where the row stands in the meal's one list (rows, a photo's lines and open
+   * questions alike), in the order its food came; a row a question became keeps the question's.
+   * Never saved on the meal: the meal is saved in this order instead.
+   */
+  seq?: number;
+  /** In memory only: the words a dictated or photographed food was heard or read as. Never saved on the meal. */
+  heard?: string;
+  /** In memory only: where `heard` came from, as its question said (see VoiceQuestion.heardIn). Never saved on the meal. */
+  heardIn?: WordsSource;
+  /**
+   * In memory only: the foods its question offered, the one picked among them, kept on the row so
+   * a wrong one is swapped in place. Never saved on the meal.
+   */
+  choices?: FoodChoice[];
+  /**
+   * In memory only: the pack this food was read from and asked apart from (a first allergen in a
+   * jar): eaten as the pack is, its amount not known, a row of that pack's (see lineKey) beside the
+   * same food from another pack or eaten on its own. Never saved on the meal.
+   */
+  partOf?: PackRef;
+  /**
+   * In memory only: what she ate of a `partOf` food before its pack was refused, given back when the
+   * pack is eaten again. Absent when the parent refused it: their Refused stands. Never saved on the meal.
+   */
+  ownAcceptance?: Acceptance;
 }
+
+/**
+ * Where a food's words came from: printed on a pack's label, seen in a photo (an egg on a plate),
+ * typed with « Type instead », or said. The form says which before the words: a photo's words, or a
+ * typed description's, were never heard.
+ */
+export type WordsSource = 'label' | 'photo' | 'typed' | 'voice';
+
+/** The fields a row keeps in memory only, to ask and draw it while the meal is edited (see each). */
+type InMemoryMealFields =
+  | 'product' | 'scale' | 'amountOpen' | 'unitOpen' | 'remembered' | 'refusalHeard' | 'pieceGrams'
+  | 'foodUnit' | 'pieceName' | 'seq' | 'heard' | 'heardIn' | 'choices' | 'partOf' | 'ownAcceptance';
+
+/** A meal's row as saved: by its type, nothing the form keeps in memory is ever saved by mistake. */
+export type StoredMealItem = Omit<MealItem, InMemoryMealFields>;
 
 /**
  * What a food's plausible amount is sized from: its seed row's portion fields. `gramsPerTsp` is
@@ -189,6 +247,9 @@ export interface MealScale {
   estimated: boolean;
   pack?: { key: string; name: string; grams: number; guessed: boolean };
 }
+
+/** A pack a food was read from, as its line is keyed (`key`, its name's nameKey) and titled (`name`). */
+export type PackRef = Pick<NonNullable<MealScale['pack']>, 'key' | 'name'>;
 
 export const FOOD_STATUSES = [
   'untried', 'safe', 'watch', 'suspected', 'confirmed_allergy', 'avoid',
@@ -272,7 +333,7 @@ export interface SeedFood {
 export interface MealEvent extends BaseEvent {
   type: 'meal';
   mealSlot: MealSlot;
-  items: MealItem[];
+  items: StoredMealItem[];
   reaction?: Reaction;
 }
 

@@ -1,8 +1,16 @@
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MealItem, MealScale, PieceName, ProductLabel } from '../../types/food';
-import { PhotoLines } from './PhotoLines';
+import type { VoiceQuestion } from '../../types/voice-meal';
+import { photoLines } from '../../utils/photo-lines';
+import { PhotoLineCard } from './PhotoLineCard';
+
+/** Every photo line of a meal, each its own card, as the meal's list draws them (see MealFields). */
+function PhotoLines({ items, ...props }: Omit<ComponentProps<typeof PhotoLineCard>, 'line'>) {
+  return photoLines(items).map((line) => <PhotoLineCard key={line.id} line={line} items={items} {...props} />);
+}
 
 const POUCH = 'まるごと果実 りんご バナナ にんじん';
 const pack = (guessed = false) => ({ key: 'pouch', name: POUCH, grams: guessed ? 30 : 70, guessed });
@@ -21,7 +29,7 @@ const senbei = (piecesPerPack = 2): MealItem => ({
 const chips = (line: HTMLElement) => within(line).getAllByRole('button').filter((b) => b.textContent !== 'Remove');
 const pressed = (line: HTMLElement) => chips(line).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
 
-describe('PhotoLines', () => {
+describe('PhotoLineCard', () => {
   it('should read a counted food in its own noun', () => {
     const egg: MealItem = {
       foodId: 'egg', name: 'Egg', quantity: 1 / 3, unit: 'piece', acceptance: 'all', scale: { one: 1 / 3, steps: 'fraction', estimated: true },
@@ -115,14 +123,6 @@ describe('PhotoLines', () => {
     expect(chips(screen.getByRole('group')).map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '6', 'Refused']);
   });
 
-  it('should explain the ≈ only while something is estimated', () => {
-    const { rerender } = render(<PhotoLines items={[kabocha]} onChange={vi.fn()} />);
-    expect(screen.getByText('≈ estimated · tap to correct · Save confirms')).toBeInTheDocument();
-    rerender(<PhotoLines items={[{ ...kabocha, quantity: 15, scale: { ...kabocha.scale!, estimated: false } }]} onChange={vi.fn()} />);
-    expect(screen.queryByText('≈ estimated · tap to correct · Save confirms')).not.toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent('15 g');
-  });
-
   it('should draw nothing for rows typed by hand', () => {
     const { container } = render(<PhotoLines items={[{ foodId: 'pea', name: 'Pea', quantity: 1, unit: 'tsp' }]} onChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
@@ -133,6 +133,35 @@ describe('PhotoLines', () => {
     render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} hintOf={hintOf} />);
     expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).toHaveTextContent('Banana · Mash it well.');
     expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('Mash');
+  });
+
+  // The jar's chicken, asked under it: the jar itself says it is not forgotten.
+  it('should say on a pack\'s line which of its foods is still asked below', () => {
+    const chicken: VoiceQuestion = {
+      id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'], pack: { key: 'pouch', name: POUCH },
+      pick: { kind: 'variant', choices: [{ foodId: 'chicken-mince-cooked', name: 'Chicken mince', label: 'Chicken mince' }] },
+    };
+    const rice: VoiceQuestion = { ...chicken, id: 'q-rice', heard: '米', firstAllergens: undefined };
+    // Its own allergen: were it said on this pouch's line, its words would show (the chicken's would not).
+    const elsewhere: VoiceQuestion = { ...chicken, id: 'q-other', heard: '鮭', firstAllergens: ['salmon'], pack: { key: 'other', name: 'Other jar' } };
+    render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} asked={[chicken, rice, elsewhere]} />);
+    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` }))
+      .toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g · Chicken: first time, confirm below · « 米 »: confirm below');
+    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).not.toHaveTextContent(/salmon/i);
+    expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('confirm');
+  });
+
+  // Refused, the pouch's foods asked apart are not asked (see VoiceQuestionCard): nothing to confirm.
+  it('should say a refused pack\'s food asked apart is not asked', () => {
+    const chicken: VoiceQuestion = {
+      id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'], pack: { key: 'pouch', name: POUCH },
+      pick: { kind: 'variant', choices: [{ foodId: 'chicken-mince-cooked', name: 'Chicken mince', label: 'Chicken mince' }] },
+    };
+    const refused = pouch().map((row) => ({ ...row, acceptance: 'refused' as const }));
+    render(<PhotoLines items={refused} onChange={vi.fn()} asked={[chicken]} />);
+    const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
+    expect(line).toHaveTextContent('· Chicken: not asked');
+    expect(line).not.toHaveTextContent('confirm');
   });
 
   it('should say what a note said she ate', () => {

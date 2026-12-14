@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { FOOD_SEED } from '../data/food-seed';
-import type { DraftContext, VoiceDraft, VoiceMealResponse } from '../types/voice-meal';
+import type { DraftContext, VoiceDraft, VoiceMealResponse, VoiceQuestion } from '../types/voice-meal';
 import { buildCatalog, formatCatalogLines } from '../utils/voice-meal-catalog';
 import { toVoiceDraft } from '../utils/voice-meal-draft';
 import { BadResponseError } from '../utils/voice-meal-errors';
@@ -69,6 +69,22 @@ describe('useVoiceMeal', () => {
     vi.useRealTimers();
     uninstallFakeMedia();
     vi.restoreAllMocks();
+  });
+
+  // Its words were typed with « Type instead », never heard: its questions say so, as a photo's say
+  // where they were read. Dictated, they were heard.
+  it('should record a typed description\'s questions as typed, a dictated one\'s as heard', async () => {
+    const yolk: VoiceMealResponse = {
+      ...response('卵黄'),
+      items: [{ ...response('卵黄').items[0], foodId: 'egg-yolk', quantity: null, unit: null }],
+    };
+    service.analyseMeal.mockResolvedValue(yolk);
+    const typed = setup();
+    await text(typed, '卵黄');
+    expect(typed.onDraft.mock.calls[0][0].questions.map((q: VoiceQuestion) => [q.heard, q.heardIn])).toEqual([['卵黄', 'typed']]);
+    const said = setup();
+    await record(said);
+    expect(said.onDraft.mock.calls[0][0].questions.map((q: VoiceQuestion) => [q.heard, q.heardIn])).toEqual([['卵黄', 'voice']]);
   });
 
   it('should analyse audio and pass the draft up', async () => {

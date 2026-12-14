@@ -35,16 +35,17 @@
   font-size: var(--font-size-md);
 }
 
-/* The chosen amount: meal-green fill and ring, as in the photo lines. The text stays the text
-   colour: --color-meal on --color-meal-bg is 2.1:1. */
+/* The chosen amount: meal-green fill and ring, as in the photo lines. The ring and the text are
+   the strong green and the text colour: --color-meal on --color-meal-bg is 2.1:1, a ring that does
+   not stand out (3:1); the strong one is 6.5:1, and in dark theme is --color-meal itself. */
 .chip[aria-pressed='true'] {
   background: var(--color-meal-bg);
   color: var(--color-text);
-  box-shadow: inset 0 0 0 2px var(--color-meal);
+  box-shadow: inset 0 0 0 2px var(--color-meal-strong);
   font-weight: 600;
 }
 
-/* Not sure, Refused: answers, so 44 px; not amounts, so outlined and quieter than the chips. */
+/* Not sure: an answer, so 44 px; not an amount, so outlined and quieter than the chips. */
 .outcome {
   flex: none;
   padding: 0 calc(var(--space-sm) + var(--space-xs));
@@ -53,7 +54,7 @@
   font-size: var(--font-size-sm);
 }
 
-/* The field and the outcomes share the last row; on a narrow card the outcomes wrap under it,
+/* The field and Not sure share the last row; on a narrow card Not sure wraps under it,
    right-aligned. */
 .row {
   display: flex;

@@ -2,7 +2,7 @@ import { format } from 'date-fns';
 import { slugify, stableHash } from './slugify';
 import { nameKey } from './custom-food';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
-import type { MealItem, ProductLabel } from '../types/food';
+import type { MealItem, ProductLabel, WordsSource } from '../types/food';
 import type {
   CatalogEntry, DraftContext, FoodChoice, VoiceDraft, VoiceHint, VoiceMealResponse,
   VoiceMealResponseItem, VoiceQuestion,
@@ -330,9 +330,13 @@ export type Settled =
   | { kind: 'row'; settles: string; row: MealItem }
   | { kind: 'question'; settles: string | null; question: VoiceQuestion };
 
+/**
+ * `eaten`: every allergen of a food the family has eaten, which a first introduction of another
+ * food carrying it is not the first of.
+ */
 function settleItem(
   item: VoiceMealResponseItem, transcript: string, catalog: Map<string, CatalogEntry>,
-  claimed: Map<string, string | undefined>,
+  claimed: Map<string, string | undefined>, eaten: ReadonlySet<Allergen>,
 ): Settled {
   const chosen = item.foodId === null ? undefined : catalog.get(item.foodId);
   // A shortened id (« soba ») is offered as the one catalog food it starts, never chosen for the parent.
@@ -362,6 +366,9 @@ function settleItem(
     const choices = firstIntroduction
       ? withNewFood(item, entries, siblings, catalog, escapeLabel, claimed, told) : toChoices(entries, siblings, told);
     question.pick = { kind: 'variant', choices };
+    // Said on the question, so it reads as the reason it asks, not as the app failing to choose.
+    const first = firstIntroduction ? chosen.allergens.filter((a) => !eaten.has(a)) : [];
+    if (first.length > 0) question.firstAllergens = first;
     return { kind: 'question', settles: null, question };
   }
   if (!amount) {
@@ -379,16 +386,28 @@ function settleItem(
 }
 
 /**
+ * A question says where its words came from: a pack's food or a product, read on its label; any
+ * other food of a photo, seen in it (an egg on a plate); a description typed with « Type instead »,
+ * typed; else said.
+ */
+function withSource(result: Settled, item: VoiceMealResponseItem, ctx: DraftContext): Settled {
+  if (result.kind !== 'question') return result;
+  const heardIn: WordsSource = ctx.fromPhotos ? (item.pack || item.product ? 'label' : 'photo') : ctx.fromText ? 'typed' : 'voice';
+  return { ...result, question: { ...result.question, heardIn } };
+}
+
+/**
  * A food question offers only foods not yet settled anywhere in the meal, including by an item
  * said later. One choice left is still asked (plus Remove); none left means the food is already
  * there: null. A variant question is about catalog foods: an « Add » left alone does not keep it.
  * A sibling left alone does not keep any question: it was only added to one asked anyway.
- * A choice that joins a pack's line is that food within that pack.
+ * A choice that joins a pack's line, or is asked apart from a pack, is that food within that pack:
+ * the same food eaten on its own, or in another pack, is another row.
  */
 function withoutSettled(question: VoiceQuestion, settled: Set<string>): VoiceQuestion | null {
   if (!question.pick || question.pick.choices.length === 0) return question;
   const { kind } = question.pick;
-  const choices = question.pick.choices.filter((c) => !settled.has(lineKey(c.foodId, c.scale)));
+  const choices = question.pick.choices.filter((c) => !settled.has(lineKey(c.foodId, c.scale, question.pack)));
   const asked = choices.filter((c) => !c.sibling && !(kind === 'variant' && c.isNew));
   if (asked.length === 0) return null;
   return { ...question, pick: { ...question.pick, choices } };
@@ -412,8 +431,9 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   const settled = new Set(ctx.existingFoodIds);
   // New foods' ids, with the printed name each stands for: two products never share one.
   const claimed = new Map<string, string | undefined>();
+  const eaten = new Set([...catalog.values()].filter((e) => e.introduced).flatMap((e) => e.allergens));
   // Decided first: a food question whose guess is already in the meal still offers the other variants.
-  const reads = res.items.map((item) => ({ item, result: settleItem(item, res.transcript, catalog, claimed) }));
+  const reads = res.items.map((item) => ({ item, result: withSource(settleItem(item, res.transcript, catalog, claimed, eaten), item, ctx) }));
   const { units, repeated } = ctx.stage
     ? sizePhotoItems(reads, catalog, ctx.stage)
     : { units: reads.map((r) => [r.result]), repeated: false };
@@ -428,10 +448,14 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
     if (fresh.length > room) hints.add('overflow');
     const admitted = fresh.slice(0, room);
     if (admitted.length === 0) continue;
+    // A pack's rows first, then what it still asks: drawn after them, a food asked apart from its
+    // pack stays under the pack's line, wherever the label printed it. A lone item is alone.
     for (const result of admitted) {
       if (result.kind === 'row') ready.push(result.row);
-      else asked.push(result.question);
       if (result.settles !== null) settled.add(result.settles);
+    }
+    for (const result of admitted) {
+      if (result.kind === 'question') asked.push({ ...result.question, afterRows: ready.length });
     }
     // A food said explicitly, even later, leaves the choices of every question asked so far.
     const open = asked.map((question) => withoutSettled(question, settled)).filter((q) => q !== null);

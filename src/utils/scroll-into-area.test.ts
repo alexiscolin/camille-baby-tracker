@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { scrollIntoArea } from './scroll-into-area';
+import { revealDelta, scrollIntoArea } from './scroll-into-area';
 
 /** An element whose box on screen is `top`–`bottom` (jsdom lays nothing out). */
 function boxed(top: number, bottom: number): HTMLElement {
@@ -24,28 +24,28 @@ describe('scrollIntoArea', () => {
 
   it('should leave a card already in view where it is', () => {
     scrollIntoArea(boxed(200, 400), area(), 'nearest');
-    expect(scrollBy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
   });
 
   it('should lift a card cut by the bottom until it clears the edge by 16 px', () => {
     scrollIntoArea(boxed(600, 800), area(), 'nearest');
-    expect(scrollBy).toHaveBeenCalledWith({ top: 116, behavior: 'smooth' });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 116, behavior: 'auto' });
   });
 
   it('should bring down a card cut by the top until it clears the edge by 16 px', () => {
     scrollIntoArea(boxed(50, 250), area(), 'nearest');
-    expect(scrollBy).toHaveBeenCalledWith({ top: -66, behavior: 'smooth' });
+    expect(scrollBy).toHaveBeenCalledWith({ top: -66, behavior: 'auto' });
   });
 
   // Its header first: what the parent reads, and taps to close it.
   it('should align a card taller than the area by its top', () => {
     scrollIntoArea(boxed(500, 1300), area(), 'nearest');
-    expect(scrollBy).toHaveBeenCalledWith({ top: 384, behavior: 'smooth' });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 384, behavior: 'auto' });
   });
 
   it('should centre a card in the area', () => {
     scrollIntoArea(boxed(800, 900), area(), 'center');
-    expect(scrollBy).toHaveBeenCalledWith({ top: 450, behavior: 'smooth' });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 450, behavior: 'auto' });
   });
 
   // The content moves under the finger: what lands there is held a moment (see holdTaps).
@@ -82,9 +82,34 @@ describe('scrollIntoArea', () => {
     });
   });
 
-  it('should jump when the system asks for less motion', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+  // A glide still running past the hold carried what lay between under the finger: every reveal
+  // jumps, so the hold runs from where it stopped.
+  it('should jump, never glide, whatever the system asks', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
     scrollIntoArea(boxed(600, 800), area(), 'nearest');
     expect(scrollBy).toHaveBeenCalledWith({ top: 116, behavior: 'auto' });
+  });
+});
+
+describe('revealDelta', () => {
+  const rect = (top: number, bottom: number) => boxed(top, bottom).getBoundingClientRect();
+  // The area shows 100 to 700: 116 to 684 clear of its edges.
+  const box = rect(100, 700);
+
+  it('should not move for a part in view already', () => {
+    expect(revealDelta(rect(300, 400), rect(200, 240), box)).toBe(0);
+  });
+
+  it('should bring a part cut by the bottom into view, only as far as needed', () => {
+    expect(revealDelta(rect(600, 720), rect(400, 440), box)).toBe(36);
+  });
+
+  // The food's name stays on screen: what is still cut below, the parent scrolls to.
+  it('should stop where the header would leave the view, the part left cut', () => {
+    expect(revealDelta(rect(650, 900), rect(200, 240), box)).toBe(84);
+  });
+
+  it('should not move a header already at the top', () => {
+    expect(revealDelta(rect(650, 900), rect(110, 150), box)).toBe(0);
   });
 });

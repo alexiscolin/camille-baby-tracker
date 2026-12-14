@@ -475,6 +475,12 @@
   font-size: var(--font-size-sm);
 }
 
+/* A dictated name the list does not have yet, said after it: quieter than the name it qualifies. */
+.notInList {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
 /* A food she has never had, said on its own row, after its name; the open card's advice says what
    to do. The strong green: --color-meal on --color-meal-bg is 2.1:1. */
 .firstTimeTag {
@@ -487,11 +493,19 @@
   white-space: nowrap;
 }
 
+/* The meal's one list: rows, a photo's lines and open questions, in the order they came. Open rows
+   are cards: they need the air the question cards and photo lines have. */
 .itemList {
   display: flex;
   flex-direction: column;
-  /* Open rows are cards: they need the air the question cards and photo lines have. */
   gap: var(--space-sm);
+}
+
+/* What a photo line's « ≈ » means, said once above the list while any line is an estimate. */
+.linesLegend {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 /* An open row is a card: dashed while it still asks "how much?" and blocks Save, as a dictation
@@ -596,11 +610,29 @@
   text-align: left;
 }
 
+/* One line, cut short when it does not fit: an answer changes it (« amount not known · Ate it all »
+   to « 1 tsp · Ate it all »), and a line more or less would move the card's own controls under the
+   finger, inside the hold. The whole of it is still said with the header. */
 .itemAmount {
   margin-left: auto;
+  overflow: hidden;
   color: var(--color-text-secondary);
   font-weight: 400;
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The pack a food was read from and asked apart from, on its own line under the name, in a bar as
+   on a card: one line, cut short as the summary is, the header keeps its height. */
+.partOf {
+  flex-basis: 100%;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The name and its « First time » tag: the tag wraps under the name's start, never indented. */
@@ -618,6 +650,61 @@
   flex-direction: column;
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md) var(--space-md);
+}
+
+/* The words a dictated or photographed food was heard or read as, under its name: what to check
+   it heard right. Said as its question card said them (one style), indented as the card's content. */
+.heard {
+  composes: heard from './VoiceQuestionCard.module.css';
+  padding: 0 var(--space-md);
+}
+
+/* The foods its question offered, wrapping: a label such as « Something else: add “Egg” » is long. */
+.variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+/* As an amount chip: 44 px, the one picked in meal green with its strong ring, the text in the text colour. */
+.variant {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-full);
+  background: var(--color-border-light);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.variant[aria-pressed='true'] {
+  background: var(--color-meal-bg);
+  box-shadow: inset 0 0 0 2px var(--color-meal-strong);
+  font-weight: 600;
+}
+
+/* Already a row of its own in the meal: there, not here. */
+.variant:disabled {
+  color: var(--color-text-muted);
+  opacity: 0.6;
+}
+
+/* Why a dimmed variant is not offered, under the variants, as quiet as a hint. */
+.variantNote {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+@media (hover: hover) {
+  .variant:not(:disabled):hover {
+    background: var(--color-meal-bg);
+  }
 }
 
 .disclosureBtn {

@@ -23,7 +23,11 @@ function lineRow(food: FoodChoice, scale: MealScale, heard: Acceptance | null, u
   return { kind: 'row', settles: lineKey(food.foodId, scale), row };
 }
 
-/** A pack's rows sized from one container: an amount question becomes its row, a food question's choices carry it. */
+/**
+ * A pack's rows sized from one container: an amount question becomes its row, a food question's
+ * choices carry it. A food still asked (never estimated: a first allergen introduction) says which
+ * pack it is in, where the parent reads it apart from the pack's line.
+ */
 function sizePack(group: ReadItem[], catalog: Map<string, CatalogEntry>, stage: WeaningStage): Settled[] {
   const name = group[0].item.pack!;
   const content = group.find((r) => r.item.packContent)?.item.packContent ?? null;
@@ -38,9 +42,11 @@ function sizePack(group: ReadItem[], catalog: Map<string, CatalogEntry>, stage: 
   return group.map(({ item, result }, i) => {
     const scale: MealScale = { one: grams[i], steps: container.units ? 'count' : 'fraction', estimated: true, pack };
     if (result.kind !== 'question') return result;
-    const { question } = result;
-    if (question.food) return estimable(question.food.foodId, catalog) ? lineRow(question.food, scale, item.acceptance) : result;
-    if (!question.pick) return result;
+    const question = { ...result.question, pack: { key: pack.key, name } };
+    if (question.food) {
+      return estimable(question.food.foodId, catalog) ? lineRow(question.food, scale, item.acceptance) : { ...result, question };
+    }
+    if (!question.pick) return { ...result, question };
     const choices = question.pick.choices.map((c) => (!c.isNew && estimable(c.foodId, catalog) ? { ...c, scale } : c));
     return { ...result, question: { ...question, pick: { ...question.pick, choices } } };
   });

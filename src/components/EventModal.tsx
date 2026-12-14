@@ -24,12 +24,13 @@ import { MealFields } from './EventModal/MealFields';
 import { buildReactionPayload, markFirstTry, isRefusedOnly, DEFAULT_GRAMS_PER_TSP } from '../utils/meal-nutrition';
 import { slotForTime } from '../utils/meal-slot';
 import { timeToMinutes } from '../utils/time';
-import { answerQuestion } from '../utils/voice-meal-questions';
-import { joinLine } from '../utils/photo-lines';
+import { answerQuestion, splitAsked } from '../utils/voice-meal-questions';
+import { asTheirPacks, isRefusedPack, joinLine } from '../utils/photo-lines';
+import { inListOrder, placeDraft } from '../utils/meal-order';
 import { ring } from '../utils/ring';
 import { scrollIntoArea } from '../utils/scroll-into-area';
 import { MAX_MEAL_ITEMS, MAX_FOOD_NAME_LENGTH, MEAL_SLOT_LABELS } from '../types/food';
-import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction } from '../types/food';
+import type { Food, MealEvent, MealItem, MealSlot, ProductLabel, Reaction, StoredMealItem } from '../types/food';
 import type { VoiceAnswer, VoiceDraft, VoiceQuestion } from '../types/voice-meal';
 import type { EventType, FeedingType, BabyEvent, FeedingEvent, PoopEvent, MedicationEvent } from '../types/events';
 import { getTimeString, addMinutesToTime, computeDurationMinutes } from '../utils/time';
@@ -199,7 +200,9 @@ export function EventModal(props: EventModalProps) {
   const slotPicked = useRef(source?.type === 'meal');
   /** The rows as the form opened them: a stored meal's are told from the parent's changes by identity (see unitsChecked). */
   const [openedItems] = useState<MealItem[]>(() => {
-    if (source?.type !== 'meal') return mode === 'add' ? props.initialItems ?? [] : [];
+    // Each row's place in the meal's one list: the order it was saved, or handed in, in.
+    const placed = (rows: MealItem[]) => rows.map((row, seq) => ({ ...row, seq }));
+    if (source?.type !== 'meal') return mode === 'add' ? placed(props.initialItems ?? []) : [];
     const items = (source as MealEvent).items;
     // On a copy the stored flag is about the original serving. Dropped so the
     // "new food" hint is re-derived from the catalog, which by now has the food.
@@ -208,14 +211,26 @@ export function EventModal(props: EventModalProps) {
       delete copy.firstTry;
       return copy;
     });
-    return kept.map(askPlaceholderUnit);
+    return placed(kept.map(askPlaceholderUnit));
   });
   const [mealItems, setMealItems] = useState<MealItem[]>(openedItems);
+  /** The next free place in the meal's one list (see MealItem.seq): every row and question takes the next one as it comes. */
+  const nextSeq = useRef(openedItems.length);
+  /** Rows the meal fields added (a food picked) take their place as they come. */
+  const placeNew = (rows: MealItem[]) => rows.map((row) => (row.seq === undefined ? { ...row, seq: nextSeq.current++ } : row));
   const [reaction, setReaction] = useState<Reaction | undefined>(
     editEvent?.type === 'meal' ? (editEvent as MealEvent).reaction : undefined,
   );
   /** Foods a dictation could not settle. Form state only: never saved, and Save waits for them. */
   const [voiceQuestions, setVoiceQuestions] = useState<VoiceQuestion[]>([]);
+  // A refused pack's foods asked apart wait for nothing: she ate none of it, and Save records none of
+  // them. Eaten again, the pack's questions are asked again.
+  const askedQuestions = voiceQuestions.filter((q) => !isRefusedPack(q.pack, mealItems));
+  /**
+   * A pack's food asked apart was only ever the pack's: its questions go with its line, as its rows
+   * do (removeLine), never a first allergen confirmed later for a pack not eaten.
+   */
+  const handlePackRemoved = (packKey: string) => setVoiceQuestions((questions) => questions.filter((q) => q.pack?.key !== packKey));
   /** Set once a dictation named another day, or one it could not tell: the parent must see it. */
   const [showDayField, setShowDayField] = useState(false);
   /** A dictation is recording or analysing: saving now would leave its foods behind. */
@@ -231,10 +246,8 @@ export function EventModal(props: EventModalProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const saveInFlight = useRef(false);
-  const saveBtnRef = useRef<HTMLButtonElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const focusSaveNext = useRef(false);
 
   // Only meals need the catalog; passing undefined keeps the listener closed
   // for every other event type.
@@ -314,24 +327,25 @@ export function EventModal(props: EventModalProps) {
     };
   }, [onClose]);
 
-  // Answering or removing the last question takes the tapped button away with it: hand focus to
-  // Save, the next step, rather than letting it fall back to the page.
-  useEffect(() => {
-    if (!focusSaveNext.current) return;
-    focusSaveNext.current = false;
-    if (voiceQuestions.length === 0) saveBtnRef.current?.focus();
-  }, [voiceQuestions]);
-
   // The error line sits at the end of the form, which the parent tapping Save may have scrolled
   // away from: brought into view as it is set, the form scrolling alone.
   useEffect(() => {
     if (error && errorRef.current && scrollAreaRef.current) scrollIntoArea(errorRef.current, scrollAreaRef.current, 'nearest');
   }, [error]);
 
-  /** Ready rows join the meal, questions wait under them; day, slot and time only move a new entry. */
+  /**
+   * Ready rows join the meal, questions wait among them in the order their foods were said; day,
+   * slot and time only move a new entry.
+   */
   function handleVoiceDraft(draft: VoiceDraft) {
-    setMealItems((items) => [...items, ...draft.ready]);
-    setVoiceQuestions((questions) => [...questions, ...draft.questions]);
+    const placed = placeDraft(draft, nextSeq.current);
+    nextSeq.current = placed.next;
+    // A food already settled asks how much on its own row, as a food typed in does.
+    const { rows, picks } = splitAsked(placed.questions);
+    // A food typed in while the words were analysed is not added twice (as an answer, below). A jar's
+    // foods read apart are answered as its card shows it, before anything reads the jar.
+    setMealItems((items) => rows.reduce(joinLine, asTheirPacks([...items, ...placed.ready])));
+    setVoiceQuestions((questions) => [...questions, ...picks]);
     if (!allowSlotTime) return;
     if (draft.mealSlot) {
       slotPicked.current = true;
@@ -360,15 +374,15 @@ export function EventModal(props: EventModalProps) {
     const question = voiceQuestions.find((q) => q.id === id);
     if (!question) return;
     const { done, next } = answerQuestion(question, answer);
+    // A choice the question does not offer (a stale tap) changes nothing: it is the question as it was.
+    if (next) return;
     if (done) {
       // The food may have been typed in by hand while its question was open: never a second row.
-      // A pack's food joins its line as the line stands now.
-      setMealItems((items) => joinLine(items, done));
+      // A pack's food joins its line as the line stands now. It takes the question's place.
+      const row = { ...done, seq: question.seq ?? nextSeq.current++ };
+      setMealItems((items) => joinLine(items, row));
     }
-    setVoiceQuestions((questions) => (next
-      ? questions.map((q) => (q.id === id ? next : q))
-      : questions.filter((q) => q.id !== id)));
-    focusSaveNext.current = true; // acted on only if this leaves no question open
+    setVoiceQuestions((questions) => questions.filter((q) => q.id !== id));
   }
 
   function handleFeedingTypeChange(ft: FeedingType) {
@@ -408,7 +422,7 @@ export function EventModal(props: EventModalProps) {
    */
   async function prepareMeal(eventDate: Date) {
     // Save goes to an open one instead (handleSave); an unanswered food must never be dropped silently.
-    if (voiceQuestions.length > 0) {
+    if (askedQuestions.length > 0) {
       setError('Answer the open questions first');
       return null;
     }
@@ -417,7 +431,8 @@ export function EventModal(props: EventModalProps) {
       setError('Say how much of each food first');
       return null;
     }
-    const items = itemsWithFirstTry.slice(0, MAX_MEAL_ITEMS);
+    // Saved as its list draws it: reopened, it reads in the order it was seen.
+    const items = inListOrder(itemsWithFirstTry).slice(0, MAX_MEAL_ITEMS);
     if (items.length === 0) {
       setError('Add at least one food');
       return null;
@@ -464,7 +479,8 @@ export function EventModal(props: EventModalProps) {
     }
 
     const stamp = Timestamp.fromDate(eventDate);
-    const payloadItems: MealItem[] = items.map((i) => {
+    // Typed on the row itself: a field kept in memory (heard, partOf…) is refused here, never saved.
+    const payloadItems = items.map((i): StoredMealItem => {
       // A food never given an amount (refused, or "not sure") records none: a placeholder unit never carries one.
       const noAmount = i.amountUnknown || i.amountOpen || i.unitOpen;
       return {
@@ -577,7 +593,7 @@ export function EventModal(props: EventModalProps) {
     if (openQuestions > 0) {
       // A row of a photo's line, or a question with nothing to show, has no card to go to: say why.
       const shown = showFirstOpen(scrollAreaRef.current);
-      setError(shown ? '' : voiceQuestions.length > 0 ? 'Answer the open questions first' : 'Say how much of each food first');
+      setError(shown ? '' : askedQuestions.length > 0 ? 'Answer the open questions first' : 'Say how much of each food first');
       return;
     }
     saveInFlight.current = true;
@@ -809,7 +825,7 @@ export function EventModal(props: EventModalProps) {
     : mode === 'edit' ? `Edit ${MEAL_SLOT_LABELS[mealSlot].toLowerCase()}` : 'Log a meal';
   // Open dictation questions and rows still asking "how much?": both block Save the same way.
   const openAmounts = selectedType === 'meal' ? mealItems.filter(isUnanswered).length : 0;
-  const openQuestions = selectedType === 'meal' ? voiceQuestions.length + openAmounts : 0;
+  const openQuestions = selectedType === 'meal' ? askedQuestions.length + openAmounts : 0;
   const dictating = selectedType === 'meal' && voiceBusy !== null;
   // Save blocked for a reason its label names: keep that label readable.
   const saveBlocked = !saving && (dictating || openQuestions > 0);
@@ -948,12 +964,13 @@ export function EventModal(props: EventModalProps) {
                   mealSlot={mealSlot}
                   onMealSlotChange={handleMealSlotChange}
                   items={itemsWithFirstTry}
-                  onItemsChange={setMealItems}
+                  onItemsChange={(next) => setMealItems(placeNew(next))}
                   foods={foods}
                   reaction={reaction}
                   onReactionChange={setReaction}
                   questions={voiceQuestions}
                   onAnswerQuestion={handleAnswerQuestion}
+                  onPackRemoved={handlePackRemoved}
                   onVoiceDraft={handleVoiceDraft}
                   onVoiceBusyChange={(busy, kind) => setVoiceBusy(busy ? kind ?? 'voice' : null)}
                   ageMonths={mealAgeMonths}
@@ -1020,7 +1037,6 @@ export function EventModal(props: EventModalProps) {
         {selectedType && (
           <div className={`${styles.actions} ${styles.stickyActions}`}>
             <button
-              ref={saveBtnRef}
               className={saveBlocked ? `${styles.saveBtn} ${styles.saveBtnBlocked}` : styles.saveBtn}
               onClick={handleSave}
               // Waiting for an answer, Save looks blocked but is a plain button (never announced as

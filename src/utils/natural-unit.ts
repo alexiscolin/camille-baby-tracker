@@ -28,11 +28,14 @@ export function newMealItem(food: { id: string; name: string; unit?: NaturalUnit
 }
 
 /**
- * A row still waiting for its answer. A refused row needs none (nothing was eaten), nor does one
- * the parent is not sure of: its unit may stay unknown (`unitOpen`), asked first if it is reopened.
+ * A row still waiting for its answer. A refused row needs none (nothing was eaten), unless the
+ * refusal was only heard (`refusalHeard`), nor does one the parent is not sure of: its unit may stay
+ * unknown (`unitOpen`), asked first if it is reopened.
  */
 export function isUnanswered(item: MealItem): boolean {
-  return (item.amountOpen === true || item.unitOpen === true) && item.acceptance !== 'refused' && item.amountUnknown !== true;
+  return (item.amountOpen === true || item.unitOpen === true)
+    && (item.acceptance !== 'refused' || item.refusalHeard === true)
+    && item.amountUnknown !== true;
 }
 
 /** A food's natural unit, only when it has one: no key is ever undefined. */
