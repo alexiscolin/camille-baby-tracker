@@ -2174,6 +2174,12 @@ describe('MealFields', () => {
       expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).toHaveTextContent('in the photo « たまご »');
     });
 
+    // Typed with « Type instead », never heard: its row says so, as its question did.
+    it('should say its words were typed', () => {
+      render(<MealFields {...base} items={[eggRow({ heard: 'たまご', heardIn: 'typed' })]} />);
+      expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).toHaveTextContent('typed « たまご »');
+    });
+
     it('should say the words heard and offer its variants, the one picked pressed', () => {
       render(<MealFields {...base} items={[eggRow()]} />);
       const row = screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' });

@@ -1859,6 +1859,7 @@ describe('toVoiceDraft for photos', () => {
       const seen = toVoiceDraft(res({ items: [inPouch('鶏肉', 'chicken-mince-cooked'), plate] }), lines());
       expect(seen.questions.map((q) => [q.heard, q.heardIn])).toEqual([['鶏肉', 'label'], ['卵黄', 'photo']]);
       expect(toVoiceDraft(res({ items: [plate] }), ctx()).questions[0].heardIn).toBe('voice');
+      expect(toVoiceDraft(res({ items: [plate] }), ctx({ fromText: true })).questions[0].heardIn).toBe('typed');
     });
 
     // The form draws it under its pack's line, whatever its place on the label.

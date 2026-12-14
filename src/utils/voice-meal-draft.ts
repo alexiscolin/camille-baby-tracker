@@ -387,11 +387,12 @@ function settleItem(
 
 /**
  * A question says where its words came from: a pack's food or a product, read on its label; any
- * other food of a photo, seen in it (an egg on a plate); else said.
+ * other food of a photo, seen in it (an egg on a plate); a description typed with « Type instead »,
+ * typed; else said.
  */
 function withSource(result: Settled, item: VoiceMealResponseItem, ctx: DraftContext): Settled {
   if (result.kind !== 'question') return result;
-  const heardIn: WordsSource = !ctx.fromPhotos ? 'voice' : item.pack || item.product ? 'label' : 'photo';
+  const heardIn: WordsSource = ctx.fromPhotos ? (item.pack || item.product ? 'label' : 'photo') : ctx.fromText ? 'typed' : 'voice';
   return { ...result, question: { ...result.question, heardIn } };
 }
 

@@ -199,10 +199,11 @@ export interface MealItem {
 }
 
 /**
- * Where a food's words came from: printed on a pack's label, seen in a photo (an egg on a plate), or
- * said. The form says which before the words: a photo's words were never heard.
+ * Where a food's words came from: printed on a pack's label, seen in a photo (an egg on a plate),
+ * typed with « Type instead », or said. The form says which before the words: a photo's words, or a
+ * typed description's, were never heard.
  */
-export type WordsSource = 'label' | 'photo' | 'voice';
+export type WordsSource = 'label' | 'photo' | 'typed' | 'voice';
 
 /** The fields a row keeps in memory only, to ask and draw it while the meal is edited (see each). */
 type InMemoryMealFields =

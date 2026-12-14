@@ -74,7 +74,7 @@ export function firstAllergenWords(q: Pick<VoiceQuestion, 'firstAllergens'>): st
  * What a question asks about, as a title the parent recognises: the allergen it would be a first
  * of (« Chicken »: the pack's label says 鶏肉), else the words heard or read.
  */
-const WORDS_FROM: Record<WordsSource, string> = { label: 'on the label', photo: 'in the photo', voice: 'heard' };
+const WORDS_FROM: Record<WordsSource, string> = { label: 'on the label', photo: 'in the photo', typed: 'typed', voice: 'heard' };
 
 /**
  * What a food's words are said after: where they came from (see VoiceQuestion.heardIn). Not
