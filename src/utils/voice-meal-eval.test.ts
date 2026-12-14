@@ -4,8 +4,9 @@ import {
   parsePhotoEvalExpectations, scoreEvalCase, summarizeEval,
 } from './voice-meal-eval';
 import type { EvalCaseScore, EvalExpectation, PhotoEvalExpectation } from './voice-meal-eval';
-import type { CatalogEntry, VoiceDraft, VoiceMealResponse, VoiceQuestion } from '../types/voice-meal';
-import type { MealItem, ProductLabel } from '../types/food';
+import type { CatalogEntry, VoiceDraft, VoiceMealResponse, VoiceMealResponseItem, VoiceQuestion } from '../types/voice-meal';
+import type { Acceptance, MealItem, ProductLabel } from '../types/food';
+import { toVoiceDraft } from './voice-meal-draft';
 
 const catalog: CatalogEntry[] = [
   { id: 'okayu-7x', name: 'Okayu 7:1', usageCount: 0, introduced: false, allergens: [] },
@@ -35,6 +36,10 @@ const draft = (ready: MealItem[], questions: VoiceQuestion[] = []): VoiceDraft =
 const response = (extra: Partial<VoiceMealResponse> = {}): VoiceMealResponse => ({
   transcript: '', mealSlot: null, time: null, daysAgo: null, weekday: null, dayOfMonth: null, month: null,
   dayVague: false, multipleMeals: false, mentionsReaction: false, items: [], ...extra,
+});
+/** A food as the model said it: what she ate of it, or nothing said. */
+const said = (foodId: string, acceptance: Acceptance | null, extra: Partial<VoiceMealResponseItem> = {}): VoiceMealResponseItem => ({
+  heard: foodId, foodId, newFoodName: null, alternatives: [], quantity: null, unit: null, acceptance, foodUnit: null, pieceName: null, ...extra,
 });
 const expectation = (items: EvalExpectation['items'], extra: Partial<EvalExpectation> = {}): EvalExpectation => ({
   file: 'a.m4a', items, ...extra,
@@ -88,7 +93,7 @@ describe('scoreEvalCase', () => {
   it('should count an expected amount behind a how-much question as a wrong amount', () => {
     const s = scoreEvalCase(
       expectation([{ foodId: 'carrot-boiled', quantity: 2, unit: 'tsp', acceptance: 'all' }]),
-      response(),
+      response({ items: [said('carrot-boiled', 'all')] }),
       draft([], [amountQuestion('carrot-boiled', { acceptance: 'all' })]),
       catalog,
     );
@@ -121,11 +126,25 @@ describe('scoreEvalCase', () => {
         { foodId: 'carrot-boiled', quantity: 2, unit: 'tsp', acceptance: 'all' },
         { foodId: 'okayu-5x', quantity: 1, unit: 'g', acceptance: 'half' },
       ]),
-      response(),
+      response({ items: [said('carrot-boiled', 'most'), said('okayu-7x', 'half')] }),
       draft([row('carrot-boiled', { quantity: 2, unit: 'tsp', acceptance: 'most' }), row('okayu-7x', { quantity: 1, unit: 'g', acceptance: 'half' })]),
       catalog,
     );
     expect(s).toMatchObject({ amountRight: 1, amountTotal: 1, acceptanceRight: 0, acceptanceTotal: 1 });
+  });
+
+  // The draft fills every row the model said nothing of with « all » (D1): read from the draft, a
+  // model that never says what she ate scored 100 % on every « ate it all » case (regression audit, R2).
+  it('should score what she ate from the model\'s answer, never the draft\'s default', () => {
+    const res = response({ items: [said('carrot-boiled', null, { quantity: 2, unit: 'tsp' })] });
+    const now = new Date(2026, 3, 1, 12, 0);
+    const filled = toVoiceDraft(res, { catalog, existingFoodIds: [], capacity: 12, allowSlotTime: true, formDay: '2026-04-01', formTime: '12:00', now, saidAt: now });
+    expect(filled.ready).toEqual([expect.objectContaining({ foodId: 'carrot-boiled', acceptance: 'all' })]);
+    expect(scoreEvalCase(expectation([{ foodId: 'carrot-boiled', acceptance: 'all' }]), res, filled, catalog))
+      .toMatchObject({ correct: 1, acceptanceRight: 0, acceptanceTotal: 1 });
+    const told = response({ items: [said('carrot-boiled', 'all', { quantity: 2, unit: 'tsp' })] });
+    expect(scoreEvalCase(expectation([{ foodId: 'carrot-boiled', acceptance: 'all' }]), told, filled, catalog))
+      .toMatchObject({ acceptanceRight: 1, acceptanceTotal: 1 });
   });
 
   it('should treat a wrong unit as a wrong amount', () => {

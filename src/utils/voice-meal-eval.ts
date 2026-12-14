@@ -106,11 +106,11 @@ const sameAllergens = (a: readonly Allergen[], b: readonly Allergen[]) =>
   a.length === b.length && a.every((x) => b.includes(x));
 
 /** A food the draft fills without asking which one: a ready row, or the food behind a « how much? » question. */
-interface FilledFood { foodId: string; quantity?: number; unit?: FoodUnit; acceptance?: Acceptance }
+interface FilledFood { foodId: string; quantity?: number; unit?: FoodUnit }
 
 function filledFoods(draft: VoiceDraft): FilledFood[] {
   const settledByQuestion = draft.questions.flatMap((q): FilledFood[] => (q.food && !q.pick
-    ? [{ foodId: q.food.foodId, acceptance: q.acceptance }]
+    ? [{ foodId: q.food.foodId }]
     : []));
   return [...draft.ready, ...settledByQuestion];
 }
@@ -131,7 +131,8 @@ function isVariant(filledId: string, item: ExpectedItem, catalog: CatalogEntry[]
  * order: an exact filled food, then a filled food listed as its variant (variant miss),
  * then any other filled food (wrong food), then a question that offers it (asked),
  * else missed. Filled foods nothing expected accounts for are extra. Amount and
- * acceptance are scored on exactly matched foods only.
+ * acceptance are scored on exactly matched foods only; acceptance as the model said it, the
+ * draft's rows defaulting to « all ».
  */
 export function scoreEvalCase(
   expected: ScoredExpectation,
@@ -167,7 +168,9 @@ export function scoreEvalCase(
     }
     if (item.acceptance !== undefined) {
       score.acceptanceTotal++;
-      if (r.acceptance === item.acceptance) score.acceptanceRight++;
+      // What the model said she ate: the draft fills a row it said nothing of with « all » (D1).
+      const said = res.items.find((i) => i.foodId === item.foodId);
+      if (said?.acceptance === item.acceptance) score.acceptanceRight++;
     }
   }
 
