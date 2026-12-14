@@ -688,10 +688,10 @@ export function MealFields({
                 {...(gramsPerPiece !== undefined ? { gramsPerPiece } : {})}
                 {...(pieceName ? { pieceName } : {})}
                 onAmount={(quantity) => answer({ quantity, amountOpen: undefined, remembered: undefined, amountUnknown: undefined })}
-                // The parent's unit overrides the one the model gave: it is never taught to the food after this.
-                onUnit={(unit) => answer({
-                  unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined, foodUnit: undefined, pieceName: undefined,
-                })}
+                // The parent's unit overrides the one the model gave, which stays on the row: the switch
+                // never changes under the thumb, and the model's unit picked back is the food's again,
+                // its noun with it. Taught only while it is the row's unit (see ownFieldUpdates).
+                onUnit={(unit) => answer({ unit, quantity: 0, amountOpen: true, unitOpen: undefined, remembered: undefined })}
                 // The unit stays asked when unknown: its placeholder is never saved as the food's unit.
                 onNotSure={() => answer({ quantity: 0, amountUnknown: true, amountOpen: undefined, remembered: undefined })}
               />

@@ -1900,6 +1900,17 @@ describe('EventModal — dictating a meal', () => {
         expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
       });
 
+      // Switched away and back, the model's unit is the food's again: taught, even when not sure how much.
+      it('should teach the model\'s unit when the parent picks it back, even when not sure', async () => {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        await addRiceCakesInPieces(user);
+        await user.click(within(within(askingRow()).getByRole('group', { name: 'Unit' })).getByRole('button', { name: 'tsp' }));
+        await user.click(within(askingRow()).getByRole('button', { name: 'Not sure' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+        expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'rice-cakes', unit: 'tsp' }));
+      });
+
       // The seed's unit is the food's own, as on a strawberry typed in: never the model's ml.
       it('should ask a seed food in its own unit, never the one the model said', () => {
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
@@ -1927,6 +1938,20 @@ describe('EventModal — dictating a meal', () => {
       // Not sure teaches no unit (PR A): neither the model's pieces nor the spoons switched to.
       expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('unit');
       expect(mockUpsertFood.mock.calls[0][1]).not.toHaveProperty('pieceName');
+    });
+
+    // Picked back, the model's unit is the food's again, its noun with it: « 2 biscuits », never « 2 pieces » for ever after.
+    it('should keep the model unit and noun when the parent picks it back', async () => {
+      const user = userEvent.setup();
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+      addOatBiscuits();
+      const units = () => within(within(askingRow()).getByRole('group', { name: 'Unit' }));
+      await user.click(units().getByRole('button', { name: 'tsp' }));
+      await user.click(units().getByRole('button', { name: 'biscuits' }));
+      await user.click(within(askingRow()).getByRole('button', { name: '2' }));
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(savedRows()).toEqual([{ foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 2, unit: 'piece', acceptance: 'all' }]);
+      expect(mockUpsertFood).toHaveBeenCalledWith('fam-1', expect.objectContaining({ id: 'oat-biscuits', unit: 'piece', pieceName: BISCUIT }));
     });
 
     it('should teach a family food with no unit yet its unit and noun, even when not sure how much', async () => {

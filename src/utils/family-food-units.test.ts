@@ -98,9 +98,17 @@ describe('ownFieldUpdates', () => {
         .toEqual({ unit: 'piece', pieceName: BISCUIT });
     });
 
+    // Asked in the unit the model said, as the draft asks it.
     it('should teach a spooned or poured food its unit and no noun', () => {
-      expect(ownFieldUpdates([row({ quantity: 0, amountUnknown: true, foodUnit: 'tsp' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'tsp' });
-      expect(ownFieldUpdates([row({ quantity: 0, amountUnknown: true, foodUnit: 'ml' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'ml' });
+      expect(ownFieldUpdates([row({ quantity: 0, unit: 'tsp', amountUnknown: true, foodUnit: 'tsp' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'tsp' });
+      expect(ownFieldUpdates([row({ quantity: 0, unit: 'ml', amountUnknown: true, foodUnit: 'ml' })], new Map()).get('oat-biscuit')).toEqual({ unit: 'ml' });
+    });
+
+    // The row keeps what the model said (its switch never changes under the thumb): another way of
+    // giving it, picked by the parent, overrides it; picked back, it holds again.
+    it('should teach none of the model\'s once the parent switched to another natural unit', () => {
+      expect(ownFieldUpdates([told({ quantity: 0, unit: 'tsp', amountUnknown: true })], new Map()).size).toBe(0);
+      expect(ownFieldUpdates([told({ quantity: 0, unit: 'piece', amountUnknown: true })], new Map()).get('oat-biscuit')).toEqual({ unit: 'piece', pieceName: BISCUIT });
     });
 
     it('should teach the unit alone when the model gave no noun', () => {

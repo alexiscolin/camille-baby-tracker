@@ -2133,6 +2133,27 @@ describe('MealFields', () => {
       render(<MealFields {...base} items={[{ foodId: 'oat-drink', name: 'Oat drink', quantity: 50, unit: 'ml', foodUnit: 'ml' }]} />);
       expect(unitOptions('Oat drink')).toEqual(['tsp', 'g', 'ml']);
     });
+
+    // A unit picked dropped what the model said: the switch changed under the thumb, « biscuits »
+    // turning into « ml », offered for a food the model counts, and picked back the noun was lost.
+    it('should keep the same segments before and after a unit is picked, the model\'s noun kept', async () => {
+      const user = userEvent.setup();
+      const onItems = vi.fn();
+      const BISCUIT = { one: 'biscuit', other: 'biscuits' };
+      const biscuits: MealItem = {
+        foodId: 'oat-biscuits', name: 'Oat biscuits', quantity: 0, unit: 'piece', amountOpen: true, acceptance: 'all',
+        heard: 'des biscuits', foodUnit: 'piece', pieceName: BISCUIT,
+      };
+      render(<KeptMeal initial={[biscuits]} onItems={onItems} mealFoods={[]} />);
+      const units = () => within(within(screen.getByRole('group', { name: 'Oat biscuits Served' })).getByRole('group', { name: 'Unit' }));
+      const segments = () => units().getAllByRole('button').map((b) => b.textContent);
+      expect(segments()).toEqual(['tsp', 'g', 'biscuits']);
+      await user.click(units().getByRole('button', { name: 'tsp' }));
+      expect(segments()).toEqual(['tsp', 'g', 'biscuits']);
+      await user.click(units().getByRole('button', { name: 'biscuits' }));
+      expect(segments()).toEqual(['tsp', 'g', 'biscuits']);
+      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ unit: 'piece', foodUnit: 'piece', pieceName: BISCUIT })]);
+    });
   });
 
   // A piece of a product with no piece weight on its pack would weigh a guess: never offered.

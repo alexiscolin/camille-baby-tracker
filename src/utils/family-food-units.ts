@@ -25,7 +25,8 @@ const naturalUnitOf = (row: MealItem): NaturalUnit | undefined =>
  * open, unknown, refused or photo row may carry a placeholder unit nobody chose, and an old row
  * kept as it was may hold a unit the old default invented. The parent's own amount wins.
  * Else from the row's `foodUnit`: how the model or a label said the food is given, a statement
- * about the food rather than an amount, so taught even when not sure how much or refused. It is in
+ * about the food rather than an amount, so taught even when not sure how much or refused, unless
+ * the parent switched the row to another natural unit (and not back): their unit wins. It is in
  * memory only: a row read back from a stored meal has none. The noun comes with it, when counted.
  *
  * A piece weight is typed on the row by the parent, so any row gives it.
@@ -42,7 +43,10 @@ export function ownFieldUpdates(
     const food = catalog.get(id);
     const first = (from: MealItem[]) => from.find((row) => row.foodId === id && hasRealAmount(row));
     const unitRow = first(told);
-    const given = rows.find((row) => row.foodId === id && row.foodUnit);
+    // The model's unit, unless the parent switched the row to another way of giving it (another
+    // natural unit). Grams say nothing about it: a photo's estimate, an amount said in grams.
+    const given = rows.find((row) => row.foodId === id && row.foodUnit
+      && (row.unit === row.foodUnit || naturalUnitOf(row) === undefined));
     const unit = food?.unit ? undefined : (unitRow ? naturalUnitOf(unitRow) : undefined) ?? given?.foodUnit;
     const pieceName = unit === 'piece' && given?.foodUnit === 'piece' ? given.pieceName : undefined;
     const weightRow = first(rows);
