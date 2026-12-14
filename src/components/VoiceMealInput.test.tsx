@@ -18,7 +18,7 @@ vi.mock('../hooks/useOnlineStatus', () => ({
   useOnlineStatus: () => mockUseOnlineStatus(),
 }));
 
-import { VoiceMealInput } from './VoiceMealInput';
+import { VoiceMealInput, type VoicePanel } from './VoiceMealInput';
 
 function voiceState(over: Partial<VoiceState> = {}): VoiceState {
   return {
@@ -46,7 +46,12 @@ function draft(over: Partial<VoiceDraft> = {}): VoiceDraft {
   return { transcript: '', ready: [], questions: [], hints: [], ...over };
 }
 
-type InputProps = { disabled?: boolean; onDraft?: (d: VoiceDraft) => void; onBusyChange?: (busy: boolean) => void };
+type InputProps = {
+  disabled?: boolean;
+  onDraft?: (d: VoiceDraft) => void;
+  onBusyChange?: (busy: boolean) => void;
+  onPanelChange?: (panel: VoicePanel) => void;
+};
 
 function renderInput(state: VoiceState, props: InputProps = {}) {
   mockUseVoiceMeal.mockReturnValue(state);
@@ -58,6 +63,7 @@ function renderInput(state: VoiceState, props: InputProps = {}) {
       context={context}
       onDraft={onDraft}
       onBusyChange={current.onBusyChange}
+      onPanelChange={current.onPanelChange}
     />
   );
   const view = render(input(props));
@@ -355,6 +361,33 @@ describe('VoiceMealInput', () => {
     rerenderWith(voiceState({ phase: 'analysing' }));
     unmount();
     expect(onBusyChange.mock.calls).toEqual([[true], [false], [true], [false]]);
+  });
+
+  // A new panel under the toolbar moves the Foods field and the meal below it, under the finger that
+  // was on Cancel, Stop or Retry: the form holds its taps from there (see MealFields).
+  it('should report what shows under the toolbar each time it changes, never as the form opens', () => {
+    const onPanelChange = vi.fn();
+    const { rerenderWith } = renderInput(voiceState(), { onPanelChange });
+    expect(onPanelChange).not.toHaveBeenCalled();
+
+    rerenderWith(voiceState({ phase: 'starting' }));
+    rerenderWith(voiceState({ phase: 'recording', elapsedMs: 1_000 }));
+    rerenderWith(voiceState({ phase: 'recording', elapsedMs: 2_000 })); // the time ticks: the same panel
+    rerenderWith(voiceState({ phase: 'analysing' }));
+    rerenderWith(voiceState({ phase: 'done', lastDraft: draft({ transcript: 'riz' }) }));
+    rerenderWith(voiceState({ phase: 'error', error: 'connection', canResend: true }));
+    rerenderWith(voiceState());
+    expect(onPanelChange.mock.calls).toEqual([['waiting'], ['recording'], ['waiting'], ['result'], ['error'], [null]]);
+  });
+
+  it('should report the text box opening and closing', async () => {
+    const user = userEvent.setup();
+    const onPanelChange = vi.fn();
+    renderInput(voiceState(), { onPanelChange });
+    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    expect(onPanelChange).toHaveBeenLastCalledWith('describe');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onPanelChange).toHaveBeenLastCalledWith(null);
   });
 
   it('should move focus to Stop when recording starts and keep it after Stop', async () => {

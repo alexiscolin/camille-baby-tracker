@@ -1365,6 +1365,56 @@ describe('MealFields', () => {
       await user.click(screen.getByRole('button', { name: 'Remove Natto' }));
       expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha' })]);
     });
+
+    // What shows under Photo and Dictate changes: results land where Cancel was, an error opens its
+    // panel, Cancel closes the busy one. The Foods field and the entries below move under the finger
+    // that was on Cancel, as after a removal: 700 ms.
+    describe('the panel under Photo and Dictate', () => {
+      const idle = mockUseVoiceMeal.getMockImplementation()!;
+      const voiceAs = (over: Partial<VoiceState>) => mockUseVoiceMeal.mockImplementation((args) => ({ ...idle(args), ...over }));
+      afterEach(() => mockUseVoiceMeal.mockImplementation(idle));
+      const area = () => document.querySelector(`.${styles.scrollArea}`);
+      const chip2 = () => within(screen.getByRole('group', { name: 'Kabocha, how much?' })).getByRole('button', { name: '2' });
+
+      it.each<[string, Partial<VoiceState>]>([
+        ['results land', { phase: 'done', lastDraft: { transcript: 'du riz', ready: [], questions: [], hints: [] } }],
+        ['an error opens its panel', { phase: 'error', error: 'connection', canResend: true }],
+        ['Cancel closes the busy panel', { phase: 'idle' }],
+      ])('should hold the meal for 700 ms when %s', async (_, after) => {
+        const user = setup();
+        const onItems = vi.fn();
+        voiceAs({ phase: 'analysing' });
+        // A new element each time: the same one would be skipped, and the hook never read again.
+        const meal = () => <InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />;
+        const { rerender } = render(meal());
+        // Drawn with the form, the busy panel moved nothing under a finger.
+        expect(area()).not.toHaveAttribute('data-settling');
+
+        voiceAs(after);
+        rerender(meal());
+        almostAfterSlideUp();
+        await expect(user.click(chip2())).rejects.toThrow(refused);
+        expect(onItems).not.toHaveBeenCalled();
+        over();
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+
+      it('should hold the meal when the text box opens or closes', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        render(<InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />);
+        await user.click(screen.getByRole('button', { name: 'Type instead' }));
+        expect(area()).toHaveAttribute('data-settling');
+        act(() => vi.advanceTimersByTime(700));
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        almostAfterSlideUp();
+        await expect(user.click(chip2())).rejects.toThrow(refused);
+        over();
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+    });
   });
 
   // A chip of another row is not this field's: the field is left first and records its amount,

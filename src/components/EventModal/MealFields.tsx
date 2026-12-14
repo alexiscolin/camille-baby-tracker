@@ -807,6 +807,9 @@ export function MealFields({
               onVoiceDraft(draft);
             }}
             onBusyChange={onVoiceBusyChange}
+            // Results land where Cancel was, an error opens its panel, a panel closes: the Foods field
+            // and the entries below moved under the finger that was there, up or down.
+            onPanelChange={() => holdList(SLIDE_UP_MS)}
           />
         </div>
         <FoodTagInput

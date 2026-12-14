@@ -9,7 +9,8 @@ export const SETTLE_MS = 400;
  * How long the meal takes no tap after what makes the entries below slide up under the finger: a
  * removal, or an answer whose card closes into a bar. The next entry's own Remove comes up in the
  * same corner, where a re-tap at 520 or 650 ms took it too. A deliberate tap on what came up takes
- * 600 ms or more (see, then aim): 700 ms costs it nothing.
+ * 600 ms or more (see, then aim): 700 ms costs it nothing. The panel under Photo and Dictate changing
+ * (results landing where Cancel was, an error, a panel closing) moves the meal below it the same way.
  */
 export const SLIDE_UP_MS = 700;
 

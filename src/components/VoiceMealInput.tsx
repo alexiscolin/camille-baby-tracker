@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { format, isValid } from 'date-fns';
 import { Camera, CircleAlert, Info, LoaderCircle, Mic, RotateCcw, Square } from 'lucide-react';
@@ -33,6 +33,11 @@ const OFFLINE_REASON = 'Needs a connection';
 const CANCEL_GUARD_MS = 400;
 
 type FocusTarget = 'dictate' | 'photo' | 'stop' | 'panel' | 'textarea' | 'typeInstead';
+/**
+ * What shows under the toolbar: the recording, the wait (the microphone starting or the analysis),
+ * the text box, an error, the photos' tray, or what a draft said. Null: nothing.
+ */
+export type VoicePanel = 'recording' | 'waiting' | 'describe' | 'error' | 'tray' | 'result' | null;
 /** What the last analysis was fed: it words the result line, the errors and the busy report. */
 type InputKind = 'voice' | 'photo';
 type Phase = ReturnType<typeof useVoiceMeal>['phase'];
@@ -81,13 +86,18 @@ interface VoiceMealInputProps {
    * 'photo' when photos are being analysed, absent for a dictation or typed text.
    */
   onBusyChange?: (busy: boolean, kind?: 'photo') => void;
+  /**
+   * What shows under the toolbar changed (never as the form opens): the Foods field and the meal below
+   * moved, under a finger that was on Cancel, Stop, Analyse or Retry. Told before the browser paints.
+   */
+  onPanelChange?: (panel: VoicePanel) => void;
 }
 
 /**
  * Dictate, type or photograph a meal. Renders the toolbar and the state panel as siblings, so the toolbar
  * can share the Foods label's row while the panel wraps under it at full width.
  */
-export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange }: VoiceMealInputProps) {
+export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange, onPanelChange }: VoiceMealInputProps) {
   const online = useOnlineStatus();
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
@@ -271,8 +281,10 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   // Busy panels open where Dictate or Retry was tapped (right side): Cancel goes on the left,
   // Stop or the status text on the right, so a second tap never discards anything.
   let panel: ReactNode = null;
+  let shown: VoicePanel = null;
   let announcement = '';
   if (phase === 'recording') {
+    shown = 'recording';
     announcement = 'Recording';
     panel = (
       <div className={styles.recording}>
@@ -288,6 +300,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   } else if (phase === 'starting' || phase === 'analysing') {
     // 'starting': the permission prompt is open or the microphone warms up; nothing is captured yet.
     const status = phase === 'starting' ? 'Starting mic…' : 'Analysing…';
+    shown = 'waiting';
     announcement = status;
     panel = (
       <div className={styles.waiting}>
@@ -306,6 +319,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     }
 
     if (typing) {
+      shown = 'describe';
       panel = (
         <div className={styles.textBox}>
           <label className={styles.textLabel} htmlFor={textId}>Describe the meal</label>
@@ -332,6 +346,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
         </div>
       );
     } else if (phase === 'error' && error && !staged) {
+      shown = 'error';
       panel = (
         <div className={styles.error}>
           <p className={styles.errorText}>
@@ -348,6 +363,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
       );
     } else if (staged) {
       const failed = phase === 'error' && error !== null;
+      shown = 'tray';
       panel = (
         <PhotoTray
           photos={photos}
@@ -363,6 +379,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
         />
       );
     } else if (phase === 'done' && (shownTranscript || hints.length > 0)) {
+      shown = 'result';
       panel = (
         <div className={styles.result}>
           {shownTranscript && (
@@ -384,6 +401,15 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
       );
     }
   }
+
+  // In the commit that drew it, before the browser paints and takes the next tap: a hold set any later
+  // lets a tap through onto what moved under the finger.
+  const drawnPanel = useRef(shown);
+  useLayoutEffect(() => {
+    if (drawnPanel.current === shown) return;
+    drawnPanel.current = shown;
+    onPanelChange?.(shown);
+  });
 
   return (
     <>
