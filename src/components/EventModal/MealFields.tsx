@@ -617,8 +617,12 @@ export function MealFields({
           }}
         >
           <span className={styles.itemName}>
-            <span id={nameId}>{item.name}</span>
-            {notInList && <span id={notInListId} className={styles.notInList}><span aria-hidden="true">· </span>not in your list</span>}
+            {/* One run of text: a line breaks between its words. The dot, held between no-break
+                spaces, never leads a line (a note of its own beside the name wrapped whole, dot first). */}
+            <span>
+              <span id={nameId}>{item.name}</span>
+              {notInList && <span id={notInListId} className={styles.notInList}><span aria-hidden="true">{'\u00A0·\u00A0'}</span>not in your list</span>}
+            </span>
             {item.firstTry && <span id={tagId} className={styles.firstTimeTag}>First time</span>}
           </span>
           {/* Its own line, whatever the amount: the header keeps its height as an amount is given. */}

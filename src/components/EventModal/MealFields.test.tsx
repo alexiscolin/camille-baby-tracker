@@ -2151,6 +2151,20 @@ describe('MealFields', () => {
       expect(within(row).getByRole('button', { name: 'Edit Rice cakes' })).toHaveTextContent(/^Rice cakes\s*· not in your list/);
     });
 
+    // A note of its own beside the name, it wrapped whole at 320 px with 130 % text, the dot leading
+    // its line. One run of text with the name, the dot held between no-break spaces: a line breaks
+    // between words after it, never before it, nor right after it.
+    it('should keep the dot of « not in your list » with the name, whatever wraps', () => {
+      const cakes: MealItem = { foodId: 'rice-cakes', name: 'Rice cakes', quantity: 0, unit: 'piece', acceptance: 'all', amountOpen: true, heard: 'des galettes de riz' };
+      render(<MealFields {...base} items={[cakes]} />);
+      const header = screen.getByRole('button', { name: 'Edit Rice cakes' });
+      const name = within(header).getByText('Rice cakes');
+      const note = within(header).getByText(/not in your list/);
+      expect(note.parentElement).toBe(name.parentElement);
+      expect(name.parentElement!.textContent).toBe('Rice cakes\u00A0·\u00A0not in your list');
+      expect(header).toHaveAccessibleDescription(/^not in your list /);
+    });
+
     // The header is labelled by its name alone: what it says beside the name is told with it, first.
     describe('what its header tells a screen reader', () => {
       const header = (name: string) => screen.getByRole('button', { name: `Edit ${name}` });
