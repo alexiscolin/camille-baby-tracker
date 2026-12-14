@@ -158,6 +158,18 @@ describe('VoiceMealInput with photos', () => {
     }
   });
 
+  // The picker was open as the catalog started loading again (every food would look never eaten) or
+  // the meal started saving (a draft landing then is lost): nothing goes before the form is ready.
+  it('should keep a pick made while the form is unavailable in the tray, unsent', () => {
+    const state = voiceState();
+    const { rerenderWith } = renderInput(state, { disabled: true });
+    pick(images(1));
+    expect(state.analysePhotos).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Analyse 1 photo' })).toBeDisabled();
+    rerenderWith(voiceState(), { disabled: false });
+    expect(screen.getByRole('button', { name: 'Analyse 1 photo' })).toBeEnabled();
+  });
+
   // The tray is for after an error: what is picked there joins it, and goes on its Analyse.
   it('should add photos picked while the tray is open to it, sent on its Analyse', async () => {
     const user = userEvent.setup();

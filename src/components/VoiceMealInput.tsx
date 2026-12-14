@@ -205,7 +205,6 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
 
   function retry() {
     sentAsPicked.current = false; // a photo Retry is the tray's
-
     if (lastAction.current === 'text') return text.trim() ? analyse() : openText();
     if (lastAction.current === 'photo' && !voice.canResend) return analysePhotos(photos);
     // Nothing kept to re-send (the microphone failed before anything was recorded): record again.
@@ -249,7 +248,8 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
    * A pick is sent at once, Cancel at hand while it is analysed: asking « add more? » first cost a tap
    * on every photo meal, for a rare yes. The tray is for after an error, to retry, remove or add:
    * photos picked while it is open join it and wait for its Analyse. So does a pick past six, which
-   * the tray shows cut to six rather than sending part of it unsaid.
+   * the tray shows cut to six rather than sending part of it unsaid, and a pick made as the form became
+   * unavailable (the picker was open): its Analyse waits for the form, as Photo did.
    */
   function onPicked(e: ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(e.target.files ?? []);
@@ -260,7 +260,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     const all = [...photos, ...picked.map((file) => ({ id: crypto.randomUUID(), file }))];
     const kept = all.slice(0, MAX_PHOTOS);
     changePhotos(kept);
-    if (photos.length === 0 && all.length <= MAX_PHOTOS) analysePhotos(kept, true);
+    if (photos.length === 0 && all.length <= MAX_PHOTOS && !unavailable) analysePhotos(kept, true);
   }
 
   function analysePhotos(batch: StagedPhoto[], asPicked = false) {
