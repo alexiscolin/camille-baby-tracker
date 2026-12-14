@@ -5,18 +5,33 @@
  */
 export const SETTLE_MS = 400;
 
-const timers = new WeakMap<HTMLElement, number>();
+/**
+ * How long the meal takes no tap after a removal, the one tap that destroys: the next entry slides
+ * up, its own Remove in the same corner, under the finger, where a re-tap at 520 ms took it too. A
+ * deliberate tap on what came up takes 600 ms or more (see, then aim): 700 ms costs it nothing.
+ */
+export const AFTER_REMOVAL_MS = 700;
+
+/** The holds still running on an area: the last one to end lets it go. */
+const pending = new WeakMap<HTMLElement, number>();
 
 /**
- * Holds every tap on what `area` holds for SETTLE_MS from now, through `data-settling`: the form's
+ * Holds every tap on what `area` holds for `ms` from now, through `data-settling`: the form's
  * stylesheet lets those taps fall through to nothing (.scrollArea[data-settling] > *), the area itself
- * still taking a drag to scroll. The keyboard, which nothing moves under, is never held.
+ * still taking a drag to scroll. The keyboard, which nothing moves under, is never held. Holds
+ * overlap: the area is let go when the last one ends, so a shorter hold started meanwhile (a scroll
+ * a removal's focus move fired) never cuts a removal's short.
  */
-export function holdTaps(area: HTMLElement): void {
+export function holdTaps(area: HTMLElement, ms: number = SETTLE_MS): void {
   area.setAttribute('data-settling', '');
-  window.clearTimeout(timers.get(area));
-  timers.set(area, window.setTimeout(() => {
-    timers.delete(area);
+  pending.set(area, (pending.get(area) ?? 0) + 1);
+  window.setTimeout(() => {
+    const left = (pending.get(area) ?? 1) - 1;
+    if (left > 0) {
+      pending.set(area, left);
+      return;
+    }
+    pending.delete(area);
     area.removeAttribute('data-settling');
-  }, SETTLE_MS));
+  }, ms);
 }

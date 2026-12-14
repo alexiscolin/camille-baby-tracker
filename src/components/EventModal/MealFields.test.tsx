@@ -1075,6 +1075,8 @@ describe('MealFields', () => {
     // 399 ms, then the last one: the hold is 400 ms, neither shorter nor longer.
     const almost = () => act(() => vi.advanceTimersByTime(399));
     const over = () => act(() => vi.advanceTimersByTime(1));
+    // After a removal, 699 ms, then the last one: the one tap that destroys is held 700 ms.
+    const almostAfterRemoval = () => act(() => vi.advanceTimersByTime(699));
     /** The meal inside the form's scroll area, as in EventModal: what a pick holds. */
     function InForm({ initial, onItems, questions = [] }: { initial: MealItem[]; onItems: (items: MealItem[]) => void; questions?: VoiceQuestion[] }) {
       const [items, setItems] = useState(initial);
@@ -1223,6 +1225,26 @@ describe('MealFields', () => {
         expect(onAnswer).toHaveBeenCalledTimes(2);
       });
 
+      // Its card goes: the next entry slides up, its own Remove under the finger.
+      it('should hold the meal for 700 ms after a question is removed', async () => {
+        const user = setup();
+        const onAnswer = vi.fn();
+        // The questions handed in never change: the card stays, as if the second tap landed first.
+        render(
+          <div className={styles.scrollArea}>
+            <MealFields {...base} questions={[egg]} onAnswerQuestion={onAnswer} />
+          </div>,
+        );
+        const remove = () => within(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).getByRole('button', { name: 'Remove' });
+        await user.click(remove());
+        almostAfterRemoval();
+        await expect(user.click(remove())).rejects.toThrow(refused);
+        expect(onAnswer).toHaveBeenCalledTimes(1);
+        over();
+        await user.click(remove());
+        expect(onAnswer).toHaveBeenCalledTimes(2);
+      });
+
       it('should hold the meal for 400 ms after a variant is swapped on its row', async () => {
         const user = setup();
         const onItems = vi.fn();
@@ -1242,14 +1264,15 @@ describe('MealFields', () => {
       });
     });
 
-    // A row removed lets what is under it slide up: a question's « Something else », a bar's header.
-    it('should hold the meal for 400 ms after a row is removed', async () => {
+    // A row removed lets what is under it slide up: a question's « Something else », a bar's header,
+    // the next row's Remove.
+    it('should hold the meal for 700 ms after a row is removed', async () => {
       const user = setup();
       const onItems = vi.fn();
       render(<InForm initial={[asking('kabocha', 'Kabocha'), asking('natto', 'Natto')]} onItems={onItems} />);
       await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
       expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'natto' })]);
-      almost();
+      almostAfterRemoval();
       await expect(user.click(screen.getByRole('button', { name: 'Remove Natto' }))).rejects.toThrow(refused);
       expect(onItems).toHaveBeenCalledTimes(1);
       over();
@@ -1259,7 +1282,7 @@ describe('MealFields', () => {
 
     // A line removed (a pack's foods asked apart with it) slides the next one up: its own Remove
     // sits in the same corner, under the finger.
-    it('should hold the meal for 400 ms after a photo line is removed', async () => {
+    it('should hold the meal for 700 ms after a photo line is removed', async () => {
       const user = setup();
       const onItems = vi.fn();
       const pouch: MealItem = {
@@ -1271,12 +1294,30 @@ describe('MealFields', () => {
       await user.click(within(screen.getByRole('group', { name: /^Veggie pouch/ })).getByRole('button', { name: 'Remove' }));
       expect(onItems).toHaveBeenLastCalledWith([apple]);
       const removeApple = () => within(screen.getByRole('group', { name: 'Apple' })).getByRole('button', { name: 'Remove' });
-      almost();
+      almostAfterRemoval();
       await expect(user.click(removeApple())).rejects.toThrow(refused);
       expect(onItems).toHaveBeenCalledTimes(1);
       over();
       await user.click(removeApple());
       expect(onItems).toHaveBeenLastCalledWith([]);
+    });
+
+    // A pick made meanwhile at the keyboard holds the meal 400 ms from there: it would end first.
+    it('should not let a shorter hold started meanwhile cut the removal\'s short', async () => {
+      const user = setup();
+      const onItems = vi.fn();
+      render(<InForm initial={[asking('kabocha', 'Kabocha'), asking('natto', 'Natto')]} onItems={onItems} />);
+      await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
+      act(() => vi.advanceTimersByTime(200));
+      screen.getByRole('combobox').focus();
+      await user.keyboard('kab');
+      await user.keyboard('{Enter}');
+      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'natto' }), expect.objectContaining({ foodId: 'kabocha' })]);
+      act(() => vi.advanceTimersByTime(499));
+      await expect(user.click(screen.getByRole('button', { name: 'Remove Natto' }))).rejects.toThrow(refused);
+      over();
+      await user.click(screen.getByRole('button', { name: 'Remove Natto' }));
+      expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha' })]);
     });
   });
 

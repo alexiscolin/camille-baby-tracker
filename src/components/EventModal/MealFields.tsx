@@ -16,7 +16,7 @@ import { stageAtMonths } from '../../utils/weaning-stage';
 import { revealDelta, scrollIntoArea } from '../../utils/scroll-into-area';
 import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
-import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
+import { AFTER_REMOVAL_MS, holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { isRefusedPack, keyOf, lineKey } from '../../utils/photo-lines';
 import { mealEntries, type MealEntry } from '../../utils/meal-order';
@@ -216,10 +216,13 @@ export function MealFields({
   const listRef = useRef<HTMLDivElement>(null);
   /** The form's scroll area, the meal's list and its Foods field in it (the field is always drawn). */
   const scrollArea = () => foodsField.current?.closest<HTMLElement>(`.${styles.scrollArea}`) ?? null;
-  /** What lay under the finger has moved: the meal takes no tap for a moment (see holdTaps). */
-  const holdList = () => {
+  /**
+   * What lay under the finger has moved: the meal takes no tap for a moment (see holdTaps), longer
+   * after a removal (AFTER_REMOVAL_MS).
+   */
+  const holdList = (ms: number = SETTLE_MS) => {
     const area = scrollArea();
-    if (area) holdTaps(area);
+    if (area) holdTaps(area, ms);
   };
   /**
    * Where the entry a Remove took away stood in the list as drawn: its Remove went with it, so focus
@@ -395,8 +398,8 @@ export function MealFields({
    */
   function removeRow(row: number) {
     // What lay under the card slides up under the finger (a question's « Something else », a
-    // bar's header): the meal takes no tap for a moment, as after every removal.
-    holdList();
+    // bar's header, the next row's Remove): the meal takes no tap for a while, as after every removal.
+    holdList(AFTER_REMOVAL_MS);
     const removed = typedItems[row];
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
@@ -740,7 +743,7 @@ export function MealFields({
           onChange={onItemsChange}
           onRemoved={() => {
             // The next entry slides up, its own Remove in the same corner, under the finger.
-            holdList();
+            holdList(AFTER_REMOVAL_MS);
             const pack = line.rows[0].scale?.pack;
             removedAt.current = drawnAt(`line:${line.id}`);
             if (pack) onPackRemoved(pack.key);
@@ -757,8 +760,9 @@ export function MealFields({
         packRefused={isRefusedPack(question.pack, items)}
         onAnswer={(answer) => {
           // Its card becomes a row, or goes: what lies under the finger changes, so the meal
-          // takes no tap for a moment, whatever the answer.
-          holdList();
+          // takes no tap for a moment, whatever the answer; longer when it goes, the next entry's
+          // Remove sliding up under the finger.
+          holdList(answer.type === 'remove' ? AFTER_REMOVAL_MS : SETTLE_MS);
           const at = drawnAt(`q:${question.id}`);
           const before = new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? ''));
           if (answer.type === 'remove') removedAt.current = at;
