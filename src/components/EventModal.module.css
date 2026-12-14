@@ -610,20 +610,29 @@
   text-align: left;
 }
 
+/* One line, cut short when it does not fit: an answer changes it (« amount not known · Ate it all »
+   to « 1 tsp · Ate it all »), and a line more or less would move the card's own controls under the
+   finger, inside the hold. The whole of it is still said with the header. */
 .itemAmount {
   margin-left: auto;
+  overflow: hidden;
   color: var(--color-text-secondary);
   font-weight: 400;
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The pack a food was read from and asked apart from, on its own line under the name, in a bar as
-   on a card: given an amount, the header keeps its height. */
+   on a card: one line, cut short as the summary is, the header keeps its height. */
 .partOf {
   flex-basis: 100%;
+  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The name and its « First time » tag: the tag wraps under the name's start, never indented. */

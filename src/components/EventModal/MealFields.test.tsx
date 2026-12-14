@@ -1582,6 +1582,24 @@ describe('MealFields', () => {
       await user.click(await screen.findByRole('option', { name: option }));
     };
 
+    // An answer changes the header's summary (« amount not known · Ate it all » to « 1 tsp · Ate it
+    // all »). On two lines, then one, the header shrank inside the hold, and the second tap of a double
+    // tap on « 1 » landed on « 5 » (320 px, 130 % text). One line each, cut short: the header keeps its height.
+    it('should keep each line of its header to one line, as the real stylesheet draws it', () => {
+      const sheet = document.createElement('style');
+      sheet.textContent = stylesheet;
+      document.head.append(sheet);
+      const chicken: MealItem = {
+        foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'all', amountUnknown: true, partOf: { key: 'jar', name: 'Jar' },
+      };
+      render(<MealFields {...base} items={[chicken]} />);
+      const header = toggle('Chicken mince');
+      for (const line of [within(header).getByText('amount not known · Ate it all'), within(header).getByText('part of Jar')]) {
+        expect(getComputedStyle(line)).toMatchObject({ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
+      }
+      sheet.remove();
+    });
+
     it('should open a food as it is added, what she ate included', async () => {
       const user = userEvent.setup();
       render(<KeptMeal initial={[]} onItems={vi.fn()} />);
