@@ -18,17 +18,24 @@ function questionLine(q: VoiceQuestion, packRefused: boolean): ReactNode {
   const heard = `« ${q.heard} »`;
   const first = firstAllergenWords(q);
   const read = q.pack !== undefined || q.pick.choices.some((choice) => choice.scale);
+  const source = `${read ? 'on the label' : 'heard'} ${heard}`;
+  // Its pack refused, she ate none of it: it asks nothing, and says so first, then which food it was.
+  if (packRefused && q.pack) {
+    return (
+      <span>
+        Not asked: {q.pack.name} refused{' '}
+        <span className={styles.heard}>{first ? `${questionSubject(q)}, ${source}` : source}</span>
+      </span>
+    );
+  }
   const which = first ? `first time${q.pack ? '' : ` with ${first}`}: which one?` : q.pick.kind === 'variant' ? 'which one?' : 'not in your list';
   const line = q.pack ? `${questionSubject(q)} in ${q.pack.name} · ${which}`
     : first ? `F${which.slice(1)}` : `${heard} — ${which}`;
-  // Its pack refused, she ate none of it: why it waits for nothing, said with the question.
-  const refused = packRefused && q.pack ? <span className={styles.heard}>Not asked: {q.pack.name} refused</span> : null;
-  if (!first && !refused) return line;
+  if (!first) return line;
   return (
     <span>
       {line}{' '}
-      {first && <span className={styles.heard}>{read ? 'on the label' : 'heard'} {heard}</span>}
-      {refused}
+      <span className={styles.heard}>{source}</span>
     </span>
   );
 }
@@ -67,21 +74,26 @@ export function VoiceQuestionCard({ entry, question: q, packRefused = false, onA
         <CircleHelp size={16} className={styles.lineIcon} aria-hidden="true" />
         {line}
       </p>
-      <div className={styles.options}>
-        {q.pick.choices.map((choice) => (
-          <button
-            key={choice.foodId}
-            type="button"
-            className={styles.option}
-            aria-describedby={choice === product && facts.length > 0 ? factIds.join(' ') : undefined}
-            onClick={() => onAnswer({ type: 'food', choice })}
-          >
-            {choice.label}
-          </button>
-        ))}
-      </div>
-      {/* The new product's Add is the last answer: its pack card sits right under it. */}
-      {facts.length > 0 && <ProductFacts className={styles.card} facts={facts} ids={factIds} />}
+      {/* Not asked, its pack refused: no choice to tap, only Remove. Eaten again, it asks again. */}
+      {!packRefused && (
+        <>
+          <div className={styles.options}>
+            {q.pick.choices.map((choice) => (
+              <button
+                key={choice.foodId}
+                type="button"
+                className={styles.option}
+                aria-describedby={choice === product && facts.length > 0 ? factIds.join(' ') : undefined}
+                onClick={() => onAnswer({ type: 'food', choice })}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+          {/* The new product's Add is the last answer: its pack card sits right under it. */}
+          {facts.length > 0 && <ProductFacts className={styles.card} facts={facts} ids={factIds} />}
+        </>
+      )}
       {/* Last, as on a row's card: for keyboard and screen readers, and on screen, bottom left. */}
       <button type="button" className={styles.remove} onClick={() => onAnswer({ type: 'remove' })}>
         Remove

@@ -151,6 +151,19 @@ describe('PhotoLineCard', () => {
     expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('confirm');
   });
 
+  // Refused, the pouch's foods asked apart are not asked (see VoiceQuestionCard): nothing to confirm.
+  it('should say a refused pack\'s food asked apart is not asked', () => {
+    const chicken: VoiceQuestion = {
+      id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'], pack: { key: 'pouch', name: POUCH },
+      pick: { kind: 'variant', choices: [{ foodId: 'chicken-mince-cooked', name: 'Chicken mince', label: 'Chicken mince' }] },
+    };
+    const refused = pouch().map((row) => ({ ...row, acceptance: 'refused' as const }));
+    render(<PhotoLines items={refused} onChange={vi.fn()} asked={[chicken]} />);
+    const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
+    expect(line).toHaveTextContent('· Chicken: not asked');
+    expect(line).not.toHaveTextContent('confirm');
+  });
+
   it('should say what a note said she ate', () => {
     render(<PhotoLines items={[{ ...kabocha, acceptance: 'half' }]} onChange={vi.fn()} />);
     expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent('≈30 g, a portion at her stage · About half');

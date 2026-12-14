@@ -1102,17 +1102,19 @@ describe('EventModal — dictating a meal', () => {
         expect(savedRows()[1]).toMatchObject({ foodId: 'chicken-mince-cooked', acceptance: 'refused' });
       });
 
-      it('should be refused with its jar, before or after it is picked', async () => {
+      // Not asked while its jar is refused (no choice to tap), asked again as it was once the jar is eaten.
+      it('should be asked only while its jar is eaten, and refused with it once picked', async () => {
         const user = userEvent.setup();
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
         dictate({ ready: [jarApple], questions: [chicken] });
         const jar = () => within(screen.getByRole('group', { name: 'Jar · 80 g' }));
         await user.click(jar().getByRole('button', { name: 'Refused' }));
-        await pickMince(user);
-        expect(screen.getByRole('button', { name: 'Edit Chicken mince' })).toHaveTextContent('Refused');
+        expect(within(screen.getByRole('group', { name: /^Not asked: Jar refused/ })).queryByRole('button', { name: 'Chicken mince' })).toBeNull();
         await user.click(jar().getByRole('button', { name: '1' }));
+        await pickMince(user);
         expect(screen.getByRole('button', { name: 'Edit Chicken mince' })).toHaveTextContent('Ate it all');
         await user.click(jar().getByRole('button', { name: 'Refused' }));
+        expect(screen.getByRole('button', { name: 'Edit Chicken mince' })).toHaveTextContent('Refused');
         await user.click(screen.getByRole('button', { name: /^save$/i }));
         expect(savedRows()[1]).toEqual({ foodId: 'chicken-mince-cooked', name: 'Chicken mince', quantity: 0, unit: 'tsp', acceptance: 'refused', amountUnknown: true });
       });
@@ -1246,8 +1248,8 @@ describe('EventModal — dictating a meal', () => {
           dictate({ questions: [said({ acceptance: 'refused' })] });
           await user.click(jarOf('Jar A').getByRole('button', { name: 'Refused' }));
           await pickSaid(user);
-          await pickIn(user, 'Jar A');
           await user.click(jarOf('Jar A').getByRole('button', { name: '1' }));
+          await pickIn(user, 'Jar A');
           await save(user);
           expect(savedChicken()).toEqual([
             expect.objectContaining({ acceptance: 'all', ...notRecorded }),
@@ -1335,8 +1337,7 @@ describe('EventModal — dictating a meal', () => {
         const jar = () => within(screen.getByRole('group', { name: 'Jar · 80 g' }));
         expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeInTheDocument();
         await user.click(jar().getByRole('button', { name: 'Refused' }));
-        expect(screen.getByRole('group', { name: CHICKEN })).toHaveTextContent('Not asked: Jar refused');
-        expect(screen.getByRole('group', { name: CHICKEN })).not.toHaveAttribute('data-open');
+        expect(screen.getByRole('group', { name: /^Not asked: Jar refused Chicken, on the label « 鶏肉 »/ })).not.toHaveAttribute('data-open');
         await user.click(jar().getByRole('button', { name: '1' }));
         expect(screen.getByRole('button', { name: 'Save · 1 to answer' })).toBeInTheDocument();
         await user.click(jar().getByRole('button', { name: 'Refused' }));
@@ -1362,7 +1363,7 @@ describe('EventModal — dictating a meal', () => {
         render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
         dictate({ ready: [{ ...jarApple, acceptance: 'refused' }, jarPea], questions: [chicken] });
         expect(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Refused' })).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByRole('group', { name: CHICKEN })).toHaveTextContent('Not asked: Jar refused');
+        expect(screen.getByRole('group', { name: /^Not asked: Jar refused/ })).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: /^save$/i }));
         expect(savedRows().map((row) => row.acceptance)).toEqual(['refused', 'refused']);
       });

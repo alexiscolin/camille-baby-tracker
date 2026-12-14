@@ -42,8 +42,12 @@ function heard(row: MealItem): string {
   return row.acceptance && row.acceptance !== 'all' && row.acceptance !== 'refused' ? ` · ${ACCEPTANCE_LABELS[row.acceptance]}` : '';
 }
 
-/** A pack's food asked apart (never estimated), said on the pack's line: it is not forgotten. */
-function stillAsked(q: VoiceQuestion): string {
+/**
+ * A pack's food asked apart (never estimated), said on the pack's line: it is not forgotten. The pack
+ * refused, it is not asked (see VoiceQuestionCard): nothing to confirm.
+ */
+function stillAsked(q: VoiceQuestion, refused: boolean): string {
+  if (refused) return `${questionSubject(q)}: not asked`;
   return `${questionSubject(q)}: ${firstAllergenWords(q) ? 'first time, confirm below' : 'confirm below'}`;
 }
 
@@ -54,7 +58,7 @@ function amounts(line: PhotoLine, asked: readonly VoiceQuestion[], pieceNameOf?:
   if (pack) {
     return [
       ...line.rows.map((row) => `${row.name} ${amount(row, pieceNameOf)}`),
-      ...asked.filter((q) => q.pack?.key === pack.key).map(stillAsked),
+      ...asked.filter((q) => q.pack?.key === pack.key).map((q) => stillAsked(q, line.factor === 'refused')),
     ].join(' · ') + heard(first);
   }
   const source = first.scale!.estimated ? (first.product?.piecesPerPack ? ', one bag' : ', a portion at her stage') : '';

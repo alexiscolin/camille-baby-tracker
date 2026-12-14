@@ -208,5 +208,32 @@ describe('VoiceQuestionCard', () => {
       render(<VoiceQuestionList questions={[rice]} onAnswer={vi.fn()} />);
       expect(screen.getByRole('group', { name: `« 米 » in ${JAR} · which one?` })).toBeInTheDocument();
     });
+
+    // She ate none of a refused jar: the question asks nothing. Its choices drawn, it read as asked,
+    // and a tap on one confirmed a food for a jar she did not eat.
+    describe('its pack refused', () => {
+      const jarChicken = { ...chicken, pack: { key: 'jar', name: JAR } };
+
+      it('should say it is not asked, and why, naming the food, and offer no choice', () => {
+        render(<VoiceQuestionCard question={jarChicken} packRefused onAnswer={vi.fn()} />);
+        const card = screen.getByRole('group', { name: `Not asked: ${JAR} refused Chicken, on the label « 鶏肉 »` });
+        expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Remove']);
+        expect(card).not.toHaveAttribute('data-open');
+      });
+
+      it('should name a food asked for no allergen by its words alone', () => {
+        const rice: VoiceQuestion = { id: 'q-rice', heard: '米', amountOpen: true, pack: { key: 'jar', name: JAR }, pick: { kind: 'variant', choices: [mince, breast] } };
+        render(<VoiceQuestionCard question={rice} packRefused onAnswer={vi.fn()} />);
+        expect(screen.getByRole('group', { name: `Not asked: ${JAR} refused on the label « 米 »` })).toBeInTheDocument();
+      });
+
+      it('should still be removed', async () => {
+        const user = userEvent.setup();
+        const onAnswer = vi.fn();
+        render(<VoiceQuestionCard question={jarChicken} packRefused onAnswer={onAnswer} />);
+        await user.click(screen.getByRole('button', { name: 'Remove' }));
+        expect(onAnswer).toHaveBeenCalledWith({ type: 'remove' });
+      });
+    });
   });
 });
