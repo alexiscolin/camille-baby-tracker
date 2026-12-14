@@ -127,6 +127,11 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   const focusNext = useRef<FocusTarget | null>(null);
   const previousPhase = useRef(phase);
   const phaseChangedAt = useRef(-Infinity);
+  /**
+   * The photos being analysed were sent as they were picked, never shown: Cancel drops them. Sent
+   * again from the tray (after an error), Cancel gives them back to it.
+   */
+  const sentAsPicked = useRef(false);
 
   const busy = isBusy(phase);
   const unavailable = disabled || !online;
@@ -191,13 +196,18 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
 
   function cancel() {
     if (Date.now() - phaseChangedAt.current < CANCEL_GUARD_MS) return;
-    focusNext.current = photos.length > 0 ? 'panel' : 'dictate'; // staged photos come back in the tray
+    const drop = lastAction.current === 'photo' && sentAsPicked.current;
+    if (drop) setPhotos([]);
+    // Photos kept come back in the tray; dropped, the next step is another pick.
+    focusNext.current = drop ? 'photo' : photos.length > 0 ? 'panel' : 'dictate';
     voice.cancel();
   }
 
   function retry() {
+    sentAsPicked.current = false; // a photo Retry is the tray's
+
     if (lastAction.current === 'text') return text.trim() ? analyse() : openText();
-    if (lastAction.current === 'photo' && !voice.canResend) return analysePhotos();
+    if (lastAction.current === 'photo' && !voice.canResend) return analysePhotos(photos);
     // Nothing kept to re-send (the microphone failed before anything was recorded): record again.
     if (!voice.canResend) return record();
     setLastKind(lastAction.current === 'photo' ? 'photo' : 'voice');
@@ -235,21 +245,30 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
     setPhotos(next);
   }
 
+  /**
+   * A pick is sent at once, Cancel at hand while it is analysed: asking « add more? » first cost a tap
+   * on every photo meal, for a rare yes. The tray is for after an error, to retry, remove or add:
+   * photos picked while it is open join it and wait for its Analyse. So does a pick past six, which
+   * the tray shows cut to six rather than sending part of it unsaid.
+   */
   function onPicked(e: ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = ''; // the same photo can be picked again after its removal
     if (picked.length === 0) return;
-    // lastKind waits for Analyse: an earlier dictation's result stays « Heard: », and is not announced again.
     setTyping(false);
     focusNext.current = 'panel';
-    changePhotos([...photos, ...picked.map((file) => ({ id: crypto.randomUUID(), file }))].slice(0, MAX_PHOTOS));
+    const all = [...photos, ...picked.map((file) => ({ id: crypto.randomUUID(), file }))];
+    const kept = all.slice(0, MAX_PHOTOS);
+    changePhotos(kept);
+    if (photos.length === 0 && all.length <= MAX_PHOTOS) analysePhotos(kept, true);
   }
 
-  function analysePhotos() {
+  function analysePhotos(batch: StagedPhoto[], asPicked = false) {
     lastAction.current = 'photo';
     setLastKind('photo');
     focusNext.current = 'panel';
-    voice.analysePhotos(photos.map((p) => p.file));
+    sentAsPicked.current = asPicked;
+    voice.analysePhotos(batch.map((p) => p.file));
   }
 
   function cancelPhotos() {
@@ -274,7 +293,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   const shownTranscript = lastKind === 'photo' ? '' : lastDraft?.transcript ?? '';
   const message = phase === 'error' && error ? errorMessage(error, voice.unreadablePhoto, lastKind) : '';
   // One input at a time: while photos wait, they own the panel, errors about them included, so
-  // Cancel and Remove stay at hand; Dictate and Type wait for the tray to empty.
+  // Cancel and Remove stay at hand; Dictate and Describe wait for the tray to empty.
   const staged = photos.length > 0;
   const cancelBtn = <button type="button" className={styles.ghostBtn} onClick={cancel}>Cancel</button>;
 
@@ -375,7 +394,7 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
           onAdd={openPicker}
           onRemove={removePhoto}
           onCancel={cancelPhotos}
-          onAnalyse={analysePhotos}
+          onAnalyse={() => analysePhotos(photos)}
         />
       );
     } else if (phase === 'done' && (shownTranscript || hints.length > 0)) {

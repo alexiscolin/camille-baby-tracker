@@ -1489,14 +1489,13 @@ describe('EventModal — dictating a meal', () => {
     }
   });
 
-  it('should say Save waits for the photos while they are analysed', async () => {
-    const user = userEvent.setup();
+  it('should say Save waits for the photos while they are analysed', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const { rerender } = render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
     const file = new File(['img'], 'pouch.jpg', { type: 'image/jpeg' });
+    // Sent as soon as picked.
     fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
-    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
 
     mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'analysing' }));
     rerender(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);

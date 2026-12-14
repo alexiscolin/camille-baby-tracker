@@ -1400,6 +1400,29 @@ describe('MealFields', () => {
         expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
       });
 
+      // Photos are sent as soon as picked: their tray opens only on an error, in place of Cancel.
+      it('should hold the meal for 700 ms when photos sent as picked fail and their tray opens', async () => {
+        vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const user = setup();
+        const onItems = vi.fn();
+        const meal = () => <InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />;
+        const { rerender } = render(meal());
+        voiceAs({ phase: 'analysing' });
+        fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['img'], 'jar.jpg', { type: 'image/jpeg' })] } });
+        act(() => vi.advanceTimersByTime(700));
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+
+        voiceAs({ phase: 'error', error: 'connection', canResend: true });
+        rerender(meal());
+        expect(screen.getByRole('img', { name: 'Photo 1' })).toBeInTheDocument();
+        almostAfterSlideUp();
+        await expect(user.click(chip2())).rejects.toThrow(refused);
+        over();
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+
       it('should hold the meal when the text box opens or closes', async () => {
         const user = setup();
         const onItems = vi.fn();
