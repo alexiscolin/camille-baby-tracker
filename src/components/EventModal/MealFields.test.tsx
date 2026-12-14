@@ -439,6 +439,19 @@ describe('MealFields', () => {
   // past that, the list closes up as anywhere else. A place kept blank for it read as the meal lost,
   // and a blank the parent had to scroll past.
   describe('the place of an entry removed', () => {
+    // Each card is keyed by its question: the one below never takes over the card of the one that
+    // went, its node, focus and state included (coverage lost with VoiceQuestionList, audit CL2).
+    it('should keep each question bound to its id when one above is removed', () => {
+      const peas: VoiceQuestion = {
+        id: 'q-pea', heard: 'des pois', amountOpen: true, seq: 1,
+        pick: { kind: 'variant', choices: [{ foodId: 'pea', name: 'Pea', label: 'Pea' }, { foodId: 'carrot', name: 'Carrot', label: 'Carrot', seed: true }] },
+      };
+      const { rerender } = render(<MealFields {...base} items={[]} questions={[{ ...egg, seq: 0 }, peas]} />);
+      const peaCard = screen.getByRole('group', { name: /des pois/ });
+      rerender(<MealFields {...base} items={[]} questions={[peas]} />);
+      expect(screen.getByRole('group', { name: /des pois/ })).toBe(peaCard);
+    });
+
     const asking = (foodId: string, name: string): MealItem => ({ foodId, name, quantity: 0, unit: 'tsp', amountOpen: true, acceptance: 'all' });
     const rice = asking('rice', 'Rice');
     const pea = asking('pea', 'Pea');
