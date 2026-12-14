@@ -2147,6 +2147,23 @@ describe('MealFields', () => {
       expect(unitOptions('Oat drink')).toEqual(['tsp', 'g', 'ml']);
     });
 
+    // How a food is given is said on its own row: never carried to another row still asking it
+    // (coverage lost with VoiceQuestionList, audit CL3).
+    it('should not carry a unit chosen on one asking row over to another', async () => {
+      const user = userEvent.setup();
+      const biscuits = { foodId: 'oat-biscuits', name: 'Oat biscuits', label: 'Oat biscuits' };
+      const asked: VoiceQuestion[] = [
+        { id: 'q-a', heard: 'des biscuits', food: biscuits, amountOpen: true, seq: 0 },
+        { id: 'q-b', heard: 'du pain', food: { ...biscuits, foodId: 'bread', name: 'Bread', label: 'Bread' }, amountOpen: true, seq: 1 },
+      ];
+      render(<KeptMeal initial={splitAsked(asked).rows} onItems={vi.fn()} mealFoods={[]} />);
+      const row = (name: RegExp) => within(screen.getByRole('group', { name }));
+      await user.click(row(/^Oat biscuits,.* how much\?$/).getByRole('button', { name: 'Pieces' }));
+      expect(row(/^Oat biscuits,.* how much\?$/).queryByRole('button', { name: 'Pieces' })).not.toBeInTheDocument();
+      expect(row(/^Bread,.* how much\?$/).getByRole('button', { name: 'Pieces' })).toBeInTheDocument();
+      expect(row(/^Bread,.* how much\?$/).getByRole('button', { name: 'Spoons' })).toBeInTheDocument();
+    });
+
     // A unit picked dropped what the model said: the switch changed under the thumb, « biscuits »
     // turning into « ml », offered for a food the model counts, and picked back the noun was lost.
     it('should keep the same segments before and after a unit is picked, the model\'s noun kept', async () => {
