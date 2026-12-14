@@ -1,4 +1,4 @@
-import type { FoodUnit, MealItem, MealScale } from '../types/food';
+import type { FoodUnit, MealItem, MealScale, WordsSource } from '../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
 import { fitsFood, validAmount, type AmountFood } from './voice-meal-amount';
 import { allergenLabel } from './allergens';
@@ -74,6 +74,16 @@ export function firstAllergenWords(q: Pick<VoiceQuestion, 'firstAllergens'>): st
  * What a question asks about, as a title the parent recognises: the allergen it would be a first
  * of (« Chicken »: the pack's label says 鶏肉), else the words heard or read.
  */
+const WORDS_FROM: Record<WordsSource, string> = { label: 'on the label', photo: 'in the photo', voice: 'heard' };
+
+/**
+ * What a food's words are said after: where they came from (see VoiceQuestion.heardIn). Not
+ * recorded, a pack's food was read on its label (`packed`), any other said.
+ */
+export function wordsFrom(heardIn: WordsSource | undefined, packed: boolean): string {
+  return WORDS_FROM[heardIn ?? (packed ? 'label' : 'voice')];
+}
+
 export function questionSubject(q: Pick<VoiceQuestion, 'firstAllergens' | 'heard'>): string {
   const first = firstAllergenWords(q);
   return first ? `${first[0].toUpperCase()}${first.slice(1)}` : `« ${q.heard} »`;
@@ -93,6 +103,7 @@ export function askRow(q: VoiceQuestion & { food: FoodChoice }, choices?: FoodCh
     amountOpen: true,
     ...(unit ? {} : { unitOpen: true as const }),
     heard: q.heard,
+    ...(q.heardIn ? { heardIn: q.heardIn } : {}),
     // One answer offered is no choice: nothing to swap to.
     ...(choices && choices.length > 1 ? { choices } : {}),
     ...(q.seq !== undefined ? { seq: q.seq } : {}),

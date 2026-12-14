@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { CircleHelp } from 'lucide-react';
 import type { VoiceAnswer, VoiceQuestion } from '../types/voice-meal';
-import { firstAllergenWords, questionSubject } from '../utils/voice-meal-questions';
+import { firstAllergenWords, questionSubject, wordsFrom } from '../utils/voice-meal-questions';
 import { labelLines } from '../utils/label-lines';
 import { ProductFacts } from './ProductFacts';
 import styles from './VoiceQuestionCard.module.css';
@@ -17,8 +17,7 @@ function questionLine(q: VoiceQuestion, packRefused: boolean): ReactNode {
   if (!q.pick) return null;
   const heard = `« ${q.heard} »`;
   const first = firstAllergenWords(q);
-  const read = q.pack !== undefined || q.pick.choices.some((choice) => choice.scale);
-  const source = `${read ? 'on the label' : 'heard'} ${heard}`;
+  const source = `${wordsFrom(q.heardIn, q.pack !== undefined)} ${heard}`;
   // Its pack refused, she ate none of it: it asks nothing, and says so first, then which food it was.
   if (packRefused && q.pack) {
     return (

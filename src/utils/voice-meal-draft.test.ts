@@ -1508,7 +1508,7 @@ describe('toVoiceDraft for photos', () => {
     { id: 'udon-boiled', name: 'Udon, boiled', usageCount: 3, introduced: true, allergens: ['wheat'] },
     { id: 'udon-dried', name: 'Udon, dried', usageCount: 0, introduced: true, allergens: ['wheat'] },
   ];
-  const photo = (over: Partial<DraftContext> = {}) => ctx({ catalog: PHOTO_CATALOG, ...over });
+  const photo = (over: Partial<DraftContext> = {}) => ctx({ catalog: PHOTO_CATALOG, fromPhotos: true, ...over });
   const noAmount = { quantity: null, unit: null } as const;
 
   it('should ask how much of a known food the photo gave no amount for, in its natural unit', () => {
@@ -1620,11 +1620,16 @@ describe('toVoiceDraft for photos', () => {
       });
     });
 
+    it('should say a product\'s words were read on its label', () => {
+      const d = toVoiceDraft(res({ items: [productItem(product())] }), photo());
+      expect(d.questions[0].heardIn).toBe('label');
+    });
+
     it('should ask in pieces once Add is picked, and carry the product to the row', () => {
       const d = toVoiceDraft(res({ items: [productItem(product())] }), photo());
       expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
         foodId: slugify(NAME), name: NAME, quantity: 0, unit: 'piece', acceptance: 'all', amountOpen: true, heard: expect.any(String),
-        product: product(), foodUnit: 'piece',
+        heardIn: 'label', product: product(), foodUnit: 'piece',
       });
     });
 
@@ -1635,7 +1640,7 @@ describe('toVoiceDraft for photos', () => {
       expect(addChoice(d)).not.toHaveProperty('gramsPerPiece');
       expect(answerQuestion(d.questions[0], { type: 'food', choice: addChoice(d) }).done).toEqual({
         foodId: slugify(NAME), name: NAME, quantity: 0, unit: 'tsp', acceptance: 'all', amountOpen: true, unitOpen: true, heard: expect.any(String),
-        product: unweighed,
+        heardIn: 'label', product: unweighed,
       });
     });
 
@@ -1783,7 +1788,7 @@ describe('toVoiceDraft for photos', () => {
     // Apple and banana carry allergens of their own: this family has eaten them before.
     const EATEN = new Set(['apple', 'banana']);
     const SEED_CATALOG = buildCatalog([], FOOD_SEED).map((e) => (EATEN.has(e.id) ? { ...e, usageCount: 3, introduced: true } : e));
-    const lines = (over: Partial<DraftContext> = {}) => ctx({ catalog: SEED_CATALOG, stage: 2, ...over });
+    const lines = (over: Partial<DraftContext> = {}) => ctx({ catalog: SEED_CATALOG, stage: 2, fromPhotos: true, ...over });
     const POUCH = 'まるごと果実 りんご バナナ にんじん';
     const inPouch = (heard: string, foodId: string, over: Partial<VoiceMealResponseItem> = {}) =>
       item({ heard, foodId, ...noAmount, pack: POUCH, packContent: '70g', ...over });
@@ -1846,6 +1851,14 @@ describe('toVoiceDraft for photos', () => {
       expect(own.questions.map((q) => q.pick?.choices.map((c) => c.foodId))).toEqual([expect.arrayContaining(['egg-yolk'])]);
       const said = toVoiceDraft(res({ items: [item({ heard: '卵黄', foodId: 'egg-yolk', ...noAmount })] }), ctx({ existingFoodIds: [pouchYolk] }));
       expect(said.questions.map((q) => q.food?.foodId)).toEqual(['egg-yolk']);
+    });
+
+    // Said, seen on a plate, or printed on a pack's label: what the question says before the words.
+    it('should record where each question\'s words came from', () => {
+      const plate = item({ heard: '卵黄', foodId: 'egg-yolk', ...noAmount });
+      const seen = toVoiceDraft(res({ items: [inPouch('鶏肉', 'chicken-mince-cooked'), plate] }), lines());
+      expect(seen.questions.map((q) => [q.heard, q.heardIn])).toEqual([['鶏肉', 'label'], ['卵黄', 'photo']]);
+      expect(toVoiceDraft(res({ items: [plate] }), ctx()).questions[0].heardIn).toBe('voice');
     });
 
     // The form draws it under its pack's line, whatever its place on the label.

@@ -1309,7 +1309,7 @@ describe('EventModal — dictating a meal', () => {
           if (!parsed) throw new Error('the guard refused the answer');
           return toVoiceDraft(parsed, {
             catalog: buildCatalog(mockFoods.list, FOOD_SEED), existingFoodIds: [], capacity: 12, allowSlotTime: false,
-            formDay: '2026-03-14', formTime: '12:00', now: NOW, saidAt: NOW, stage: 2,
+            formDay: '2026-03-14', formTime: '12:00', now: NOW, saidAt: NOW, stage: 2, fromPhotos: true,
           });
         };
         const jarRows = [printed({ heard: 'にんじん', foodId: 'carrot' }), printed({ heard: 'かぼちゃ', foodId: 'kabocha' })];

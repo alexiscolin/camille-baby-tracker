@@ -70,7 +70,7 @@ export function PhotoMealEvalPage({ familyId }: { familyId: string }) {
           const latencyMs = Math.round(performance.now() - started);
           const now = new Date();
           const draft = toVoiceDraft(res, {
-            catalog, existingFoodIds: [], capacity: 12, allowSlotTime: true,
+            catalog, existingFoodIds: [], capacity: 12, allowSlotTime: true, fromPhotos: true,
             formDay: format(now, 'yyyy-MM-dd'), formTime: format(now, 'HH:mm'), now, saidAt: now,
           });
           const score = scoreEvalCase(expected, res, draft, catalog);

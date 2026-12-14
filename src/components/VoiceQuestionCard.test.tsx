@@ -193,14 +193,13 @@ describe('VoiceQuestionCard', () => {
       expect(screen.getByRole('group', { name: `Chicken in ${JAR} · first time: which one? on the label « 鶏肉 »` })).toBeInTheDocument();
     });
 
-    // A photo's words were printed, not heard.
-    it('should say a photo\'s words were read on its label', () => {
-      const tamago: VoiceQuestion = {
-        ...egg, heard: 'たまご', firstAllergens: ['egg'],
-        pick: { kind: 'variant', choices: egg.pick!.choices.map((c) => ({ ...c, scale: { one: 1, steps: 'fraction' as const, estimated: true } })) },
-      };
-      render(<VoiceQuestionList questions={[tamago]} onAnswer={vi.fn()} />);
+    // A plate's egg was seen in the photo, a pack's words printed on its label: neither was heard.
+    it('should say where the words came from: in the photo, on the label, or heard', () => {
+      const tamago: VoiceQuestion = { ...egg, heard: 'たまご', firstAllergens: ['egg'] };
+      render(<VoiceQuestionList questions={[{ ...tamago, heardIn: 'photo' }, { ...tamago, id: 'q-2', heardIn: 'label' }, { ...tamago, id: 'q-3', heardIn: 'voice' }]} onAnswer={vi.fn()} />);
+      expect(screen.getByRole('group', { name: 'First time with egg: which one? in the photo « たまご »' })).toBeInTheDocument();
       expect(screen.getByRole('group', { name: 'First time with egg: which one? on the label « たまご »' })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'First time with egg: which one? heard « たまご »' })).toBeInTheDocument();
     });
 
     it('should name a pack\'s food by the words read when no allergen is why', () => {

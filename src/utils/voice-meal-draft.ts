@@ -2,7 +2,7 @@ import { format } from 'date-fns';
 import { slugify, stableHash } from './slugify';
 import { nameKey } from './custom-food';
 import { DEFAULT_SLOT_TIMES, MAX_FOOD_NAME_LENGTH } from '../types/food';
-import type { MealItem, ProductLabel } from '../types/food';
+import type { MealItem, ProductLabel, WordsSource } from '../types/food';
 import type {
   CatalogEntry, DraftContext, FoodChoice, VoiceDraft, VoiceHint, VoiceMealResponse,
   VoiceMealResponseItem, VoiceQuestion,
@@ -386,6 +386,16 @@ function settleItem(
 }
 
 /**
+ * A question says where its words came from: a pack's food or a product, read on its label; any
+ * other food of a photo, seen in it (an egg on a plate); else said.
+ */
+function withSource(result: Settled, item: VoiceMealResponseItem, ctx: DraftContext): Settled {
+  if (result.kind !== 'question') return result;
+  const heardIn: WordsSource = !ctx.fromPhotos ? 'voice' : item.pack || item.product ? 'label' : 'photo';
+  return { ...result, question: { ...result.question, heardIn } };
+}
+
+/**
  * A food question offers only foods not yet settled anywhere in the meal, including by an item
  * said later. One choice left is still asked (plus Remove); none left means the food is already
  * there: null. A variant question is about catalog foods: an « Add » left alone does not keep it.
@@ -422,7 +432,7 @@ function buildItems(res: VoiceMealResponse, ctx: DraftContext, hints: Set<VoiceH
   const claimed = new Map<string, string | undefined>();
   const eaten = new Set([...catalog.values()].filter((e) => e.introduced).flatMap((e) => e.allergens));
   // Decided first: a food question whose guess is already in the meal still offers the other variants.
-  const reads = res.items.map((item) => ({ item, result: settleItem(item, res.transcript, catalog, claimed, eaten) }));
+  const reads = res.items.map((item) => ({ item, result: withSource(settleItem(item, res.transcript, catalog, claimed, eaten), item, ctx) }));
   const { units, repeated } = ctx.stage
     ? sizePhotoItems(reads, catalog, ctx.stage)
     : { units: reads.map((r) => [r.result]), repeated: false };

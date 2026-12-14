@@ -25,6 +25,12 @@ describe('answerQuestion', () => {
     expect(r).toEqual({ done: { foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'most' } });
   });
 
+  // Where its words came from goes with them onto the row: a plate's egg was seen, never heard.
+  it('should carry where the words came from onto the row', () => {
+    const seen: VoiceQuestion = { id: 'q', heard: 'たまご', heardIn: 'photo', amountOpen: true, pick: { kind: 'variant', choices: [carrot, pea] } };
+    expect(answerQuestion(seen, { type: 'food', choice: pea }).done).toMatchObject({ heard: 'たまご', heardIn: 'photo' });
+  });
+
   it('should record a kept amount as eaten, all of it, when nothing was heard about it', () => {
     const r = answerQuestion(foodQuestion({ acceptance: undefined }), { type: 'food', choice: carrot });
     expect(r.done).toEqual({ foodId: 'carrot', name: 'Carrot', quantity: 2, unit: 'tsp', acceptance: 'all' });

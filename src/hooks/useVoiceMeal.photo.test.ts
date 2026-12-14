@@ -75,8 +75,9 @@ describe('useVoiceMeal with photos', () => {
     expect(voiceService.analyseMeal).not.toHaveBeenCalled();
     const draft: VoiceDraft = hook.onDraft.mock.calls[0][0];
     expect(draft.ready).toEqual([]);
+    // Seen in the photo, never heard: said so on the question, her stage unknown too.
     expect(draft.questions).toEqual([
-      expect.objectContaining({ heard: 'にんじん', amountOpen: true, food: expect.objectContaining({ foodId: 'carrot' }) }),
+      expect.objectContaining({ heard: 'にんじん', heardIn: 'photo', amountOpen: true, food: expect.objectContaining({ foodId: 'carrot' }) }),
     ]);
     expect(draft.hints).toEqual([]);
     expect(hook.result.current.phase).toBe('done');

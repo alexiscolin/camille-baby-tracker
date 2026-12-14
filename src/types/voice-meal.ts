@@ -1,4 +1,4 @@
-import type { Acceptance, FoodChoice, FoodUnit, MealItem, MealSlot, PackRef, PieceName, PortionFood, NaturalUnit, ProductLabel, WeaningStage } from './food';
+import type { Acceptance, FoodChoice, FoodUnit, MealItem, MealSlot, PackRef, PieceName, PortionFood, NaturalUnit, ProductLabel, WeaningStage, WordsSource } from './food';
 import type { Allergen } from '../utils/allergens';
 
 /** Typed meal descriptions are cut to this many characters before they reach the model. */
@@ -37,6 +37,8 @@ export interface VoiceQuestion {
   firstAllergens?: Allergen[];
   /** Photos only: the pack its food was read from, asked apart from the pack's line. */
   pack?: PackRef;
+  /** Where `heard` came from (a draft always says); absent, a pack's words were on its label, any other's said. */
+  heardIn?: WordsSource;
   /** In the form: where it stands in the meal's one list (see MealItem.seq). */
   seq?: number;
   /** In a draft: how many of the draft's ready rows were said before it, the order the form keeps. */
@@ -47,7 +49,8 @@ export type VoiceHint = 'reaction' | 'multiple-meals' | 'day-unclear' | 'day-cha
 export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: VoiceQuestion[]; day?: string /* yyyy-MM-dd, only when it differs from formDay */; mealSlot?: MealSlot; time?: string; hints: VoiceHint[]; labelAllergens?: Allergen[] }
 /** `saidAt`: when the words were complete (recording stopped, Analyse tapped), the anchor of a relative day; `now`: when the answer came, for the "later than now" check. */
 /** `stage`: photos only, her weaning stage at the meal, which plausible amounts are sized for. */
-export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date; stage?: WeaningStage }
+/** `fromPhotos`: the answer read photos, her stage known or not: what its questions' words were read from. */
+export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date; stage?: WeaningStage; fromPhotos?: boolean }
 /** A question's answers: the food it asks for (its amount is then said on its row), or Remove. */
 export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'remove' };
 export type VoiceInput = { kind: 'audio'; blob: Blob; mimeType: string } | { kind: 'text'; text: string };

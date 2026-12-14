@@ -20,7 +20,7 @@ import { holdTaps, SETTLE_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { isRefusedPack, keyOf, lineKey } from '../../utils/photo-lines';
 import { mealEntries, type MealEntry } from '../../utils/meal-order';
-import { answerQuestion, swapChoice } from '../../utils/voice-meal-questions';
+import { answerQuestion, swapChoice, wordsFrom } from '../../utils/voice-meal-questions';
 import { labelLines } from '../../utils/label-lines';
 import { ProductFacts } from '../ProductFacts';
 import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
@@ -628,8 +628,8 @@ export function MealFields({
           </span>
         </button>
 
-        {/* A jar's food was read on its label, never heard. */}
-        {isOpen && item.heard && <p id={heardId} className={styles.heard}>{item.partOf ? 'on the label' : 'heard'} « {item.heard} »</p>}
+        {/* A jar's food was read on its label, a plate's seen in the photo: neither was heard. */}
+        {isOpen && item.heard && <p id={heardId} className={styles.heard}>{wordsFrom(item.heardIn, item.partOf !== undefined)} « {item.heard} »</p>}
         {/* Closed, a bar says what to know before the next meal under its header. */}
         {!isOpen && hints}
         {!isOpen && weight}

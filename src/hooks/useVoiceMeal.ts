@@ -78,9 +78,11 @@ export function useVoiceMeal({ foods, context, onDraft }: Args) {
       if (mine !== token.current) return;
       // The form may have changed during the analysis: read its context now, keep the catalog as sent.
       // Only photos are given plausible amounts: a spoken amount beats an invented one.
+      // A photo's words were read, never heard: its questions say so.
       const { stage, ...context } = latest.current.context;
+      const photos = input.kind === 'images';
       const draft = toVoiceDraft(res, {
-        ...context, ...(input.kind === 'images' && stage ? { stage } : {}), catalog, now: new Date(), saidAt,
+        ...context, ...(photos ? { fromPhotos: true } : {}), ...(photos && stage ? { stage } : {}), catalog, now: new Date(), saidAt,
       });
       busy.current = false;
       lastInput.current = null;

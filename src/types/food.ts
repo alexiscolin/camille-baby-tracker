@@ -178,6 +178,8 @@ export interface MealItem {
   seq?: number;
   /** In memory only: the words a dictated or photographed food was heard or read as. Never saved on the meal. */
   heard?: string;
+  /** In memory only: where `heard` came from, as its question said (see VoiceQuestion.heardIn). Never saved on the meal. */
+  heardIn?: WordsSource;
   /**
    * In memory only: the foods its question offered, the one picked among them, kept on the row so
    * a wrong one is swapped in place. Never saved on the meal.
@@ -196,10 +198,16 @@ export interface MealItem {
   ownAcceptance?: Acceptance;
 }
 
+/**
+ * Where a food's words came from: printed on a pack's label, seen in a photo (an egg on a plate), or
+ * said. The form says which before the words: a photo's words were never heard.
+ */
+export type WordsSource = 'label' | 'photo' | 'voice';
+
 /** The fields a row keeps in memory only, to ask and draw it while the meal is edited (see each). */
 type InMemoryMealFields =
   | 'product' | 'scale' | 'amountOpen' | 'unitOpen' | 'remembered' | 'refusalHeard' | 'pieceGrams'
-  | 'foodUnit' | 'pieceName' | 'seq' | 'heard' | 'choices' | 'partOf' | 'ownAcceptance';
+  | 'foodUnit' | 'pieceName' | 'seq' | 'heard' | 'heardIn' | 'choices' | 'partOf' | 'ownAcceptance';
 
 /** A meal's row as saved: by its type, nothing the form keeps in memory is ever saved by mistake. */
 export type StoredMealItem = Omit<MealItem, InMemoryMealFields>;
