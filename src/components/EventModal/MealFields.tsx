@@ -16,7 +16,7 @@ import { stageAtMonths } from '../../utils/weaning-stage';
 import { revealDelta, scrollIntoArea } from '../../utils/scroll-into-area';
 import { ring } from '../../utils/ring';
 import { touchScreen } from '../../utils/touch-screen';
-import { AFTER_REMOVAL_MS, holdTaps, SETTLE_MS } from '../../utils/hold-taps';
+import { holdTaps, SETTLE_MS, SLIDE_UP_MS } from '../../utils/hold-taps';
 import { focusQuietly } from '../../utils/quiet-focus';
 import { isRefusedPack, keyOf, lineKey } from '../../utils/photo-lines';
 import { mealEntries, type MealEntry } from '../../utils/meal-order';
@@ -218,7 +218,7 @@ export function MealFields({
   const scrollArea = () => foodsField.current?.closest<HTMLElement>(`.${styles.scrollArea}`) ?? null;
   /**
    * What lay under the finger has moved: the meal takes no tap for a moment (see holdTaps), longer
-   * after a removal (AFTER_REMOVAL_MS).
+   * when the entries below slid up under it (SLIDE_UP_MS).
    */
   const holdList = (ms: number = SETTLE_MS) => {
     const area = scrollArea();
@@ -399,7 +399,7 @@ export function MealFields({
   function removeRow(row: number) {
     // What lay under the card slides up under the finger (a question's « Something else », a
     // bar's header, the next row's Remove): the meal takes no tap for a while, as after every removal.
-    holdList(AFTER_REMOVAL_MS);
+    holdList(SLIDE_UP_MS);
     const removed = typedItems[row];
     const keptKeys = typedKeys.filter((_, i) => i !== row);
     const nextKeys = rowKeys(typedItems.filter((_, i) => i !== row));
@@ -743,7 +743,7 @@ export function MealFields({
           onChange={onItemsChange}
           onRemoved={() => {
             // The next entry slides up, its own Remove in the same corner, under the finger.
-            holdList(AFTER_REMOVAL_MS);
+            holdList(SLIDE_UP_MS);
             const pack = line.rows[0].scale?.pack;
             removedAt.current = drawnAt(`line:${line.id}`);
             if (pack) onPackRemoved(pack.key);
@@ -759,10 +759,15 @@ export function MealFields({
         question={question}
         packRefused={isRefusedPack(question.pack, items)}
         onAnswer={(answer) => {
-          // Its card becomes a row, or goes: what lies under the finger changes, so the meal
-          // takes no tap for a moment, whatever the answer; longer when it goes, the next entry's
-          // Remove sliding up under the finger.
-          holdList(answer.type === 'remove' ? AFTER_REMOVAL_MS : SETTLE_MS);
+          // The row a food picked becomes (a typed row, keyed where it stands) opens where the card
+          // was while it still asks how much: its amount is the next thing to say. With nothing
+          // left to answer (an amount said, a pack's food), it is a bar, its header focused.
+          const became = answer.type === 'food' ? answerQuestion(question, answer).done : undefined;
+          const opens = became !== undefined && !became.scale && isUnanswered(became);
+          // Its card becomes a row, or goes: what lies under the finger changes, so the meal takes
+          // no tap for a moment, whatever the answer. Longer unless its row opens in its place: gone
+          // or closed into a bar, what lay below slides up, the next entry's Remove under the finger.
+          holdList(opens ? SETTLE_MS : SLIDE_UP_MS);
           const at = drawnAt(`q:${question.id}`);
           const before = new Set(drawnEntries(listRef.current).map((el) => el.dataset.entry ?? ''));
           if (answer.type === 'remove') removedAt.current = at;
@@ -770,11 +775,7 @@ export function MealFields({
             answered.current = { entry: `q:${question.id}`, at, before };
             justAnswered.current = before;
           }
-          // The row a food picked becomes (a typed row, keyed where it stands) opens where the card
-          // was while it still asks how much: its amount is the next thing to say. With nothing
-          // left to answer (an amount said, a pack's food), it is a bar, its header focused.
-          const became = answer.type === 'food' ? answerQuestion(question, answer).done : undefined;
-          if (became && !became.scale && isUnanswered(became)) setOpenKeys((open) => new Set(open).add(keyOf(became)));
+          if (opens) setOpenKeys((open) => new Set(open).add(keyOf(became)));
           onAnswerQuestion(question.id, answer);
         }}
       />

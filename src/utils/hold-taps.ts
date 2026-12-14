@@ -6,11 +6,12 @@
 export const SETTLE_MS = 400;
 
 /**
- * How long the meal takes no tap after a removal, the one tap that destroys: the next entry slides
- * up, its own Remove in the same corner, under the finger, where a re-tap at 520 ms took it too. A
- * deliberate tap on what came up takes 600 ms or more (see, then aim): 700 ms costs it nothing.
+ * How long the meal takes no tap after what makes the entries below slide up under the finger: a
+ * removal, or an answer whose card closes into a bar. The next entry's own Remove comes up in the
+ * same corner, where a re-tap at 520 or 650 ms took it too. A deliberate tap on what came up takes
+ * 600 ms or more (see, then aim): 700 ms costs it nothing.
  */
-export const AFTER_REMOVAL_MS = 700;
+export const SLIDE_UP_MS = 700;
 
 /** The holds still running on an area: the last one to end lets it go. */
 const pending = new WeakMap<HTMLElement, number>();
@@ -20,7 +21,7 @@ const pending = new WeakMap<HTMLElement, number>();
  * stylesheet lets those taps fall through to nothing (.scrollArea[data-settling] > *), the area itself
  * still taking a drag to scroll. The keyboard, which nothing moves under, is never held. Holds
  * overlap: the area is let go when the last one ends, so a shorter hold started meanwhile (a scroll
- * a removal's focus move fired) never cuts a removal's short.
+ * a removal's focus move fired) never cuts a longer one short.
  */
 export function holdTaps(area: HTMLElement, ms: number = SETTLE_MS): void {
   area.setAttribute('data-settling', '');

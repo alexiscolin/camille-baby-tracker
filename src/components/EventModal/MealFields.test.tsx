@@ -1075,8 +1075,8 @@ describe('MealFields', () => {
     // 399 ms, then the last one: the hold is 400 ms, neither shorter nor longer.
     const almost = () => act(() => vi.advanceTimersByTime(399));
     const over = () => act(() => vi.advanceTimersByTime(1));
-    // After a removal, 699 ms, then the last one: the one tap that destroys is held 700 ms.
-    const almostAfterRemoval = () => act(() => vi.advanceTimersByTime(699));
+    // After the entries below slid up (a removal, a card closed into a bar), 699 ms, then the last one.
+    const almostAfterSlideUp = () => act(() => vi.advanceTimersByTime(699));
     /** The meal inside the form's scroll area, as in EventModal: what a pick holds. */
     function InForm({ initial, onItems, questions = [] }: { initial: MealItem[]; onItems: (items: MealItem[]) => void; questions?: VoiceQuestion[] }) {
       const [items, setItems] = useState(initial);
@@ -1205,7 +1205,8 @@ describe('MealFields', () => {
     // A question's answer turns its card into a row in place, a variant swapped can ask the amount
     // again: what lies under the finger has changed, so the meal takes no tap for a moment.
     describe('an answer that changes its card', () => {
-      it('should hold the meal for 400 ms after a question\'s variant is tapped', async () => {
+      // Its row opens where the card was, asking how much: what lay below stays below. 400 ms.
+      it('should hold the meal for 400 ms after a question\'s variant is tapped, its row opening', async () => {
         const user = setup();
         const onAnswer = vi.fn();
         // The questions handed in never change: the card stays, as if the second tap landed first.
@@ -1225,6 +1226,38 @@ describe('MealFields', () => {
         expect(onAnswer).toHaveBeenCalledTimes(2);
       });
 
+      // A jar's food has nothing left to ask: its card closes into a bar, and what lay below slides up
+      // under the finger, the next line's Remove included (at 375 px a re-tap at 520 and 650 ms took
+      // the banana's line), as after a removal.
+      it('should hold the meal for 700 ms after an answer closes its card into a bar', async () => {
+        const user = setup();
+        const onAnswer = vi.fn();
+        const pack = { key: 'jar', name: 'Jar', grams: 80, guessed: false };
+        const jarCarrot: MealItem = { foodId: 'carrot', name: 'Carrot', quantity: 20, unit: 'g', acceptance: 'all', scale: { one: 20, steps: 'fraction', estimated: true, pack } };
+        const chicken: VoiceQuestion = {
+          id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'], pack: { key: 'jar', name: 'Jar' },
+          pick: { kind: 'variant', choices: [
+            { foodId: 'chicken-mince-cooked', name: 'Chicken mince', label: 'Chicken mince', seed: true },
+            { foodId: 'chicken-breast-boiled', name: 'Chicken breast', label: 'Chicken breast', seed: true },
+          ] },
+        };
+        // The questions handed in never change: the card stays, as if the second tap landed first.
+        render(
+          <div className={styles.scrollArea}>
+            <MealFields {...base} items={[jarCarrot]} questions={[chicken]} onAnswerQuestion={onAnswer} />
+          </div>,
+        );
+        const question = () => within(screen.getByRole('group', { name: /^Chicken in Jar/ }));
+        await user.click(question().getByRole('button', { name: 'Chicken mince' }));
+        almostAfterSlideUp();
+        await expect(user.click(question().getByRole('button', { name: 'Chicken breast' }))).rejects.toThrow(refused);
+        await expect(user.click(within(screen.getByRole('group', { name: 'Jar · 80 g' })).getByRole('button', { name: 'Remove' }))).rejects.toThrow(refused);
+        expect(onAnswer).toHaveBeenCalledTimes(1);
+        over();
+        await user.click(question().getByRole('button', { name: 'Chicken breast' }));
+        expect(onAnswer).toHaveBeenCalledTimes(2);
+      });
+
       // Its card goes: the next entry slides up, its own Remove under the finger.
       it('should hold the meal for 700 ms after a question is removed', async () => {
         const user = setup();
@@ -1237,7 +1270,7 @@ describe('MealFields', () => {
         );
         const remove = () => within(screen.getByRole('group', { name: "« de l'œuf » — which one?" })).getByRole('button', { name: 'Remove' });
         await user.click(remove());
-        almostAfterRemoval();
+        almostAfterSlideUp();
         await expect(user.click(remove())).rejects.toThrow(refused);
         expect(onAnswer).toHaveBeenCalledTimes(1);
         over();
@@ -1272,7 +1305,7 @@ describe('MealFields', () => {
       render(<InForm initial={[asking('kabocha', 'Kabocha'), asking('natto', 'Natto')]} onItems={onItems} />);
       await user.click(screen.getByRole('button', { name: 'Remove Kabocha' }));
       expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'natto' })]);
-      almostAfterRemoval();
+      almostAfterSlideUp();
       await expect(user.click(screen.getByRole('button', { name: 'Remove Natto' }))).rejects.toThrow(refused);
       expect(onItems).toHaveBeenCalledTimes(1);
       over();
@@ -1294,7 +1327,7 @@ describe('MealFields', () => {
       await user.click(within(screen.getByRole('group', { name: /^Veggie pouch/ })).getByRole('button', { name: 'Remove' }));
       expect(onItems).toHaveBeenLastCalledWith([apple]);
       const removeApple = () => within(screen.getByRole('group', { name: 'Apple' })).getByRole('button', { name: 'Remove' });
-      almostAfterRemoval();
+      almostAfterSlideUp();
       await expect(user.click(removeApple())).rejects.toThrow(refused);
       expect(onItems).toHaveBeenCalledTimes(1);
       over();
