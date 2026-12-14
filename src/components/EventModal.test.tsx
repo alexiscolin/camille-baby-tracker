@@ -1970,6 +1970,24 @@ describe('EventModal — dictating a meal', () => {
       }
     });
 
+    // Refused, the row says nothing of how much, and still carries how the model said the food is
+    // given: a statement about the food, not an amount, so taught.
+    it('should teach a family food with no unit yet its unit and noun from a refused row', async () => {
+      mockFoods.list = [familyFood('oat-biscuits')];
+      try {
+        const user = userEvent.setup();
+        render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
+        dictate(draftOf([said({ heard: 'des biscuits', foodId: 'oat-biscuits', newFoodName: 'Oat biscuits' })]));
+        await user.click(within(within(askingRow()).getByRole('group', { name: 'She ate' })).getByRole('button', { name: 'Refused' }));
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        expect(savedRows()).toEqual([expect.objectContaining({ foodId: 'oat-biscuits', acceptance: 'refused' })]);
+        expect(mockUpdateOwnFields).toHaveBeenCalledWith('fam-1', 'oat-biscuits', { unit: 'piece', pieceName: BISCUIT });
+      } finally {
+        mockFoods.list = [];
+      }
+    });
+
     it('should never give a seed food the unit or noun the model said', async () => {
       const user = userEvent.setup();
       render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
