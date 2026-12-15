@@ -346,6 +346,7 @@ States:
   before 17.4; no reload button either, since a reload would lose the form.
   The manual inputs are never blocked.
 - **Type instead** link → a text box + Analyse, same pipeline, same review.
+  (Since 2026-12-15 a **Describe** pill next to Photo and Dictate.)
   Works with the iPhone keyboard's own dictation as a fallback. Opening it
   starts the same warm-up as Dictate. Disabled with Dictate (and Retry,
   Analyse) while the food catalog loads or the meal saves.

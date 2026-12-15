@@ -50,7 +50,7 @@ export interface VoiceDraft { transcript: string; ready: MealItem[]; questions: 
 /** `saidAt`: when the words were complete (recording stopped, Analyse tapped), the anchor of a relative day; `now`: when the answer came, for the "later than now" check. */
 /** `stage`: photos only, her weaning stage at the meal, which plausible amounts are sized for. */
 /** `fromPhotos`: the answer read photos, her stage known or not: what its questions' words were read from. */
-/** `fromText`: the answer read a description typed with « Type instead »: its questions' words were typed, never heard. */
+/** `fromText`: the answer read a description typed with « Describe »: its questions' words were typed, never heard. */
 export interface DraftContext { catalog: CatalogEntry[]; existingFoodIds: string[]; capacity: number; allowSlotTime: boolean; formDay: string; formTime: string /* HH:mm */; now: Date; saidAt: Date; stage?: WeaningStage; fromPhotos?: boolean; fromText?: boolean }
 /** A question's answers: the food it asks for (its amount is then said on its row), or Remove. */
 export type VoiceAnswer = { type: 'food'; choice: FoodChoice } | { type: 'remove' };

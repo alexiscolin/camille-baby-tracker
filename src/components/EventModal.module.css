@@ -187,8 +187,8 @@
   outline-offset: 2px;
 }
 
-/* The Foods label and the Dictate control share a row; the control's state
-   panel (flex-basis 100%) wraps under them at full width. */
+/* Describe, Photo and Dictate take a row; their state panel (flex-basis 100%)
+   wraps under them at full width. */
 .foodsHeader {
   display: flex;
   flex-wrap: wrap;
@@ -817,4 +817,13 @@
     max-height: calc(100dvh - var(--space-2xl) * 2);
     animation: scaleIn 200ms ease;
   }
+}
+
+/* The Foods input's wrapper adds no box: hidden while the meal is described, kept mounted. */
+.foodsInput {
+  display: contents;
+}
+
+.foodsInput[hidden] {
+  display: none;
 }

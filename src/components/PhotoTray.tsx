@@ -32,7 +32,10 @@ function Thumbnail({ file, label }: { file: File; label: string }) {
   return <img ref={ref} alt={label} className={styles.thumbImg} />;
 }
 
-/** What will be sent, exactly: nothing leaves the phone before Analyse. */
+/**
+ * Photos whose analysis failed (or a pick past the limit), exactly as they will be sent again: to
+ * retry, remove, or add to. A first pick is sent as soon as it is made, with no tray.
+ */
 export function PhotoTray({ photos, max, disabled, error, onRetry, blocked = false, onAdd, onRemove, onCancel, onAnalyse }: PhotoTrayProps) {
   const full = photos.length >= max;
   // The tapped remove button leaves with its photo: focus the one that took its place (or the one

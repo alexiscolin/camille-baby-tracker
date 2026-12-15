@@ -387,7 +387,7 @@ function settleItem(
 
 /**
  * A question says where its words came from: a pack's food or a product, read on its label; any
- * other food of a photo, seen in it (an egg on a plate); a description typed with « Type instead »,
+ * other food of a photo, seen in it (an egg on a plate); a description typed with « Describe »,
  * typed; else said.
  */
 function withSource(result: Settled, item: VoiceMealResponseItem, ctx: DraftContext): Settled {

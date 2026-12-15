@@ -53,8 +53,8 @@ export class PhotoUnreadableError extends Error {
 }
 
 export const VOICE_ERROR_MESSAGES: Record<VoiceErrorKind, string> = {
-  'mic-denied': 'Microphone blocked. Allow it in Settings, or type instead.',
-  'mic-unsupported': 'No microphone here. Type instead.',
+  'mic-denied': 'Microphone blocked. Allow it in Settings, or use Describe.',
+  'mic-unsupported': 'No microphone here. Use Describe instead.',
   interrupted: 'Recording stopped. Try again.',
   offline: 'No connection. Try again.',
   // Online, but the request got no answer: a weak or captive connection, the SDK's 30 s timeout, or

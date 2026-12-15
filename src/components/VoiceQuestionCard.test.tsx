@@ -194,7 +194,7 @@ describe('VoiceQuestionCard', () => {
     });
 
     // A plate's egg was seen in the photo, a pack's words printed on its label, a description typed
-    // with « Type instead »: none of them was heard.
+    // with « Describe »: none of them was heard.
     it('should say where the words came from: in the photo, on the label, typed, or heard', () => {
       const tamago: VoiceQuestion = { ...egg, heard: 'たまご', firstAllergens: ['egg'] };
       render(<VoiceQuestionList questions={[{ ...tamago, heardIn: 'photo' }, { ...tamago, id: 'q-2', heardIn: 'label' }, { ...tamago, id: 'q-3', heardIn: 'voice' }, { ...tamago, id: 'q-4', heardIn: 'typed' }]} onAnswer={vi.fn()} />);

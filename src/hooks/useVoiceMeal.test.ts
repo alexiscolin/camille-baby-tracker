@@ -71,7 +71,7 @@ describe('useVoiceMeal', () => {
     vi.restoreAllMocks();
   });
 
-  // Its words were typed with « Type instead », never heard: its questions say so, as a photo's say
+  // Its words were typed with « Describe », never heard: its questions say so, as a photo's say
   // where they were read. Dictated, they were heard.
   it('should record a typed description\'s questions as typed, a dictated one\'s as heard', async () => {
     const yolk: VoiceMealResponse = {

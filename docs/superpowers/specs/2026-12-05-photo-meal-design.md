@@ -168,6 +168,13 @@ switched on by the input kind (voice behaviour byte-for-byte unchanged):
 
 ## UI and UX
 
+> **Updated 2026-12-15 (meal-entry UX, PR4):** *Type instead* is now a
+> **Describe** pill styled like Photo and Dictate, the Foods label is gone,
+> and a pick is analysed at once: the tray below only appears after an error
+> (or for a pick that cannot be sent yet: into an open tray, more than six,
+> or while the form is saving). The mock-up and the tray bullet describe the
+> original tray-first flow.
+
 In `MealFields`, on the Foods label's row, a **Photo** button (camera icon)
 between *Type instead* and *Dictate*. Copy in English, like the meal form.
 Same CSS module and tokens as Dictate, 44 px targets, mobile-first. The row
@@ -250,8 +257,11 @@ auto-reload off. Additions:
 
 - Sent: the re-encoded photos (no metadata) and the catalog list; nothing
   stored. The Cloud Logging exclusion already keeps prompt content out of
-  logs. Photos may show more than the pack (a hand, a room): the tray shows
-  exactly what goes, and nothing is kept.
+  logs. Photos may show more than the pack (a hand, a room): nothing is
+  kept. Since 2026-12-15 a pick is sent as soon as it is made, so the parent
+  no longer reviews the photos in a tray first; the system picker is the
+  last look, and Cancel (live from the moment the busy panel shows, after a
+  400 ms guard) stops the request.
 - Prompt injection through text in a photo: the instructions say photo text
   is data; the model has no tools and no data access; its output is
   schema-bound, guarded, then reviewed by the parent before any write.

@@ -62,10 +62,10 @@ describe('VoiceMealInput with photos', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   });
 
-  it('should show Type, Photo and Dictate as three short labels, Type still named Type instead', () => {
-    // Three buttons beside the Foods label at 360px: the long label pushed them onto their own row.
+  it('should show Describe, Photo and Dictate as three short labels', () => {
+    // Three pills on the Foods row at 342 px: a longer label pushed them onto two rows.
     renderInput(voiceState());
-    expect(screen.getByRole('button', { name: 'Type instead' })).toHaveTextContent(/^Type$/);
+    expect(screen.getByRole('button', { name: 'Describe' })).toHaveTextContent(/^Describe$/);
     expect(photoBtn()).toHaveTextContent(/^Photo$/);
     expect(screen.getByRole('button', { name: 'Dictate' })).toHaveTextContent(/^Dictate$/);
   });
@@ -108,29 +108,94 @@ describe('VoiceMealInput with photos', () => {
     expect(photoBtn()).toBeDisabled();
   });
 
-  it('should show the picked photos and keep only six', () => {
-    renderInput(voiceState());
+  // Sending part of a pick unsaid would lose photos: the tray shows which six are kept.
+  it('should keep six of more photos picked, in the tray, sending none', () => {
+    const state = voiceState();
+    renderInput(state);
     pick(images(8));
     expect(screen.getAllByRole('img')).toHaveLength(6);
     expect(screen.getByText('6 photos max')).toBeInTheDocument();
+    expect(state.analysePhotos).not.toHaveBeenCalled();
   });
 
-  it('should send the picked photos on Analyse, in order', async () => {
-    const user = userEvent.setup();
+  // One tap saved on every photo meal: the tray asked « add more? », which is rarely the case.
+  it('should send the picked photos at once, in order, Cancel at hand and no tray', () => {
     const state = voiceState();
-    renderInput(state);
+    const { rerenderWith } = renderInput(state);
     const picked = images(2);
     pick(picked);
-
-    await user.click(screen.getByRole('button', { name: 'Analyse 2 photos' }));
-
     expect(state.analysePhotos).toHaveBeenCalledWith(picked);
+
+    // As the hook answers, in the same render as the pick.
+    rerenderWith(voiceState({ phase: 'analysing' }));
+    expect(visibleText('Analysing…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(screen.queryAllByRole('img')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /^Analyse/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add photos' })).not.toBeInTheDocument();
+  });
+
+  // Never shown, they go with the analysis: the next step is another pick.
+  it('should drop photos sent as picked when their analysis is cancelled, focus on Photo', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const user = userEvent.setup();
+      const { rerenderWith } = renderInput(voiceState());
+      pick(images(1));
+      // As the hook does: idle again in the same render as the photos dropped.
+      const analysing = voiceState({ phase: 'analysing', cancel: vi.fn(() => { mockUseVoiceMeal.mockReturnValue(voiceState()); }) });
+      rerenderWith(analysing);
+      vi.setSystemTime(Date.now() + 1000);
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(analysing.cancel).toHaveBeenCalledTimes(1);
+
+      expect(screen.queryAllByRole('img')).toHaveLength(0);
+      expect(screen.queryByRole('button', { name: /^Analyse/ })).not.toBeInTheDocument();
+      expect(photoBtn()).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // The picker was open as the catalog started loading again (every food would look never eaten) or
+  // the meal started saving (a draft landing then is lost): nothing goes before the form is ready.
+  it('should keep a pick made while the form is unavailable in the tray, unsent', () => {
+    const state = voiceState();
+    const { rerenderWith } = renderInput(state, { disabled: true });
+    pick(images(1));
+    expect(state.analysePhotos).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Analyse 1 photo' })).toBeDisabled();
+    rerenderWith(voiceState(), { disabled: false });
+    expect(screen.getByRole('button', { name: 'Analyse 1 photo' })).toBeEnabled();
+  });
+
+  // The tray is for after an error: what is picked there joins it, and goes on its Analyse.
+  it('should add photos picked while the tray is open to it, sent on its Analyse', async () => {
+    const user = userEvent.setup();
+    const first = voiceState();
+    const { rerenderWith } = renderInput(first);
+    const [a, b] = images(2);
+    pick([a]);
+    const failed = voiceState({ phase: 'error', error: 'photo-unreadable', unreadablePhoto: 1 });
+    rerenderWith(failed);
+
+    pick([b]);
+    expect(failed.analysePhotos).not.toHaveBeenCalled();
+    // A changed batch is a new one: the error about the old one is dropped.
+    expect(failed.cancel).toHaveBeenCalled();
+    rerenderWith(voiceState());
+    expect(screen.getAllByRole('img')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Analyse 2 photos' }));
+    expect(first.analysePhotos).toHaveBeenCalledTimes(1);
+    expect(mockUseVoiceMeal.mock.results.at(-1)!.value.analysePhotos).toHaveBeenCalledWith([a, b]);
   });
 
   it('should remove one photo, and empty the tray on Cancel', async () => {
     const user = userEvent.setup();
-    renderInput(voiceState());
+    const { rerenderWith } = renderInput(voiceState());
     pick(images(2));
+    rerenderWith(voiceState({ phase: 'error', error: 'connection', canResend: true }));
 
     await user.click(screen.getByRole('button', { name: 'Remove photo 1' }));
     expect(screen.getAllByRole('img')).toHaveLength(1);
@@ -139,11 +204,9 @@ describe('VoiceMealInput with photos', () => {
   });
 
   it('should empty the tray once the photos became a draft', async () => {
-    const user = userEvent.setup();
     const onDraft = vi.fn();
     renderInput(voiceState(), { onDraft });
     pick(images(1));
-    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
 
     const hookArgs = mockUseVoiceMeal.mock.calls.at(-1)![0];
     act(() => hookArgs.onDraft({ transcript: 'x', ready: [], questions: [], hints: [] }));
@@ -161,11 +224,9 @@ describe('VoiceMealInput with photos', () => {
   });
 
   // The lines and questions under the form already say what the photos gave.
-  it('should not repeat what the photos read, and show the label hint', async () => {
-    const user = userEvent.setup();
+  it('should not repeat what the photos read, and show the label hint', () => {
     const { rerenderWith } = renderInput(voiceState());
     pick(images(1));
-    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
     const draft: VoiceDraft = {
       transcript: 'Pouch: うどん, にんじん', ready: [], questions: [],
       hints: ['label-allergens'], labelAllergens: ['soy', 'salmon_roe'],
@@ -180,11 +241,9 @@ describe('VoiceMealInput with photos', () => {
     expect(visibleText('Label also lists: soy, salmon roe — not added as foods.')).toBeInTheDocument();
   });
 
-  it('should word the shared errors for photos', async () => {
-    const user = userEvent.setup();
+  it('should word the shared errors for photos', () => {
     const { rerenderWith } = renderInput(voiceState());
     pick(images(1));
-    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
     rerenderWith(voiceState({ phase: 'error', error: 'auth' }));
     expect(visibleText("Photos couldn't verify this app. Add foods by hand, or reopen the app.")).toBeInTheDocument();
     rerenderWith(voiceState({ phase: 'error', error: 'outdated' }));
@@ -206,12 +265,10 @@ describe('VoiceMealInput with photos', () => {
     expect(state.analysePhotos).not.toHaveBeenCalled();
   });
 
-  it('should report busy as a photo analysis', async () => {
-    const user = userEvent.setup();
+  it('should report busy as a photo analysis', () => {
     const onBusyChange = vi.fn();
     const { rerenderWith } = renderInput(voiceState(), { onBusyChange });
     pick(images(1));
-    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
     rerenderWith(voiceState({ phase: 'analysing' }));
     expect(onBusyChange.mock.calls).toEqual([[true, 'photo']]);
   });
@@ -223,25 +280,26 @@ describe('VoiceMealInput with photos', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
-  it('should keep Dictate and Type out of reach while photos wait in the tray', async () => {
+  it('should keep Dictate and Describe out of reach while photos wait in the tray', async () => {
     // One input at a time: a dictation result would land under the tray, unseen.
     const user = userEvent.setup();
-    renderInput(voiceState());
+    const { rerenderWith } = renderInput(voiceState());
     pick(images(1));
+    rerenderWith(voiceState({ phase: 'error', error: 'connection', canResend: true }));
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Type instead' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled();
     expect(photoBtn()).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Type instead' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeEnabled();
   });
 
+  // Photos are sent as soon as picked: the tray opens on an error, to retry or remove.
   it('should show a photo error in the tray, with Retry, Cancel and Remove at hand', async () => {
     const user = userEvent.setup();
     const { rerenderWith } = renderInput(voiceState());
     pick(images(2));
-    await user.click(screen.getByRole('button', { name: 'Analyse 2 photos' }));
     const state = voiceState({ phase: 'error', error: 'connection', canResend: true });
     rerenderWith(state);
 
@@ -259,31 +317,18 @@ describe('VoiceMealInput with photos', () => {
 
   it.each(['auth', 'outdated'] as const)('should not offer to send again after %s, which Retry cannot fix', async (error) => {
     // As the hook reports it: every request error keeps the photos (canResend), whatever its kind.
-    const user = userEvent.setup();
     const { rerenderWith } = renderInput(voiceState());
     pick(images(1));
-    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
     rerenderWith(voiceState({ phase: 'error', error, canResend: true }));
     expect(screen.getByRole('button', { name: 'Analyse 1 photo' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
-  it('should keep a dictation labelled Heard, and not announce it again, when photos are picked then cancelled', async () => {
-    const user = userEvent.setup();
-    renderInput(voiceState({ phase: 'done', lastDraft: { transcript: 'du tofu', ready: [], questions: [], hints: [] } }));
-    const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('Heard: « du tofu »');
-
-    pick(images(1));
-    expect(status).toHaveTextContent('Heard: « du tofu »');
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(visibleText(/Heard:/)).toBeInTheDocument();
-  });
-
   it('should disable Photo once the tray holds six photos, as Add', () => {
     // Picks past six would be dropped without a word.
-    renderInput(voiceState());
+    const { rerenderWith } = renderInput(voiceState());
     pick(images(6));
+    rerenderWith(voiceState({ phase: 'error', error: 'connection', canResend: true }));
     expect(photoBtn()).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add photos' })).toBeDisabled();
   });
@@ -301,7 +346,7 @@ describe('VoiceMealInput with photos', () => {
     expect(visibleText("Dictation couldn't verify this app. Add foods by hand, or reopen the app.")).toBeInTheDocument();
 
     rerenderWith(voiceState());
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.click(photoBtn());
     expect(screen.getByLabelText('Describe the meal')).toBeInTheDocument();
   });
@@ -320,8 +365,9 @@ describe('VoiceMealInput with photos', () => {
 
   it('should keep focus in the tray as photos are removed, then return it to Photo', async () => {
     const user = userEvent.setup();
-    renderInput(voiceState());
+    const { rerenderWith } = renderInput(voiceState());
     pick(images(3));
+    rerenderWith(voiceState({ phase: 'error', error: 'connection', canResend: true }));
 
     await user.click(screen.getByRole('button', { name: 'Remove photo 2' }));
     expect(screen.getByRole('button', { name: 'Remove photo 2' })).toHaveFocus(); // the photo that moved up
@@ -331,13 +377,15 @@ describe('VoiceMealInput with photos', () => {
     expect(photoBtn()).toHaveFocus();
   });
 
-  it('should bring focus back to the tray when the analysis is cancelled', async () => {
+  // Sent again from the tray, they go back to it: Cancel undoes the Retry, not the whole batch.
+  it('should bring the photos and focus back to the tray when their retry is cancelled', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       const user = userEvent.setup();
       const { rerenderWith } = renderInput(voiceState());
       pick(images(1));
-      await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
+      rerenderWith(voiceState({ phase: 'error', error: 'connection', canResend: true }));
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
       rerenderWith(voiceState({ phase: 'analysing' }));
       vi.setSystemTime(Date.now() + 1000);
 
@@ -348,5 +396,43 @@ describe('VoiceMealInput with photos', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// A pick that waits in the tray sends nothing: what was heard last stays until something is sent.
+describe('VoiceMealInput, Heard while a pick waits', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseOnlineStatus.mockReturnValue(true);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  });
+  const done = () => voiceState({ phase: 'done', lastDraft: { transcript: 'du tofu', ready: [], questions: [], hints: [] } });
+
+  it.each([['7 photos', false, 7], ['unavailable', true, 1]] as const)('should keep Heard after a pick that waits (%s), then Cancel', async (_, disabled, n) => {
+    const user = userEvent.setup();
+    const state = done();
+    renderInput(state, { disabled });
+    const status = screen.getByRole('status');
+    pick(images(n));
+    expect(state.analysePhotos).not.toHaveBeenCalled();
+    expect(status).toHaveTextContent('Heard: « du tofu »');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(visibleText(/Heard:/)).toBeInTheDocument();
+  });
+
+  it('should keep Heard after Describe, then Cancel', async () => {
+    const user = userEvent.setup();
+    renderInput(done());
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(visibleText(/Heard:/)).toBeInTheDocument();
+  });
+
+  it('should send a pick at once even with Heard shown', () => {
+    const state = done();
+    renderInput(state);
+    pick(images(1));
+    expect(state.analysePhotos).toHaveBeenCalledTimes(1);
   });
 });

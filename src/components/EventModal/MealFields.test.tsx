@@ -733,6 +733,15 @@ describe('MealFields', () => {
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
       });
 
+      // The input is hidden under the text box then: focus goes to the field, never lost to the page.
+      it('should focus the Foods field when the last food goes while the meal is described', async () => {
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[rice]} onItems={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Describe' }));
+        await removeFood(user, 'Rice');
+        expect(document.activeElement).toHaveClass(styles.foodsField);
+      });
+
       // A photo line follows the typed rows: the same rule, in the order they are drawn.
       describe('of a photo line', () => {
         const line = (foodId: string, name: string): MealItem => ({
@@ -1365,6 +1374,94 @@ describe('MealFields', () => {
       await user.click(screen.getByRole('button', { name: 'Remove Natto' }));
       expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha' })]);
     });
+
+    // What shows under Photo and Dictate changes: results land where Cancel was, an error opens its
+    // panel, Cancel closes the busy one. The Foods field and the entries below move under the finger
+    // that was on Cancel, as after a removal: 700 ms.
+    describe('the panel under Photo and Dictate', () => {
+      const idle = mockUseVoiceMeal.getMockImplementation()!;
+      const voiceAs = (over: Partial<VoiceState>) => mockUseVoiceMeal.mockImplementation((args) => ({ ...idle(args), ...over }));
+      afterEach(() => mockUseVoiceMeal.mockImplementation(idle));
+      const area = () => document.querySelector(`.${styles.scrollArea}`);
+      const chip2 = () => within(screen.getByRole('group', { name: 'Kabocha, how much?' })).getByRole('button', { name: '2' });
+
+      it.each<[string, Partial<VoiceState>]>([
+        ['results land', { phase: 'done', lastDraft: { transcript: 'du riz', ready: [], questions: [], hints: [] } }],
+        ['an error opens its panel', { phase: 'error', error: 'connection', canResend: true }],
+        ['Cancel closes the busy panel', { phase: 'idle' }],
+      ])('should hold the meal for 700 ms when %s', async (_, after) => {
+        const user = setup();
+        const onItems = vi.fn();
+        voiceAs({ phase: 'analysing' });
+        // A new element each time: the same one would be skipped, and the hook never read again.
+        const meal = () => <InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />;
+        const { rerender } = render(meal());
+        // Drawn with the form, the busy panel moved nothing under a finger.
+        expect(area()).not.toHaveAttribute('data-settling');
+
+        voiceAs(after);
+        rerender(meal());
+        almostAfterSlideUp();
+        await expect(user.click(chip2())).rejects.toThrow(refused);
+        expect(onItems).not.toHaveBeenCalled();
+        over();
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+
+      // Photos are sent as soon as picked: their tray opens only on an error, in place of Cancel.
+      it('should hold the meal for 700 ms when photos sent as picked fail and their tray opens', async () => {
+        vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const user = setup();
+        const onItems = vi.fn();
+        const meal = () => <InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />;
+        const { rerender } = render(meal());
+        voiceAs({ phase: 'analysing' });
+        fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['img'], 'jar.jpg', { type: 'image/jpeg' })] } });
+        act(() => vi.advanceTimersByTime(700));
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+
+        voiceAs({ phase: 'error', error: 'connection', canResend: true });
+        rerender(meal());
+        expect(screen.getByRole('img', { name: 'Photo 1' })).toBeInTheDocument();
+        almostAfterSlideUp();
+        await expect(user.click(chip2())).rejects.toThrow(refused);
+        over();
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+
+      // A panel opening from nothing opens below the pills, which stay put: nothing moved under the
+      // finger, and its Cancel must work at once (a photo picked by mistake is already on its way).
+      it('should not hold the meal when a pick opens the busy panel', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        const meal = () => <InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />;
+        const { rerender } = render(meal());
+        voiceAs({ phase: 'analysing' });
+        fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['img'], 'jar.jpg', { type: 'image/jpeg' })] } });
+        rerender(meal());
+        expect(screen.getByText('Analysing…', { ignore: '[role="status"]' })).toBeInTheDocument();
+        expect(area()).not.toHaveAttribute('data-settling');
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+
+      it('should not hold the meal when the text box opens, and hold it when it closes', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        render(<InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />);
+        await user.click(screen.getByRole('button', { name: 'Describe' }));
+        expect(area()).not.toHaveAttribute('data-settling');
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        almostAfterSlideUp();
+        await expect(user.click(chip2())).rejects.toThrow(refused);
+        over();
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+    });
   });
 
   // A chip of another row is not this field's: the field is left first and records its amount,
@@ -1592,6 +1689,46 @@ describe('MealFields', () => {
       render(<DictatedMeal />);
       land({ questions: [egg] });
       expect(scrolls.calls[0].options).toMatchObject({ behavior: 'auto' });
+    });
+  });
+
+  // One text field at a time: the empty Foods input under the text box read as a second box to fill.
+  describe('the Foods field while the meal is described', () => {
+    it('should hide the Foods input while the text box is open, and bring it back when it closes', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} />);
+      await user.click(screen.getByRole('button', { name: 'Describe' }));
+      expect(screen.getByLabelText('Describe the meal')).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Add food' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toBeInTheDocument();
+    });
+
+    it('should keep a food half typed in the Foods input across the text box', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} />);
+      await user.type(screen.getByRole('combobox', { name: 'Add food' }), 'kab');
+      await user.click(screen.getByRole('button', { name: 'Describe' }));
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toHaveValue('kab');
+    });
+
+    it('should bring the Foods input back once the description is sent', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} />);
+      await user.click(screen.getByRole('button', { name: 'Describe' }));
+      await user.type(screen.getByLabelText('Describe the meal'), 'du riz');
+      await user.click(screen.getByRole('button', { name: 'Analyse' }));
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toBeInTheDocument();
+    });
+
+    // The three pills take the Foods row alone: with the label beside them they did not fit at 342 px.
+    // The input says what it is for itself.
+    it('should leave the Foods row to Describe, Photo and Dictate', () => {
+      render(<MealFields {...base} />);
+      expect(screen.queryByText('Foods')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toHaveAttribute('placeholder', 'Search or add a food');
     });
   });
 
@@ -2258,7 +2395,7 @@ describe('MealFields', () => {
       expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).toHaveTextContent('in the photo « たまご »');
     });
 
-    // Typed with « Type instead », never heard: its row says so, as its question did.
+    // Typed with « Describe », never heard: its row says so, as its question did.
     it('should say its words were typed', () => {
       render(<MealFields {...base} items={[eggRow({ heard: 'たまご', heardIn: 'typed' })]} />);
       expect(screen.getByRole('group', { name: 'Egg yolk (boiled), how much?' })).toHaveTextContent('typed « たまご »');

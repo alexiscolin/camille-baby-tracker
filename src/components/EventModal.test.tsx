@@ -1445,21 +1445,21 @@ describe('EventModal — dictating a meal', () => {
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeEnabled();
   });
 
-  it('should disable Dictate, Type instead and Retry while the meal saves', async () => {
+  it('should disable Dictate, Describe and Retry while the meal saves', async () => {
     // A dictation started or landing during the save would be lost when the form closes.
     const user = userEvent.setup();
     mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'error', error: 'unavailable' }));
     mockAddEvent.mockReturnValue(new Promise(() => {}));
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
     dictate({ ready: [kabochaRow] });
-    for (const name of ['Dictate', 'Type instead', 'Retry']) {
+    for (const name of ['Dictate', 'Describe', 'Retry']) {
       expect(screen.getByRole('button', { name }), name).toBeEnabled();
     }
 
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
-    for (const name of ['Dictate', 'Photo', 'Type instead', 'Retry']) {
+    for (const name of ['Dictate', 'Photo', 'Describe', 'Retry']) {
       expect(screen.getByRole('button', { name }), name).toBeDisabled();
     }
   });
@@ -1469,7 +1469,7 @@ describe('EventModal — dictating a meal', () => {
     mockAddEvent.mockReturnValue(new Promise(() => {}));
     render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
     dictate({ ready: [kabochaRow] });
-    await user.click(screen.getByRole('button', { name: 'Type instead' }));
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
     await user.type(screen.getByLabelText('Describe the meal'), 'du tofu');
     expect(screen.getByRole('button', { name: 'Analyse' })).toBeEnabled();
 
@@ -1489,14 +1489,13 @@ describe('EventModal — dictating a meal', () => {
     }
   });
 
-  it('should say Save waits for the photos while they are analysed', async () => {
-    const user = userEvent.setup();
+  it('should say Save waits for the photos while they are analysed', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const { rerender } = render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
     const file = new File(['img'], 'pouch.jpg', { type: 'image/jpeg' });
+    // Sent as soon as picked.
     fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
-    await user.click(screen.getByRole('button', { name: 'Analyse 1 photo' }));
 
     mockUseVoiceMeal.mockImplementation(() => voiceState({ phase: 'analysing' }));
     rerender(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} />);
