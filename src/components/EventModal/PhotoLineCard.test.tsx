@@ -78,12 +78,6 @@ describe('PhotoLineCard', () => {
     expect(within(line).queryByText('Packs')).not.toBeInTheDocument();
   });
 
-  it('should say when a pack of portions\' weight was not on the photos', () => {
-    const guessed = blocks().map((r) => ({ ...r, scale: { ...r.scale!, pack: { ...r.scale!.pack!, grams: 30, guessed: true } } }));
-    render(<PhotoLines items={guessed} onChange={vi.fn()} />);
-    expect(screen.getByRole('group', { name: `${BLOCKS} · weight not on the photos` })).toHaveTextContent('Portions');
-  });
-
   it('should set every food of a pack to the portions tapped', async () => {
     const onChange = vi.fn();
     render(<PhotoLines items={blocks()} onChange={onChange} />);

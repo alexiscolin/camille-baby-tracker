@@ -61,33 +61,63 @@ describe('packOneGrams', () => {
 // A pack of frozen blocks: she eats several. One block is a portion, however small beside her meal.
 describe('packOneGrams for a pack of portions', () => {
   const okayu = seed('okayu-10x');
-  const each = (grams: number, guessed = false) => ({ grams, units: true, guessed });
+  const each = (grams: number) => ({ grams, units: true, guessed: false });
+  /** Her stage meal, guessed, in parts of one pack: what a pack with no portion read was given before. */
+  const guessedMeal = (grams: number) => ({ grams, units: false, guessed: true });
+  const noPortion = [{ ...carrot, gramsPerTsp: undefined }];
 
-  it('should take a printed unit weight as one portion, small beside her stage meal', () => {
-    expect(packOneGrams('15g×8個', [okayu, carrot], 2)).toEqual(each(15));
+  it.each(['15g×8個', '15gx8', '8個×15g', '8X15g', '8*15g'])('should take a printed unit weight as one portion, small beside her stage meal (« %s »)', (content) => {
+    expect(packOneGrams(content, [okayu, carrot], 2)).toEqual(each(15));
   });
 
   // Over the ceiling, a printed unit is a family pack's bag, not a portion: as before.
-  it('should keep the ceiling on a printed unit weight', () => {
-    expect(packOneGrams('200g×2袋', [okayu, carrot], 2)).toEqual({ grams: 110, units: false, guessed: true });
+  it.each(['200g×2袋', '2袋×200g'])('should keep the ceiling on a printed unit weight (« %s »)', (content) => {
+    expect(packOneGrams(content, [okayu, carrot], 2)).toEqual(guessedMeal(110));
   });
 
   it('should weigh a portion as the printed total over its count', () => {
     expect(packOneGrams('90g（6ブロック）', [carrot], 2)).toEqual(each(15));
     expect(packOneGrams('100g(6個入)', [carrot], 2)).toEqual(each(16.7));
+    expect(packOneGrams('30g（6個）', [carrot], 2)).toEqual(each(5));
   });
 
   it('should keep the ceiling on the total over its count', () => {
-    expect(packOneGrams('400g(2食入り)', [okayu, carrot], 2)).toEqual({ grams: 110, units: false, guessed: true });
+    expect(packOneGrams('400g(2食入り)', [okayu, carrot], 2)).toEqual(guessedMeal(110));
   });
 
-  // Never a weight not printed: counted in portions all the same, each her stage meal, guessed.
-  it('should guess a portion as her stage meal when no weight is printed', () => {
-    expect(packOneGrams('6個入', [apple, banana, carrot], 2)).toEqual(each(30, true));
-    // The count on its front, given by the model in brackets with no weight.
-    expect(packOneGrams('（6ブロック）', [apple, banana, carrot], 2)).toEqual(each(30, true));
-    expect(packOneGrams('約15g×6個', [apple, banana, carrot], 2)).toEqual(each(30, true));
-    expect(packOneGrams('6個入', [{ ...carrot, gramsPerTsp: undefined }], 2)).toBeNull();
+  // Under 5 g, a « portion » is a freeze-dried cube or a sachet (eaten mixed with water), or one
+  // block's weight read as the pack's: each gives what it gave before portions were counted.
+  it.each([
+    ['15g（6ブロック）', guessedMeal(30), null],
+    ['15g 6個入', guessedMeal(30), null],
+    ['29g（6個）', guessedMeal(30), null],
+    ['7.5g（6個）', guessedMeal(30), null],
+    ['2.1g×8袋', guessedMeal(30), each(2.1)],
+    ['1.2g×6個', guessedMeal(30), each(1.2)],
+    ['4.9g×6個', guessedMeal(30), each(4.9)],
+    ['40g(2枚×12袋)', { grams: 40, units: false, guessed: false }, { grams: 40, units: false, guessed: false }],
+  ])('should never count a portion under 5 g: « %s » as before', (content, atHerMeal, unknownMeal) => {
+    expect(packOneGrams(content, [apple, banana, carrot], 2)).toEqual(atHerMeal);
+    expect(packOneGrams(content, noPortion, 2)).toEqual(unknownMeal);
+  });
+
+  // A count with no weight printed, or one not printed exactly: never portions each her whole meal.
+  it.each([
+    ['6個入', guessedMeal(30)],
+    ['（6ブロック）', guessedMeal(30)],
+    ['6ブロック', guessedMeal(30)],
+    ['約15g×6個', guessedMeal(30)],
+    ['90g（約6個）', guessedMeal(30)],
+    ['約90g（6個）', guessedMeal(30)],
+    ['90g（1.5個）', { grams: 90, units: false, guessed: false }],
+    ['90g（0.5食）', { grams: 90, units: false, guessed: false }],
+  ])('should size « %s » as before, with no portion counted', (content, expected) => {
+    expect(packOneGrams(content, [apple, banana, carrot], 2)).toEqual(expected);
+  });
+
+  it('should give nothing for a count alone when her meal is unknown, as before', () => {
+    expect(packOneGrams('6個入', noPortion, 2)).toBeNull();
+    expect(packOneGrams('6個入', [okayu, carrot], 2)).toEqual(guessedMeal(110));
   });
 });
 

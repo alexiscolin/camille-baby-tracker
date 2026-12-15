@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packGrams, packPortionCount, parseProductLabel } from './product-label';
+import { packGrams, packPortionCount, packPortionGrams, parseProductLabel } from './product-label';
 
 /**
  * A label as the model returns it: every value as printed, null when not printed. The apple
@@ -323,7 +323,6 @@ describe('packPortionCount', () => {
     ['120g(2食分)', 2],
     ['15g×6個', 6],
     ['6 cubes', 6],
-    ['約15g×6個', 6],
   ])('should read the portions of « %s »', (content, expected) => {
     expect(packPortionCount(content)).toBe(expected);
   });
@@ -332,6 +331,38 @@ describe('packPortionCount', () => {
   it.each(['70g', '1個', '1食分', '3袋(1袋あたり6個)', '12個(6個×2袋)', '100個', '', null, 6])('should read no count from %s', (content) => {
     expect(packPortionCount(content)).toBeNull();
   });
+
+  // As a weight is: never a count the pack does not print exactly.
+  it.each(['90g（約6個）', '約90g（6個）', '約15g×6個', '6〜8個', '1.5個', '90g（1.5個）', '0.5食'])('should read no approximate or decimal count from %s', (content) => {
+    expect(packPortionCount(content)).toBeNull();
+  });
+});
+
+// One portion's weight, as printed: per portion only when written as a product, else the total over the count.
+describe('packPortionGrams', () => {
+  it.each([
+    ['15g×6個', 15],
+    ['15gx6', 15],
+    ['6個×15g', 15],
+    ['6X15g', 15],
+    ['6*15g', 15],
+    ['6袋×100g', 100],
+    ['180g（15g×12個）', 15],
+    ['2.1g×8袋', 2.1],
+    ['90g（6ブロック）', 15],
+    ['100g(6個入)', 100 / 6],
+    // The weight beside a count is a total: whether it was one block's cannot be told.
+    ['15g（6ブロック）', 2.5],
+    ['15g 6個入', 2.5],
+  ])('should weigh one portion of « %s »', (content, expected) => {
+    expect(packPortionGrams(content)).toBe(expected);
+  });
+
+  it.each(['6ブロック', '6個入', '90g', '90g（約6個）', '約90g（6個）', '約15g×6個', '90g（1.5個）', '90g（0.5食）', '', null, 6])(
+    'should weigh no portion of %s', (content) => {
+      expect(packPortionGrams(content)).toBeNull();
+    },
+  );
 });
 
 describe('parseProductLabel — pieces per bag', () => {

@@ -1,6 +1,6 @@
 import type { NaturalUnit, NutrientKey, PortionFood, SeedFood, WeaningStage } from '../types/food';
 import { referenceFor } from '../data/nutrient-reference';
-import { packGrams, packPortionCount } from './product-label';
+import { packGrams, packPortionGrams } from './product-label';
 import { isPinchFood, servingGrams, slotOf } from './shopping-list';
 
 export type { PortionFood } from '../types/food';
@@ -89,35 +89,47 @@ function stageMeal(foods: PortionFood[], stage: WeaningStage): number {
   return [...bySlot.values()].reduce((sum, g) => sum + g, 0);
 }
 
+/**
+ * A pack's portion weighs at least this. Under it, it is a freeze-dried cube or a sachet eaten mixed
+ * with water (「2.1g×8袋」), or one block's weight read as the pack's (「15g（6ブロック）」 → 2.5 g):
+ * never a portion she eats as weighed.
+ */
+const MIN_PORTION_GRAMS = 5;
+
 /** A portion weighed as a printed total over its count, to the tenth of a gram (90 g / 7 → 12.9 g). */
 const tenth = (grams: number) => Math.round(grams * 10) / 10;
 
 /**
- * One container's grams, or one portion's for a pack of portions (`units`): frozen blocks, cubes, a
- * set of jars. A portion weighs its printed unit weight (「15g×6個」), else the printed total over its
- * count (「90g（6ブロック）」; a count read on its front comes in brackets the same way), however
- * small beside her meal: she eats several. Over the ceiling (a family pack's bags), or with no exact weight printed,
- * a container's rule follows. A container: its printed weight when it is plausibly one meal at her
- * stage (a freeze-dried pack or a family pack is not), else her stage meal, `guessed`, counted in
- * portions when the pack has a count. Null when neither can be told.
+ * One container's grams, or one portion's for a pack of portions (`units`): frozen blocks, a set of
+ * jars. A portion weighs as printed (see packPortionGrams), however small beside her meal: she eats
+ * several. Under MIN_PORTION_GRAMS or over a container's ceiling, or with no count or no weight
+ * printed exactly, it is sized as a container.
  */
 export function packOneGrams(
   content: string | null, foods: PortionFood[], stage: WeaningStage,
 ): { grams: number; units: boolean; guessed: boolean } | null {
-  const read = packGrams(content);
-  const portions = read?.units ? null : packPortionCount(content);
-  const meal = stageMeal(foods, stage);
-  const each = read?.units ? read.grams : read && portions !== null ? tenth(read.grams / portions) : null;
-  if (each !== null && each <= CONTAINER_GRAMS.max && (meal === 0 || each <= meal * PACK_RANGE.max)) {
-    return { grams: each, units: true, guessed: false };
+  const portion = packPortionGrams(content);
+  if (portion !== null && portion >= MIN_PORTION_GRAMS && portion <= CONTAINER_GRAMS.max) {
+    return { grams: tenth(portion), units: true, guessed: false };
   }
-  const container = read && !read.units && read.grams <= CONTAINER_GRAMS.max && read.grams >= CONTAINER_GRAMS.min ? read : null;
-  if (meal === 0) return container && portions === null ? { ...container, guessed: false } : null;
-  if (container && portions === null && container.grams >= meal * PACK_RANGE.min && container.grams <= meal * PACK_RANGE.max) {
+  return containerGrams(content, foods, stage);
+}
+
+/**
+ * One container's grams: its printed weight when it is plausibly one meal at her stage (a freeze-dried
+ * pack or a family pack is not), else her stage meal, `guessed`. Null when neither can be told.
+ */
+function containerGrams(
+  content: string | null, foods: PortionFood[], stage: WeaningStage,
+): { grams: number; units: boolean; guessed: boolean } | null {
+  const read = packGrams(content);
+  const container = read && read.grams <= CONTAINER_GRAMS.max && (read.units || read.grams >= CONTAINER_GRAMS.min) ? read : null;
+  const meal = stageMeal(foods, stage);
+  if (meal === 0) return container ? { ...container, guessed: false } : null;
+  if (container && container.grams >= meal * PACK_RANGE.min && container.grams <= meal * PACK_RANGE.max) {
     return { ...container, guessed: false };
   }
-  // Never a weight not printed: a count with none is counted all the same, each portion guessed.
-  return { grams: meal, units: each === null && portions !== null, guessed: true };
+  return { grams: meal, units: false, guessed: true };
 }
 
 /** A food counted in pieces that has a weight per piece: its portion in grams can be turned into pieces. */
