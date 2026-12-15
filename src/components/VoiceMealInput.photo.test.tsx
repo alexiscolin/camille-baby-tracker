@@ -398,3 +398,41 @@ describe('VoiceMealInput with photos', () => {
     }
   });
 });
+
+// A pick that waits in the tray sends nothing: what was heard last stays until something is sent.
+describe('VoiceMealInput, Heard while a pick waits', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseOnlineStatus.mockReturnValue(true);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  });
+  const done = () => voiceState({ phase: 'done', lastDraft: { transcript: 'du tofu', ready: [], questions: [], hints: [] } });
+
+  it.each([['7 photos', false, 7], ['unavailable', true, 1]] as const)('should keep Heard after a pick that waits (%s), then Cancel', async (_, disabled, n) => {
+    const user = userEvent.setup();
+    const state = done();
+    renderInput(state, { disabled });
+    const status = screen.getByRole('status');
+    pick(images(n));
+    expect(state.analysePhotos).not.toHaveBeenCalled();
+    expect(status).toHaveTextContent('Heard: « du tofu »');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(visibleText(/Heard:/)).toBeInTheDocument();
+  });
+
+  it('should keep Heard after Describe, then Cancel', async () => {
+    const user = userEvent.setup();
+    renderInput(done());
+    await user.click(screen.getByRole('button', { name: 'Describe' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(visibleText(/Heard:/)).toBeInTheDocument();
+  });
+
+  it('should send a pick at once even with Heard shown', () => {
+    const state = done();
+    renderInput(state);
+    pick(images(1));
+    expect(state.analysePhotos).toHaveBeenCalledTimes(1);
+  });
+});
