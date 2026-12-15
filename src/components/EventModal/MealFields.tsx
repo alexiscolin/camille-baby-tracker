@@ -261,7 +261,9 @@ export function MealFields({
       return;
     }
     const field = foodsField.current;
-    const input = touchScreen() ? null : field?.querySelector<HTMLElement>('[role="combobox"]');
+    const combobox = field?.querySelector<HTMLElement>('[role="combobox"]');
+    // Hidden under the text box while the meal is described: it takes no focus, the field does.
+    const input = touchScreen() || combobox?.closest('[hidden]') ? null : combobox;
     if (input) focusQuietly(input);
     else if (field) holdFocus(field);
   }, [items, questions]);

@@ -733,6 +733,15 @@ describe('MealFields', () => {
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
       });
 
+      // The input is hidden under the text box then: focus goes to the field, never lost to the page.
+      it('should focus the Foods field when the last food goes while the meal is described', async () => {
+        const user = userEvent.setup();
+        render(<KeptMeal initial={[rice]} onItems={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Describe' }));
+        await removeFood(user, 'Rice');
+        expect(document.activeElement).toHaveClass(styles.foodsField);
+      });
+
       // A photo line follows the typed rows: the same rule, in the order they are drawn.
       describe('of a photo line', () => {
         const line = (foodId: string, name: string): MealItem => ({
