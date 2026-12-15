@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packGrams, packPortionCount, packPortionGrams, parseProductLabel } from './product-label';
+import { packGrams, packPortion, packPortionCount, parseProductLabel } from './product-label';
 
 /**
  * A label as the model returns it: every value as printed, null when not printed. The apple
@@ -339,28 +339,29 @@ describe('packPortionCount', () => {
 });
 
 // One portion's weight, as printed: per portion only when written as a product, else the total over the count.
-describe('packPortionGrams', () => {
+describe('packPortion', () => {
   it.each([
-    ['15g×6個', 15],
-    ['15gx6', 15],
-    ['6個×15g', 15],
-    ['6X15g', 15],
-    ['6*15g', 15],
-    ['6袋×100g', 100],
-    ['180g（15g×12個）', 15],
-    ['2.1g×8袋', 2.1],
-    ['90g（6ブロック）', 15],
-    ['100g(6個入)', 100 / 6],
+    ['15g×6個', 15, 6],
+    ['15gx6', 15, 6],
+    ['6個×15g', 15, 6],
+    ['6X15g', 15, 6],
+    ['6*15g', 15, 6],
+    ['6袋×100g', 100, 6],
+    ['180g（15g×12個）', 15, 12],
+    ['2.1g×8袋', 2.1, 8],
+    ['90g（6ブロック）', 15, 6],
+    ['100g(6個入)', 100 / 6, 6],
     // The weight beside a count is a total: whether it was one block's cannot be told.
-    ['15g（6ブロック）', 2.5],
-    ['15g 6個入', 2.5],
-  ])('should weigh one portion of « %s »', (content, expected) => {
-    expect(packPortionGrams(content)).toBe(expected);
+    ['15g（6ブロック）', 2.5, 6],
+    ['15g 6個入', 2.5, 6],
+  ])('should weigh one portion of « %s », and count them', (content, grams, count) => {
+    expect(packPortion(content)).toEqual({ grams, count });
   });
 
-  it.each(['6ブロック', '6個入', '90g', '90g（約6個）', '約90g（6個）', '約15g×6個', '90g（1.5個）', '90g（0.5食）', '', null, 6])(
+  // One of one is a container, not a pack of portions: « ×1 » says nothing more than its weight.
+  it.each(['6ブロック', '6個入', '90g', '90g（約6個）', '約90g（6個）', '約15g×6個', '90g（1.5個）', '90g（0.5食）', '70g×1袋', '1x70g', '1袋×90g', '', null, 6])(
     'should weigh no portion of %s', (content) => {
-      expect(packPortionGrams(content)).toBeNull();
+      expect(packPortion(content)).toBeNull();
     },
   );
 });

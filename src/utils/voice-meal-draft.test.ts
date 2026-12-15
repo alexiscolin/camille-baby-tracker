@@ -1831,6 +1831,21 @@ describe('toVoiceDraft for photos', () => {
       for (const c of d.questions[0].pick!.choices) expect([c.scale?.one, c.factor]).toEqual([3, 2]);
     });
 
+    // Untouched, a pack never saves more than it held: two 10 g blocks start at two, not her 30 g.
+    it('should start a pack of portions at no more than it holds', () => {
+      const d = toVoiceDraft(res({ items: pouch({ packContent: '10g×2個' }) }), lines());
+      const saved = d.ready.reduce((sum, r) => sum + r.quantity, 0);
+      expect(saved).toBeCloseTo(20, 0);
+      expect(d.ready.every((r) => r.scale?.steps === 'count')).toBe(true);
+    });
+
+    // One of one is a pouch, not a pack of portions: as before portions were counted, one 70 g unit.
+    it('should start « 70g×1袋 » at its one pouch', () => {
+      const d = toVoiceDraft(res({ items: pouch({ packContent: '70g×1袋' }) }), lines());
+      expect(d.ready.map((r) => [r.scale?.steps, r.scale?.pack?.grams])).toEqual([['count', 70], ['count', 70], ['count', 70]]);
+      expect(d.ready.reduce((sum, r) => sum + r.quantity, 0)).toBeCloseTo(70, 0);
+    });
+
     // A pack of 6 frozen blocks: its chips count blocks, each a portion of the printed weight.
     it('should count the portions a pack holds, its total over the count printed beside it', () => {
       const counted = (d: ReturnType<typeof toVoiceDraft>) => d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams, r.scale?.pack?.guessed]);

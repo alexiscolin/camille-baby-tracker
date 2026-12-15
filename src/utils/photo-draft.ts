@@ -42,7 +42,8 @@ function sizePack(group: ReadItem[], catalog: Map<string, CatalogEntry>, stage: 
   if (!container) return group.map((r) => r.result);
   const grams = splitPack(container.grams, packShares(group.map((r) => r.item.share ?? null)));
   const pack = { key: nameKey(name), name, grams: container.grams, guessed: container.guessed };
-  const start = container.units ? startPortions(container.grams, foods, stage) : 1;
+  // A printed unit sized by the container rules (no portions) starts at one, as before.
+  const start = container.portions === undefined ? 1 : startPortions(container.grams, container.portions, foods, stage);
   return group.map(({ item, result }, i) => {
     const scale: MealScale = { one: grams[i], steps: container.units ? 'count' : 'fraction', estimated: true, pack };
     if (result.kind !== 'question') return result;

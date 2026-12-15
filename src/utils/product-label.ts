@@ -208,25 +208,31 @@ export function packPortionCount(content: unknown): number | null {
   return count >= 2 && count <= MAX_PACK_PORTIONS ? count : null;
 }
 
-/** A unit weight written count first: 「6個×15g」, 「2x100g」. Weight first (「15g×6個」) is packGrams'. */
-const COUNT_TIMES_WEIGHT = new RegExp(`(?<![\\d.])\\d+(?:${PORTION_COUNTERS})?[×x*](\\d+(?:\\.\\d+)?)(?:g|ml)(?![a-z])`);
+/** A unit weight written weight first, its count after: 「15g×6個」, 「15gx6」. */
+const WEIGHT_TIMES_COUNT = /(?<![\d.a-z])(\d+(?:\.\d+)?)(?:g|ml)[×x*](\d+)(?![\d.])/;
+/** A unit weight written count first: 「6個×15g」, 「2x100g」. */
+const COUNT_TIMES_WEIGHT = new RegExp(`(?<![\\d.])(\\d+)(?:${PORTION_COUNTERS})?[×x*](\\d+(?:\\.\\d+)?)(?:g|ml)(?![a-z])`);
 
 /**
- * One portion of a pack of portions, from its 内容量. Its own weight only when written as a product,
- * either way round (「15g×6個」, 「6個×15g」); else the printed total over the printed count
- * (「90g（6ブロック）」 → 15). A weight beside a count is a total, however small (「15g（6ブロック）」
- * → 2.5): whether it is one block's cannot be told. Null with no count, or a number not printed exactly.
+ * One portion of a pack of portions, and how many it holds, from its 内容量. Its own weight only when
+ * written as a product, either way round (「15g×6個」, 「6個×15g」); else the printed total over the
+ * printed count (「90g（6ブロック）」 → 15). A weight beside a count is a total, however small
+ * (「15g（6ブロック）」 → 2.5): whether it is one block's cannot be told. Null with no count, one of one
+ * (「70g×1袋」 is a container), or a number not printed exactly.
  */
-export function packPortionGrams(content: unknown): number | null {
+export function packPortion(content: unknown): { grams: number; count: number } | null {
   if (typeof content !== 'string') return null;
   const t = normalize(content);
   if (approximate(t)) return null;
+  const portion = (grams: number, count: number) =>
+    (grams > 0 && count >= 2 && count <= MAX_PACK_PORTIONS ? { grams, count } : null);
+  const weightFirst = WEIGHT_TIMES_COUNT.exec(t);
+  if (weightFirst) return portion(Number(weightFirst[1]), Number(weightFirst[2]));
+  const countFirst = COUNT_TIMES_WEIGHT.exec(t);
+  if (countFirst) return portion(Number(countFirst[2]), Number(countFirst[1]));
   const read = packGrams(t);
-  if (read?.units) return read.grams;
-  const each = COUNT_TIMES_WEIGHT.exec(t);
-  if (each && Number(each[1]) > 0) return Number(each[1]);
   const count = packPortionCount(t);
-  return read && count !== null ? read.grams / count : null;
+  return read && count !== null ? { grams: read.grams / count, count } : null;
 }
 
 /** Pieces in one bag: the basis's when it is for one bag (« 1袋(3.4g・2枚)あたり »), else 内容量's. */
