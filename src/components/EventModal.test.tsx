@@ -1657,6 +1657,23 @@ describe('EventModal — dictating a meal', () => {
       expect(mockAddEvent).not.toHaveBeenCalled();
     });
 
+    // A photo line always has an amount: what its field holds that records nothing would be lost on Save.
+    it('should go to a photo line whose field holds what records nothing, and save once it is cleared', async () => {
+      const user = userEvent.setup();
+      const line: MealItem = { foodId: 'kabocha', name: 'Kabocha', quantity: 30, unit: 'g', acceptance: 'all', scale: { one: 30, steps: 'fraction', estimated: true } };
+      render(<EventModal {...addMeal} date={new Date(2026, 2, 14, 12, 0)} initialItems={[line]} />);
+      const card = screen.getByRole('group', { name: 'Kabocha' });
+      await user.type(within(card).getByRole('textbox', { name: 'Amount in grams' }), '1/');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(card).toHaveFocus();
+      expect(card).toHaveAttribute('data-pulse');
+      expect(mockAddEvent).not.toHaveBeenCalled();
+      await user.click(within(card).getByRole('button', { name: '½' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(mockAddEvent).toHaveBeenCalledOnce());
+      expect(savedRows()).toEqual([{ foodId: 'kabocha', name: 'Kabocha', quantity: 15, unit: 'g', acceptance: 'all' }]);
+    });
+
     // A question with nothing to show: no card to go to, so it says why, where it is seen and heard.
     it('should say a question is left when it has nothing to show', async () => {
       const user = userEvent.setup();

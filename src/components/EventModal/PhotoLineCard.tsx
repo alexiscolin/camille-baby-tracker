@@ -216,7 +216,8 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
   }
   return (
     // Where focus goes: a pick of a food on its own line (see MealFields; a pack's food is the
-    // pack's), and a tap on the waiting Save while a row of it still asks (see EventModal).
+    // pack's), and a tap on Save while a row of it still asks, or while its field holds what records
+    // nothing, which Save would otherwise drop unseen (see EventModal).
     <div
       role="group"
       aria-label={name}
@@ -225,7 +226,7 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
       tabIndex={-1}
       data-food={line.rows[0].scale!.pack ? undefined : line.rows[0].foodId}
       data-line={line.id}
-      data-open={line.rows.some(isUnanswered) || undefined}
+      data-open={line.rows.some(isUnanswered) || problem !== null || undefined}
       // The field its chips and « She ate » keep focus on (see keepFocus): a tap decides alone.
       data-focus-scope
     >
@@ -290,7 +291,8 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
           invalid={problem !== null}
           hintId={hintId}
         />
-        {problem && <AmountFieldHint id={hintId}>{problem}</AmountFieldHint>}
+        {/* Its line kept while nothing is wrong: a hint appearing or cleared never moves « She ate ». */}
+        <div className={styles.hintLine}>{problem && <AmountFieldHint id={hintId}>{problem}</AmountFieldHint>}</div>
       </div>
       {/* What she ate, as on a row typed by hand: its own row under the amounts, heard with the line
           (« She ate Kabocha »). A tap never clears it, and never moves what is above it. */}

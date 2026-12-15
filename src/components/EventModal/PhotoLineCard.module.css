@@ -112,13 +112,22 @@
   padding-right: var(--space-sm);
 }
 
+/* The hint's line, one line of its text, kept empty while nothing is wrong: a hint appearing as a
+   number is typed (« 1/6 » passes « 1/ ») or cleared by a chip never moves « She ate » or anything
+   under it. Beside the field instead, it would narrow the field as it came and wrap at 320 px. */
+.hintLine {
+  font-size: var(--font-size-xs);
+  min-height: 1.5em;
+}
+
 /* « She ate »: an answer, not an amount, on its own row under the amounts, as on a typed row. Its
-   label sits inside its group, so the group is heard with it. */
+   label sits inside its group, so the group is heard with it. Closer under the hint's line, which
+   is part of the gap above it while empty. */
 .ate {
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  margin-top: var(--space-md);
+  margin-top: var(--space-sm);
   padding-right: var(--space-sm);
 }
 

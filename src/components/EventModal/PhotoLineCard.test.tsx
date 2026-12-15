@@ -6,6 +6,7 @@ import type { MealItem, MealScale, PieceName, ProductLabel } from '../../types/f
 import type { VoiceQuestion } from '../../types/voice-meal';
 import { photoLines } from '../../utils/photo-lines';
 import { PhotoLineCard } from './PhotoLineCard';
+import sheet from './PhotoLineCard.module.css?raw';
 
 /** Every photo line of a meal, each its own card, as the meal's list draws them (see MealFields). */
 function PhotoLines({ items, ...props }: Omit<ComponentProps<typeof PhotoLineCard>, 'line'>) {
@@ -264,6 +265,30 @@ describe('PhotoLineCard', () => {
       expect(onChange).not.toHaveBeenCalled();
       expect(bag).toHaveAccessibleDescription('Too much for one meal');
       expect(pack).toHaveAccessibleDescription('Too much for one meal');
+    });
+
+    // A hint appears as « 1/6 » is typed (at « 1/ ») and a chip clears it: « She ate » never moves under a finger.
+    it('should keep its hint\'s line while nothing is wrong', async () => {
+      render(<PhotoLines items={[kabocha]} onChange={vi.fn()} />);
+      const line = screen.getByRole('group', { name: 'Kabocha' });
+      const slot = field(line).closest('label')!.nextElementSibling!;
+      expect(slot).toHaveClass('hintLine');
+      expect(slot).toBeEmptyDOMElement();
+      await userEvent.type(field(line), '1/');
+      expect(field(line).closest('label')!.nextElementSibling).toBe(slot);
+      expect(slot).toHaveTextContent('Not a number yet');
+      expect(/\.hintLine\s*\{[^}]*min-height:/.test(sheet)).toBe(true);
+    });
+
+    // Save goes to it (see EventModal), as to a row still asking: what it holds is never dropped unseen.
+    it.each([['half typed', '1/'], ['too much', '500']])('should mark its line open while it holds what records nothing (%s)', async (_name, typed) => {
+      render(<PhotoLines items={[kabocha]} onChange={vi.fn()} />);
+      const line = screen.getByRole('group', { name: 'Kabocha' });
+      expect(line).not.toHaveAttribute('data-open');
+      await userEvent.type(field(line), typed);
+      expect(line).toHaveAttribute('data-open');
+      await userEvent.click(within(line).getByRole('button', { name: '½' }));
+      expect(line).not.toHaveAttribute('data-open');
     });
 
     it('should hold a lone food to the bounds of a typed amount', async () => {

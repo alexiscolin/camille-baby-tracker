@@ -89,8 +89,9 @@ function minimalFood(foodId: string, name: string): Food {
 /**
  * What a meal's Save does while it waits for an answer, instead of nothing: brings the first row,
  * photo line or question still asking (each marks itself `data-open`) into view, focused, and rings
- * it once, so a parent who tapped Save sees where to answer. False when nothing asking is on
- * screen to go to.
+ * it once, so a parent who tapped Save sees where to answer. A photo line whose field holds what
+ * records nothing marks itself so too, uncounted: Save goes there rather than drop it unseen. False
+ * when nothing asking is on screen to go to.
  */
 function showFirstOpen(area: HTMLElement | null): boolean {
   const open = area?.querySelector<HTMLElement>('[data-open]');
@@ -590,9 +591,10 @@ export function EventModal(props: EventModalProps) {
 
   async function handleSave() {
     if (!selectedType || saveInFlight.current) return;
-    if (openQuestions > 0) {
+    // Also with nothing counted to answer: a photo line's field may hold what records nothing.
+    const shown = selectedType === 'meal' && showFirstOpen(scrollAreaRef.current);
+    if (openQuestions > 0 || shown) {
       // A row of a photo's line, or a question with nothing to show, has no card to go to: say why.
-      const shown = showFirstOpen(scrollAreaRef.current);
       setError(shown ? '' : askedQuestions.length > 0 ? 'Answer the open questions first' : 'Say how much of each food first');
       return;
     }
