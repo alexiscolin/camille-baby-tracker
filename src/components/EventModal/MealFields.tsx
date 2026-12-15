@@ -811,39 +811,44 @@ export function MealFields({
             }}
             onBusyChange={onVoiceBusyChange}
             // Results land where Cancel was, an error opens its panel, a panel closes: the Foods field
-            // and the entries below moved under the finger that was there, up or down.
-            onPanelChange={(panel) => {
-              holdList(SLIDE_UP_MS);
+            // and the entries below moved under a finger that was on its buttons, up or down. A panel
+            // opening from nothing (a pick, Dictate, Describe) or after the buttonless result opens
+            // below the pills, which stay put: nothing moved under a finger, and its Cancel works at once.
+            onPanelChange={(panel, previous) => {
+              if (previous !== null && previous !== 'result') holdList(SLIDE_UP_MS);
               setDescribing(panel === 'describe');
             }}
           />
         </div>
-        {!describing && <FoodTagInput
-          items={ownItems}
-          elsewhere={elsewhere}
-          // The food added goes last: the meal keeps its order, a photo's lines included.
-          onChange={(next) => onItemsChange([...items, ...next.slice(ownItems.length)])}
-          onPick={(foodId, moveOn) => {
-            // The list closes over the meal and the form goes to the food: whatever lies under the
-            // finger now, a neighbour's row included, takes no tap for a moment.
-            holdList();
-            if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
-              const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
-                .find((el) => el.dataset.food === foodId);
-              if (there) {
-                bringIntoView(there, moveOn ? there : null);
-                ring(there);
+        {/* Hidden, not unmounted: a food half typed is still there when the text box closes. */}
+        <div className={styles.foodsInput} hidden={describing}>
+          <FoodTagInput
+            items={ownItems}
+            elsewhere={elsewhere}
+            // The food added goes last: the meal keeps its order, a photo's lines included.
+            onChange={(next) => onItemsChange([...items, ...next.slice(ownItems.length)])}
+            onPick={(foodId, moveOn) => {
+              // The list closes over the meal and the form goes to the food: whatever lies under the
+              // finger now, a neighbour's row included, takes no tap for a moment.
+              holdList();
+              if (!typedKeys.includes(foodId) && elsewhere.includes(foodId)) {
+                const there = [...(foodsField.current?.parentElement?.querySelectorAll<HTMLElement>('[data-food]') ?? [])]
+                  .find((el) => el.dataset.food === foodId);
+                if (there) {
+                  bringIntoView(there, moveOn ? there : null);
+                  ring(there);
+                }
+                return;
               }
-              return;
-            }
-            // A food eaten on its own is keyed by its food (the first of its rows), added now or
-            // already there; a new set, so one already open is brought back into view too.
-            reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };
-            setOpenKeys(new Set([foodId]));
-          }}
-          foods={foods}
-          maxItems={freeSlots - (items.length - ownItems.length)}
-        />}
+              // A food eaten on its own is keyed by its food (the first of its rows), added now or
+              // already there; a new set, so one already open is brought back into view too.
+              reveal.current = { key: foodId, focus: moveOn, ring: typedKeys.includes(foodId) };
+              setOpenKeys(new Set([foodId]));
+            }}
+            foods={foods}
+            maxItems={freeSlots - (items.length - ownItems.length)}
+          />
+        </div>
       </div>
 
       {/* What the ≈ of a photo's estimates means, once, above the list that shows them. */}

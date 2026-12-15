@@ -87,10 +87,11 @@ interface VoiceMealInputProps {
    */
   onBusyChange?: (busy: boolean, kind?: 'photo') => void;
   /**
-   * What shows under the toolbar changed (never as the form opens): the Foods field and the meal below
-   * moved, under a finger that was on Cancel, Stop, Analyse or Retry. Told before the browser paints.
+   * What shows under the toolbar changed (never as the form opens), with the panel it replaced: the
+   * Foods field and the meal below moved, under a finger that may have been on that panel's Cancel,
+   * Stop, Analyse or Retry. Told before the browser paints.
    */
-  onPanelChange?: (panel: VoicePanel) => void;
+  onPanelChange?: (panel: VoicePanel, previous: VoicePanel) => void;
 }
 
 /**
@@ -425,9 +426,10 @@ export function VoiceMealInput({ foods, disabled, context, onDraft, onBusyChange
   // lets a tap through onto what moved under the finger.
   const drawnPanel = useRef(shown);
   useLayoutEffect(() => {
-    if (drawnPanel.current === shown) return;
+    const previous = drawnPanel.current;
+    if (previous === shown) return;
     drawnPanel.current = shown;
-    onPanelChange?.(shown);
+    onPanelChange?.(shown, previous);
   });
 
   return (

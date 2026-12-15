@@ -1423,13 +1423,28 @@ describe('MealFields', () => {
         expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
       });
 
-      it('should hold the meal when the text box opens or closes', async () => {
+      // A panel opening from nothing opens below the pills, which stay put: nothing moved under the
+      // finger, and its Cancel must work at once (a photo picked by mistake is already on its way).
+      it('should not hold the meal when a pick opens the busy panel', async () => {
+        const user = setup();
+        const onItems = vi.fn();
+        const meal = () => <InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />;
+        const { rerender } = render(meal());
+        voiceAs({ phase: 'analysing' });
+        fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['img'], 'jar.jpg', { type: 'image/jpeg' })] } });
+        rerender(meal());
+        expect(screen.getByText('Analysing…', { ignore: '[role="status"]' })).toBeInTheDocument();
+        expect(area()).not.toHaveAttribute('data-settling');
+        await user.click(chip2());
+        expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ foodId: 'kabocha', quantity: 2 })]);
+      });
+
+      it('should not hold the meal when the text box opens, and hold it when it closes', async () => {
         const user = setup();
         const onItems = vi.fn();
         render(<InForm initial={[asking('kabocha', 'Kabocha')]} onItems={onItems} />);
         await user.click(screen.getByRole('button', { name: 'Describe' }));
-        expect(area()).toHaveAttribute('data-settling');
-        act(() => vi.advanceTimersByTime(700));
+        expect(area()).not.toHaveAttribute('data-settling');
         await user.click(screen.getByRole('button', { name: 'Cancel' }));
         almostAfterSlideUp();
         await expect(user.click(chip2())).rejects.toThrow(refused);
@@ -1679,6 +1694,15 @@ describe('MealFields', () => {
 
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.getByRole('combobox', { name: 'Add food' })).toBeInTheDocument();
+    });
+
+    it('should keep a food half typed in the Foods input across the text box', async () => {
+      const user = userEvent.setup();
+      render(<MealFields {...base} />);
+      await user.type(screen.getByRole('combobox', { name: 'Add food' }), 'kab');
+      await user.click(screen.getByRole('button', { name: 'Describe' }));
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('combobox', { name: 'Add food' })).toHaveValue('kab');
     });
 
     it('should bring the Foods input back once the description is sent', async () => {

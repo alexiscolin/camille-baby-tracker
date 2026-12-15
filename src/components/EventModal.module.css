@@ -818,3 +818,12 @@
     animation: scaleIn 200ms ease;
   }
 }
+
+/* The Foods input's wrapper adds no box: hidden while the meal is described, kept mounted. */
+.foodsInput {
+  display: contents;
+}
+
+.foodsInput[hidden] {
+  display: none;
+}

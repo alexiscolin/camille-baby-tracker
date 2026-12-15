@@ -52,7 +52,7 @@ type InputProps = {
   disabled?: boolean;
   onDraft?: (d: VoiceDraft) => void;
   onBusyChange?: (busy: boolean) => void;
-  onPanelChange?: (panel: VoicePanel) => void;
+  onPanelChange?: (panel: VoicePanel, previous: VoicePanel) => void;
 };
 
 function renderInput(state: VoiceState, props: InputProps = {}) {
@@ -405,7 +405,7 @@ describe('VoiceMealInput', () => {
 
   // A new panel under the toolbar moves the Foods field and the meal below it, under the finger that
   // was on Cancel, Stop or Retry: the form holds its taps from there (see MealFields).
-  it('should report what shows under the toolbar each time it changes, never as the form opens', () => {
+  it('should report what shows under the toolbar, and what it replaced, each time it changes, never as the form opens', () => {
     const onPanelChange = vi.fn();
     const { rerenderWith } = renderInput(voiceState(), { onPanelChange });
     expect(onPanelChange).not.toHaveBeenCalled();
@@ -417,7 +417,9 @@ describe('VoiceMealInput', () => {
     rerenderWith(voiceState({ phase: 'done', lastDraft: draft({ transcript: 'riz' }) }));
     rerenderWith(voiceState({ phase: 'error', error: 'connection', canResend: true }));
     rerenderWith(voiceState());
-    expect(onPanelChange.mock.calls).toEqual([['waiting'], ['recording'], ['waiting'], ['result'], ['error'], [null]]);
+    expect(onPanelChange.mock.calls).toEqual([
+      ['waiting', null], ['recording', 'waiting'], ['waiting', 'recording'], ['result', 'waiting'], ['error', 'result'], [null, 'error'],
+    ]);
   });
 
   it('should report the text box opening and closing', async () => {
@@ -425,9 +427,9 @@ describe('VoiceMealInput', () => {
     const onPanelChange = vi.fn();
     renderInput(voiceState(), { onPanelChange });
     await user.click(screen.getByRole('button', { name: 'Describe' }));
-    expect(onPanelChange).toHaveBeenLastCalledWith('describe');
+    expect(onPanelChange).toHaveBeenLastCalledWith('describe', null);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(onPanelChange).toHaveBeenLastCalledWith(null);
+    expect(onPanelChange).toHaveBeenLastCalledWith(null, 'describe');
   });
 
   it('should move focus to Stop when recording starts and keep it after Stop', async () => {
