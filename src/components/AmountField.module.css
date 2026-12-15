@@ -40,6 +40,12 @@
   box-shadow: none;
 }
 
+/* Its placeholder (« Other ») at its start, in the placeholder colour; a number typed is read
+   against its unit, at the end. */
+.field:placeholder-shown {
+  text-align: left;
+}
+
 .unit {
   flex: none;
   color: var(--color-text-secondary);

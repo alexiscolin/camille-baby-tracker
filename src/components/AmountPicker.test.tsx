@@ -96,6 +96,28 @@ describe('AmountPicker', () => {
     expect(props.onAmount).toHaveBeenCalledWith(120);
   });
 
+  it.each([['1/2', 0.5], ['1 1/2', 1.5], ['1½', 1.5], ['⅓', 1 / 3]])('should record the fraction %j', async (typed, value) => {
+    const user = userEvent.setup();
+    const props = setup({ unit: 'tsp', units: ['tsp'] });
+    await user.type(screen.getByRole('textbox'), `${typed}{Enter}`);
+    expect(props.onAmount).toHaveBeenCalledWith(value);
+    expect(screen.getByRole('textbox')).toHaveValue(typed);
+  });
+
+  it.each(['1/0', '1/2/3'])('should record nothing for %j, and say so', async (typed) => {
+    const user = userEvent.setup();
+    const props = setup({ unit: 'tsp', units: ['tsp'] });
+    await user.type(screen.getByRole('textbox'), `${typed}{Enter}`);
+    expect(props.onAmount).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  // Shared with the photo lines: only theirs says « Other ».
+  it('should have no placeholder', () => {
+    setup();
+    expect(screen.getByRole('textbox')).not.toHaveAttribute('placeholder');
+  });
+
   it('should keep the typed text once it is recorded, and record it once', async () => {
     const user = userEvent.setup();
     const onAmount = vi.fn();
@@ -292,9 +314,25 @@ describe('AmountPicker', () => {
 
   // A scale reads 23 g, never a chip: reopened, the row must show it, or it looks unanswered.
   describe('a recorded amount no chip offers', () => {
-    it('should stay in the field, as a decimal the field reads back', () => {
+    // As a row prints it, now that the field reads fractions back: « 1½ », never « 1.5 ».
+    it('should stay in the field, as its fraction when one names it, the field reading it back', () => {
       setup({ unit: 'tsp', quantity: 1.5 });
-      expect(screen.getByRole('textbox')).toHaveValue('1.5');
+      expect(screen.getByRole('textbox')).toHaveValue('1½');
+    });
+
+    it('should stay a decimal when no fraction names it', () => {
+      setup({ unit: 'g', units: ['tsp', 'g'], gramsPerPiece: undefined, quantity: 12.35 });
+      expect(screen.getByRole('textbox')).toHaveValue('12.35');
+    });
+
+    // « ⅓ » is drawn within 0.01 of 0.34: leaving it untouched never rewrites 0.34 as ⅓.
+    it('should not record a fraction it was drawn with when the field is left untouched', async () => {
+      const user = userEvent.setup();
+      const props = setup({ unit: 'tsp', units: ['tsp'], quantity: 0.34 });
+      expect(screen.getByRole('textbox')).toHaveValue('⅓');
+      await user.click(screen.getByRole('textbox'));
+      await user.click(document.body);
+      expect(props.onAmount).not.toHaveBeenCalled();
     });
 
     it('should show whole grams as typed', () => {

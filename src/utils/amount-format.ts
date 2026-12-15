@@ -68,10 +68,35 @@ export function formatAmount(
   return `${text} ${item.quantity > 1 ? name.other : name.one}`;
 }
 
-/** A typed amount (« 0,5 », « 2 »): a positive decimal, comma or point, else null. */
+/** The fraction characters a parent may type or paste, and what each is. */
+const TYPED_FRACTIONS: Record<string, number> = { '½': 1 / 2, '⅓': 1 / 3, '¼': 1 / 4, '⅙': 1 / 6, '¾': 3 / 4, '⅔': 2 / 3, '⅛': 1 / 8 };
+const DECIMAL = /^\d*[.,]?\d+$/;
+/** « 1/6 », « 3/2 », and a whole number before a proper one: « 1 1/2 ». */
+const FRACTION = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/;
+/** « ½ », « 1½ », « 2 ¼ ». */
+const GLYPH = new RegExp(`^(?:(\\d+)\\s*)?([${Object.keys(TYPED_FRACTIONS).join('')}])$`, 'u');
+
+/** What a typed text says, or null; positivity is checked by the caller. */
+function typedValue(text: string): number | null {
+  if (DECIMAL.test(text)) return Number(text.replace(',', '.'));
+  const glyph = GLYPH.exec(text);
+  if (glyph) return Number(glyph[1] ?? 0) + TYPED_FRACTIONS[glyph[2]];
+  const fraction = FRACTION.exec(text);
+  if (!fraction) return null;
+  const [, whole, top, bottom] = fraction;
+  const [n, d] = [Number(top), Number(bottom)];
+  // « 1 3/2 » could be read two ways: a whole number goes only before a proper fraction.
+  if (d === 0 || (whole !== undefined && n >= d)) return null;
+  return Number(whole ?? 0) + n / d;
+}
+
+/**
+ * A typed amount, as a parent writes it: a decimal with a comma or a point (« 0,5 », « 2 »), a
+ * fraction (« 1/6 », « 1 1/2 ») or a fraction character, alone or after a whole number (« ½ »,
+ * « 1½ »): what formatQuantity writes reads back. Positive, else null; so is a zero denominator
+ * and anything else a reader could take two ways (« 1/2/3 », « 1.5/2 », « 1 3/2 »).
+ */
 export function parseQuantity(text: string): number | null {
-  const trimmed = text.trim();
-  if (!/^\d*[.,]?\d+$/.test(trimmed)) return null;
-  const value = Number(trimmed.replace(',', '.'));
-  return Number.isFinite(value) && value > 0 ? value : null;
+  const value = typedValue(text.trim());
+  return value !== null && Number.isFinite(value) && value > 0 ? value : null;
 }

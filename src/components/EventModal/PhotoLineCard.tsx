@@ -171,15 +171,21 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
   const typed = typedAmountOf(line, pieceNameOf, gramsPerPieceOf);
 
   /**
-   * The field shows the line's amount while no chip does (« 5 » portions, « 23 » g), else nothing.
-   * Its text follows the amount whenever the amount changes, wherever from; typing changes neither.
+   * Drawn from the meal, the field shows the line's amount while no chip does, as a row prints it
+   * (« 5 » portions, « 1½ », « 0.17 »), else nothing. It follows the amount whenever it changes from
+   * elsewhere; what it recorded itself stays as typed (« 1/6 »), and typing changes neither.
    */
-  const recorded = chips.some((chip) => chip.pressed) ? '' : String(Number(typed.value.toFixed(2)));
+  const recorded = chips.some((chip) => chip.pressed) ? '' : formatQuantity(typed.value);
   const [text, setText] = useState(recorded);
   const [shown, setShown] = useState(recorded);
+  /** The amount the field's own text recorded, while the line stands at it. */
+  const [own, setOwn] = useState<number | null>(null);
   if (shown !== recorded) {
     setShown(recorded);
-    setText(recorded);
+    if (own === null || !sameQuantity(own, typed.value)) {
+      setText(recorded);
+      setOwn(null);
+    }
   }
   const parsed = parseQuantity(text);
   const problem = text === '' ? null : parsed === null ? NOT_A_NUMBER : typed.fits(parsed) ? null : TOO_MUCH;
@@ -187,12 +193,13 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
   /**
    * The typed text is an amount once the parent is done with it: on Enter, or when focus leaves the
    * field; never per keystroke. Not an amount, zero or past a meal: nothing recorded, the text kept as
-   * typed with why. The amount it stands at already: nothing to record, the field shows it again.
+   * typed with why. The amount it stands at already, or the text it was drawn with (rounded: never
+   * the amount itself): nothing to record.
    */
   function commit() {
-    if (parsed === null || problem !== null) return;
-    if (sameQuantity(parsed, typed.value)) setText(recorded);
-    else onChange(typed.set(items, parsed));
+    if (parsed === null || problem !== null || text === recorded || sameQuantity(parsed, typed.value)) return;
+    setOwn(parsed);
+    onChange(typed.set(items, parsed));
   }
   return (
     // Where focus goes: a pick of a food on its own line (see MealFields; a pack's food is the
@@ -244,6 +251,7 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
             onMouseDown={keepFocus}
             onClick={() => {
               setText('');
+              setOwn(null);
               tap(chip.factor);
             }}
           >
@@ -256,6 +264,8 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
         <AmountField
           label={fieldLabel(typed.unit)}
           unit={typed.unit}
+          // Empty, a pill with its unit alone reads as a label: it says it is typed in.
+          placeholder="Other"
           text={text}
           onText={setText}
           onDone={commit}

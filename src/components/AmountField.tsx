@@ -16,6 +16,8 @@ interface AmountFieldProps {
   onDone: () => void;
   /** Focus left the field itself (a caller that records on leaving it). */
   onBlur?: () => void;
+  /** Said in it while it is empty, at its start (« Other »). */
+  placeholder?: string;
   /** The text records nothing: said by the hint the caller draws with `hintId` (see AmountFieldHint). */
   invalid: boolean;
   hintId: string;
@@ -25,7 +27,7 @@ interface AmountFieldProps {
  * A typed amount: a pill like the chips with its unit inside, the numeric keypad, Enter as « done ».
  * Shared by the amount picker and the photo lines, which each decide when its text is recorded.
  */
-export function AmountField({ label, unit, text, onText, onDone, onBlur, invalid, hintId }: AmountFieldProps) {
+export function AmountField({ label, unit, text, onText, onDone, onBlur, placeholder, invalid, hintId }: AmountFieldProps) {
   return (
     // Read as « 23 g », like a scale. A label: a tap on the unit focuses the field too.
     <label className={styles.fieldBox}>
@@ -37,6 +39,7 @@ export function AmountField({ label, unit, text, onText, onDone, onBlur, invalid
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? hintId : undefined}
         enterKeyHint="done"
+        placeholder={placeholder}
         value={text}
         onChange={(e) => onText(e.target.value)}
         onBlur={onBlur}

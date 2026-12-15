@@ -104,7 +104,28 @@ describe('amount-format', () => {
       expect(parseQuantity(' 2 ')).toBe(2);
       expect(parseQuantity(',5')).toBe(0.5);
     });
-    it.each(['', '0', '-1', 'abc', '0,', '1.', '1e3', '1/3'])('should reject %j', (text) => {
+    // A pack not read as portions: « 1/6 » of it typed in Packs, as a parent reads a label.
+    it.each([
+      ['1/6', 1 / 6], ['1/3', 1 / 3], ['3/2', 1.5], [' 2 / 3 ', 2 / 3],
+      ['1 1/2', 1.5], ['2 3/4', 2.75], ['0 1/2', 0.5],
+    ])('should accept the fraction %j', (text, value) => {
+      expect(parseQuantity(text)).toBe(value);
+    });
+    it.each([
+      ['½', 1 / 2], ['⅓', 1 / 3], ['¼', 1 / 4], ['⅙', 1 / 6], ['¾', 3 / 4], ['⅔', 2 / 3], ['⅛', 1 / 8],
+      ['1½', 1.5], ['2 ¼', 2.25], ['1⅓', 1 + 1 / 3],
+    ])('should accept %j as written', (text, value) => {
+      expect(parseQuantity(text)).toBe(value);
+    });
+    // Every amount a field is drawn with reads back as itself.
+    it.each([1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1.5, 2 + 1 / 3, 5, 0.17, 12.35])('should read back what formatQuantity writes for %d', (q) => {
+      expect(parseQuantity(formatQuantity(q))).toBeCloseTo(q, 9);
+    });
+    it.each([
+      '', '0', '-1', 'abc', '0,', '1.', '1e3', '0/6',
+      // A zero denominator, and anything a reader could take two ways.
+      '1/0', '1 1/0', '1/2/3', '1/', '/2', '1.5/2', '1,5/2', '1/2.5', '1 3/2', '1 1', '½½', '½1', '1.5½', '1 ½ 2', '-1/2', '1 -1/2',
+    ])('should reject %j', (text) => {
       expect(parseQuantity(text)).toBeNull();
     });
   });

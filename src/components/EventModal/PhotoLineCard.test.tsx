@@ -143,6 +143,43 @@ describe('PhotoLineCard', () => {
       expect(onChange.mock.calls[1][0][1]).toMatchObject({ quantity: 1.5, unit: 'piece', scale: { estimated: false } });
     });
 
+    // An empty pill with only « portions » on its right reads as a label: « Other » says it is typed in.
+    it('should say « Other » in it while it is empty', () => {
+      render(<PhotoLines items={[...blocks(), kabocha]} onChange={vi.fn()} />);
+      expect(field(screen.getByRole('group', { name: BLOCKS_TITLE }))).toHaveAttribute('placeholder', 'Other');
+      expect(field(screen.getByRole('group', { name: 'Kabocha' }))).toHaveAttribute('placeholder', 'Other');
+    });
+
+    // A pack not read as portions: « 1/6 » of it, typed as the parent reads it, and kept as typed.
+    it('should take a fraction of a pack, and keep showing it as typed', async () => {
+      const onChange = vi.fn();
+      const { rerender } = render(<PhotoLines items={pouch()} onChange={onChange} />);
+      const line = () => screen.getByRole('group', { name: `${POUCH} · 70 g` });
+      await userEvent.type(field(line()), '1/6{Enter}');
+      expect(onChange.mock.calls[0][0].map((i: MealItem) => i.quantity)).toEqual([35, 23, 12].map((one) => one * (1 / 6)));
+      rerender(<PhotoLines items={onChange.mock.calls[0][0]} onChange={onChange} />);
+      expect(field(line())).toHaveValue('1/6');
+      expect(pressed(line())).toEqual([]);
+      await userEvent.click(document.body);
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    // Drawn from the meal (reopened, or set elsewhere): as a row prints it, a fraction when one names it.
+    it('should show an amount it is drawn with as its fraction when one names it, else as a decimal', () => {
+      render(<PhotoLines items={[...blocks(1.5), { ...kabocha, quantity: 12.35 }, ...pouch().map((r) => ({ ...r, quantity: r.scale!.one / 6 }))]} onChange={vi.fn()} />);
+      expect(field(screen.getByRole('group', { name: BLOCKS_TITLE }))).toHaveValue('1½');
+      expect(field(screen.getByRole('group', { name: 'Kabocha' }))).toHaveValue('12.35');
+      expect(field(screen.getByRole('group', { name: `${POUCH} · 70 g` }))).toHaveValue('0.17');
+    });
+
+    it('should never rewrite the amount it is drawn with when left untouched', async () => {
+      const onChange = vi.fn();
+      render(<PhotoLines items={pouch().map((r) => ({ ...r, quantity: r.scale!.one / 6 }))} onChange={onChange} />);
+      await userEvent.click(field(screen.getByRole('group', { name: `${POUCH} · 70 g` })));
+      await userEvent.click(document.body);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('should show the amount when no chip shows it, no chip pressed then', () => {
       render(<PhotoLines items={[...blocks(5), { ...kabocha, quantity: 23 }, { ...senbei(6), quantity: 7 }]} onChange={vi.fn()} />);
       const pack = screen.getByRole('group', { name: BLOCKS_TITLE });
