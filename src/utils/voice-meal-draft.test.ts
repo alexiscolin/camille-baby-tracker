@@ -1825,8 +1825,8 @@ describe('toVoiceDraft for photos', () => {
       const counted = (d: ReturnType<typeof toVoiceDraft>) => d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams, r.scale?.pack?.guessed]);
       expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '90g（6ブロック）' }) }), lines())))
         .toEqual([[8, 'count', 15, false], [5, 'count', 15, false], [3, 'count', 15, false]]);
-      expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '90g', packPortions: 6 }) }), lines())))
-        .toEqual([[8, 'count', 15, false], [5, 'count', 15, false], [3, 'count', 15, false]]);
+      expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '6ブロック' }) }), lines())))
+        .toEqual([[15, 'count', 30, true], [10, 'count', 30, true], [5, 'count', 30, true]]);
       expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '6個入' }) }), lines())))
         .toEqual([[15, 'count', 30, true], [10, 'count', 30, true], [5, 'count', 30, true]]);
     });

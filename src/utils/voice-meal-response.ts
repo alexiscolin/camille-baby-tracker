@@ -3,7 +3,7 @@ import { nameKey } from './custom-food';
 import type { Acceptance, FoodUnit, MealSlot, NaturalUnit } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
 import { isAllergen, type Allergen } from './allergens';
-import { MAX_PACK_PORTIONS, parseProductLabel } from './product-label';
+import { parseProductLabel } from './product-label';
 import { snapFraction } from './amount-format';
 import { pieceNameFrom } from './piece-name';
 
@@ -151,11 +151,8 @@ function ownProduct(item: VoiceMealResponseItem, raw: unknown) {
 const MAX_PACK_TEXT = 100;
 const packText = (raw: unknown) => (typeof raw === 'string' ? raw.trim().slice(0, MAX_PACK_TEXT) : '');
 
-/**
- * A photo item's pack fields, each kept only when well-formed: a bad one is dropped, never the item.
- * `packPortions`: a whole number of 2 or more, as printed (one portion is a single container).
- */
-function packFields(raw: Record<string, unknown>): Pick<VoiceMealResponseItem, 'pack' | 'packContent' | 'share' | 'packPortions'> {
+/** A photo item's pack fields, each kept only when well-formed: a bad one is dropped, never the item. */
+function packFields(raw: Record<string, unknown>): Pick<VoiceMealResponseItem, 'pack' | 'packContent' | 'share'> {
   const pack = packText(raw.pack);
   const packContent = packText(raw.packContent);
   const share = raw.share;
@@ -163,7 +160,6 @@ function packFields(raw: Record<string, unknown>): Pick<VoiceMealResponseItem, '
     ...(pack ? { pack } : {}),
     ...(packContent ? { packContent } : {}),
     ...(typeof share === 'number' && share > 0 && share <= 100 ? { share } : {}),
-    ...(isIntInRange(raw.packPortions, 2, MAX_PACK_PORTIONS) ? { packPortions: raw.packPortions } : {}),
   };
 }
 

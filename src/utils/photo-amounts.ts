@@ -95,17 +95,17 @@ const tenth = (grams: number) => Math.round(grams * 10) / 10;
 /**
  * One container's grams, or one portion's for a pack of portions (`units`): frozen blocks, cubes, a
  * set of jars. A portion weighs its printed unit weight (「15g×6個」), else the printed total over its
- * count (「90g（6ブロック）」, or the count the model read on its front), however small beside her
- * meal: she eats several. Over the ceiling (a family pack's bags), or with no exact weight printed,
+ * count (「90g（6ブロック）」; a count read on its front comes in brackets the same way), however
+ * small beside her meal: she eats several. Over the ceiling (a family pack's bags), or with no exact weight printed,
  * a container's rule follows. A container: its printed weight when it is plausibly one meal at her
  * stage (a freeze-dried pack or a family pack is not), else her stage meal, `guessed`, counted in
  * portions when the pack has a count. Null when neither can be told.
  */
 export function packOneGrams(
-  content: string | null, foods: PortionFood[], stage: WeaningStage, printedPortions: number | null = null,
+  content: string | null, foods: PortionFood[], stage: WeaningStage,
 ): { grams: number; units: boolean; guessed: boolean } | null {
   const read = packGrams(content);
-  const portions = read?.units ? null : packPortionCount(content) ?? printedPortions;
+  const portions = read?.units ? null : packPortionCount(content);
   const meal = stageMeal(foods, stage);
   const each = read?.units ? read.grams : read && portions !== null ? tenth(read.grams / portions) : null;
   if (each !== null && each <= CONTAINER_GRAMS.max && (meal === 0 || each <= meal * PACK_RANGE.max)) {

@@ -185,7 +185,7 @@ export function packGrams(content: unknown): { grams: number; units: boolean } |
 }
 
 /** A pack holds at most this many portions: more is a misread number, or a bag of pieces. */
-export const MAX_PACK_PORTIONS = 50;
+const MAX_PACK_PORTIONS = 50;
 /** Counters of a pack's portions: frozen blocks, cubes, jars, meals, bags. */
 const PORTION_COUNTERS = '個|ブロック|キューブ|食|袋|パック|本|カップ|cubes?|blocks?|portions?|servings?|pouches?|jars?|cups?';
 

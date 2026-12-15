@@ -75,8 +75,6 @@ describe('packOneGrams for a pack of portions', () => {
   it('should weigh a portion as the printed total over its count', () => {
     expect(packOneGrams('90g（6ブロック）', [carrot], 2)).toEqual(each(15));
     expect(packOneGrams('100g(6個入)', [carrot], 2)).toEqual(each(16.7));
-    // The count on its front, read by the model.
-    expect(packOneGrams('90g', [carrot], 2, 6)).toEqual(each(15));
   });
 
   it('should keep the ceiling on the total over its count', () => {
@@ -86,13 +84,10 @@ describe('packOneGrams for a pack of portions', () => {
   // Never a weight not printed: counted in portions all the same, each her stage meal, guessed.
   it('should guess a portion as her stage meal when no weight is printed', () => {
     expect(packOneGrams('6個入', [apple, banana, carrot], 2)).toEqual(each(30, true));
-    expect(packOneGrams(null, [apple, banana, carrot], 2, 2)).toEqual(each(30, true));
+    // The count on its front, given by the model in brackets with no weight.
+    expect(packOneGrams('（6ブロック）', [apple, banana, carrot], 2)).toEqual(each(30, true));
     expect(packOneGrams('約15g×6個', [apple, banana, carrot], 2)).toEqual(each(30, true));
     expect(packOneGrams('6個入', [{ ...carrot, gramsPerTsp: undefined }], 2)).toBeNull();
-  });
-
-  it('should read a count from the label before the model\'s', () => {
-    expect(packOneGrams('90g（6ブロック）', [carrot], 2, 3)).toEqual(each(15));
   });
 });
 
