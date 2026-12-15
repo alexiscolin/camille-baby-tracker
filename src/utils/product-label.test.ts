@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packGrams, parseProductLabel } from './product-label';
+import { packGrams, packPortionCount, parseProductLabel } from './product-label';
 
 /**
  * A label as the model returns it: every value as printed, null when not printed. The apple
@@ -311,6 +311,26 @@ describe('packGrams', () => {
   // An approximate or ranged weight is not read: never a number the pack does not print.
   it.each(['約70g', '70〜80g', '1kg', '', 'りんご', null, 70])('should read nothing from %s', (content) => {
     expect(packGrams(content)).toBeNull();
+  });
+});
+
+// A pack of frozen blocks says how many portions it holds, in more than one form: each is one portion.
+describe('packPortionCount', () => {
+  it.each([
+    ['90g（6ブロック）', 6],
+    ['6個入', 6],
+    ['2食入り', 2],
+    ['120g(2食分)', 2],
+    ['15g×6個', 6],
+    ['6 cubes', 6],
+    ['約15g×6個', 6],
+  ])('should read the portions of « %s »', (content, expected) => {
+    expect(packPortionCount(content)).toBe(expected);
+  });
+
+  // One portion is no count; two different counts may be per bag or in all: never guessed.
+  it.each(['70g', '1個', '1食分', '3袋(1袋あたり6個)', '12個(6個×2袋)', '100個', '', null, 6])('should read no count from %s', (content) => {
+    expect(packPortionCount(content)).toBeNull();
   });
 });
 

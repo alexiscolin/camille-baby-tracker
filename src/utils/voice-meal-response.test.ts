@@ -281,6 +281,18 @@ describe('parsePhotoMealResponse', () => {
     expect(parsed.items[0]).not.toHaveProperty('share');
   });
 
+  // « 6 blocks » on a pack's front: how many portions it holds, a whole number of 2 or more.
+  it('should keep the portions a pack holds', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, pack: 'P', packPortions: 6 }] })!;
+    expect(parsed.items[0]).toMatchObject({ pack: 'P', packPortions: 6 });
+  });
+
+  it.each([null, 1, 0, 2.5, '6', 51, -3, NaN])('should drop portions of %s, never the item', (packPortions) => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, pack: 'P', packPortions }] })!;
+    expect(parsed.items[0]).toMatchObject({ pack: 'P' });
+    expect(parsed.items[0]).not.toHaveProperty('packPortions');
+  });
+
   it('should trim pack names and contents, cap them at 100 characters, and drop empty or non-string ones', () => {
     const parsed = parsePhotoMealResponse({ ...photo, items: [
       { ...item, pack: `  ${'p'.repeat(150)} `, packContent: 70 },
@@ -303,6 +315,6 @@ describe('parseVoiceMealResponse with a product block', () => {
   });
 
   it('should ignore pack fields: voice never reads a pack', () => {
-    expect(parseVoiceMealResponse({ ...base, items: [{ ...item, pack: 'P', packContent: '70g', share: 40 }] })!.items[0]).toEqual(item);
+    expect(parseVoiceMealResponse({ ...base, items: [{ ...item, pack: 'P', packContent: '70g', share: 40, packPortions: 6 }] })!.items[0]).toEqual(item);
   });
 });

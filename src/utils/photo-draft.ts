@@ -31,11 +31,12 @@ function lineRow(food: FoodChoice, scale: MealScale, heard: Acceptance | null, u
 function sizePack(group: ReadItem[], catalog: Map<string, CatalogEntry>, stage: WeaningStage): Settled[] {
   const name = group[0].item.pack!;
   const content = group.find((r) => r.item.packContent)?.item.packContent ?? null;
+  const portions = group.find((r) => r.item.packPortions)?.item.packPortions ?? null;
   const foods = group.flatMap((r) => {
     const portion = r.item.foodId === null ? undefined : catalog.get(r.item.foodId)?.portion;
     return portion ? [portion] : [];
   });
-  const container = packOneGrams(content, foods, stage);
+  const container = packOneGrams(content, foods, stage, portions);
   if (!container) return group.map((r) => r.result);
   const grams = splitPack(container.grams, packShares(group.map((r) => r.item.share ?? null)));
   const pack = { key: nameKey(name), name, grams: container.grams, guessed: container.guessed };

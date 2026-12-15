@@ -58,6 +58,7 @@ Each food
 - pieceName: when foodUnit is piece, the English singular noun for one piece ("biscuit", "cracker", "slice"); otherwise null.
 - pack: for each food taken from a prepared product's ingredient list (a baby-food pouch, jar or cup, a ready meal, frozen cubes): that product's name as printed on its front, the same text on each of its foods. null for a food sold alone, a product taken whole, a recipe or a note.
 - packContent: that product's net contents (内容量) exactly as printed, the same text on each of its foods: 「70g」, 「15g×8個」. null when not visible, and for a product mixed with water or milk before eating.
+- packPortions: how many portions that product holds, as printed on it, the same number on each of its foods: frozen blocks or cubes, a set of jars or pouches, meals (「90g（6ブロック）」, 「6個入」, 「2食入り」, 「15g×6個」, "6 blocks" on its front → 6, 6, 2, 6). A whole number, 2 or more; null for a single pouch, jar or cup, and when no count is printed. Never count the portions yourself from the weight.
 - share: the % printed beside this food in that product's ingredient list (りんご(40%) → 40); null when none is printed. Never 果汁100%, a % of daily value or a nutrition value.
 
 Product label
@@ -110,6 +111,7 @@ function photoMealSchema(foodUnit: boolean) {
         pack: Schema.string({ nullable: true }),
         packContent: Schema.string({ nullable: true }),
         share: Schema.number({ nullable: true }),
+        packPortions: Schema.integer({ nullable: true }),
       }, { capped: false, foodUnit }),
       labelAllergens: allergenList(),
     },

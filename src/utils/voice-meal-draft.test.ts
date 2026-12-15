@@ -1820,6 +1820,17 @@ describe('toVoiceDraft for photos', () => {
       expect(d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams])).toEqual([[8, 'count', 15], [5, 'count', 15], [3, 'count', 15]]);
     });
 
+    // A pack of 6 frozen blocks: its chips count blocks, each a portion of the printed weight.
+    it('should count the portions a pack holds, printed in its contents or on its front', () => {
+      const counted = (d: ReturnType<typeof toVoiceDraft>) => d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams, r.scale?.pack?.guessed]);
+      expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '90g（6ブロック）' }) }), lines())))
+        .toEqual([[8, 'count', 15, false], [5, 'count', 15, false], [3, 'count', 15, false]]);
+      expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '90g', packPortions: 6 }) }), lines())))
+        .toEqual([[8, 'count', 15, false], [5, 'count', 15, false], [3, 'count', 15, false]]);
+      expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '6個入' }) }), lines())))
+        .toEqual([[15, 'count', 30, true], [10, 'count', 30, true], [5, 'count', 30, true]]);
+    });
+
     it('should size a pack whose weight is implausible or unread as her stage meal, guessed', () => {
       for (const packContent of ['7g', '500g', undefined]) {
         const d = toVoiceDraft(res({ items: pouch({ packContent }) }), lines());

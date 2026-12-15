@@ -58,6 +58,44 @@ describe('packOneGrams', () => {
   });
 });
 
+// A pack of frozen blocks: she eats several. One block is a portion, however small beside her meal.
+describe('packOneGrams for a pack of portions', () => {
+  const okayu = seed('okayu-10x');
+  const each = (grams: number, guessed = false) => ({ grams, units: true, guessed });
+
+  it('should take a printed unit weight as one portion, small beside her stage meal', () => {
+    expect(packOneGrams('15g×8個', [okayu, carrot], 2)).toEqual(each(15));
+  });
+
+  // Over the ceiling, a printed unit is a family pack's bag, not a portion: as before.
+  it('should keep the ceiling on a printed unit weight', () => {
+    expect(packOneGrams('200g×2袋', [okayu, carrot], 2)).toEqual({ grams: 110, units: false, guessed: true });
+  });
+
+  it('should weigh a portion as the printed total over its count', () => {
+    expect(packOneGrams('90g（6ブロック）', [carrot], 2)).toEqual(each(15));
+    expect(packOneGrams('100g(6個入)', [carrot], 2)).toEqual(each(16.7));
+    // The count on its front, read by the model.
+    expect(packOneGrams('90g', [carrot], 2, 6)).toEqual(each(15));
+  });
+
+  it('should keep the ceiling on the total over its count', () => {
+    expect(packOneGrams('400g(2食入り)', [okayu, carrot], 2)).toEqual({ grams: 110, units: false, guessed: true });
+  });
+
+  // Never a weight not printed: counted in portions all the same, each her stage meal, guessed.
+  it('should guess a portion as her stage meal when no weight is printed', () => {
+    expect(packOneGrams('6個入', [apple, banana, carrot], 2)).toEqual(each(30, true));
+    expect(packOneGrams(null, [apple, banana, carrot], 2, 2)).toEqual(each(30, true));
+    expect(packOneGrams('約15g×6個', [apple, banana, carrot], 2)).toEqual(each(30, true));
+    expect(packOneGrams('6個入', [{ ...carrot, gramsPerTsp: undefined }], 2)).toBeNull();
+  });
+
+  it('should read a count from the label before the model\'s', () => {
+    expect(packOneGrams('90g（6ブロック）', [carrot], 2, 3)).toEqual(each(15));
+  });
+});
+
 describe('lonePortions', () => {
   it('should still estimate a spooned seed food in grams', () => {
     expect(FOOD_SEED.find((s) => s.id === 'carrot')?.unit).toBe('tsp');

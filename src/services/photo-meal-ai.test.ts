@@ -252,7 +252,7 @@ describe('analysePhotos', () => {
 
     expect(Object.keys(item)).toEqual([
       'heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'foodUnit', 'pieceName',
-      'product', 'pack', 'packContent', 'share',
+      'product', 'pack', 'packContent', 'share', 'packPortions',
     ]);
     expect(product.nullable).toBe(true);
     expect(Object.keys(product.properties)).toEqual([
@@ -275,6 +275,17 @@ describe('analysePhotos', () => {
     expect(item.pack).toMatchObject({ type: 'string', nullable: true });
     expect(item.packContent).toMatchObject({ type: 'string', nullable: true });
     expect(item.share).toMatchObject({ type: 'number', nullable: true });
+    expect(item.packPortions).toMatchObject({ type: 'integer', nullable: true });
+  });
+
+  // « 6 blocks » on the front, 「6個入」 or 「90g（6ブロック）」: the parent counts what she ate in them.
+  it('should have the model say how many portions a pack holds, only as printed', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS } = await load();
+    for (const rule of [
+      'packPortions: how many portions that product holds, as printed on it',
+      '「90g（6ブロック）」, 「6個入」, 「2食入り」',
+      'null for a single pouch, jar or cup, and when no count is printed',
+    ]) expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
   });
 
   // A new biscuit read from its pack, its label giving no piece weight, would ask how it is given.
@@ -376,7 +387,7 @@ describe('analysePhotos when the API refuses its schema as too large', () => {
     expect(signalOf(1)).toBe(signalOf(0));
     expect(itemFieldsOfRequest(0)).toContain('foodUnit');
     expect(itemFieldsOfRequest(1)).toEqual([
-      'heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product', 'pack', 'packContent', 'share',
+      'heard', 'foodId', 'newFoodName', 'alternatives', 'quantity', 'unit', 'acceptance', 'product', 'pack', 'packContent', 'share', 'packPortions',
     ]);
     expect(response.items).toHaveLength(2);
   });

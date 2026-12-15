@@ -184,6 +184,24 @@ export function packGrams(content: unknown): { grams: number; units: boolean } |
   return whole && Number(whole[1]) > 0 ? { grams: Number(whole[1]), units: false } : null;
 }
 
+/** A pack holds at most this many portions: more is a misread number, or a bag of pieces. */
+export const MAX_PACK_PORTIONS = 50;
+/** Counters of a pack's portions: frozen blocks, cubes, jars, meals, bags. */
+const PORTION_COUNTERS = '個|ブロック|キューブ|食|袋|パック|本|カップ|cubes?|blocks?|portions?|servings?|pouches?|jars?|cups?';
+
+/**
+ * How many portions a pack holds, from its 内容量: 「90g（6ブロック）」, 「6個入」, 「2食入り」,
+ * 「15g×6個」 → 6, 6, 2, 6. Null for one portion, and for two different counts (「3袋(1袋あたり6個)」):
+ * per bag or in all cannot be told, and never guessed.
+ */
+export function packPortionCount(content: unknown): number | null {
+  if (typeof content !== 'string') return null;
+  const counts = [...normalize(content).matchAll(new RegExp(`(\\d+)(?:${PORTION_COUNTERS})`, 'g'))].map((m) => Number(m[1]));
+  const count = counts[0];
+  if (count === undefined || counts.some((n) => n !== count)) return null;
+  return count >= 2 && count <= MAX_PACK_PORTIONS ? count : null;
+}
+
 /** Pieces in one bag: the basis's when it is for one bag (« 1袋(3.4g・2枚)あたり »), else 内容量's. */
 function piecesInBag(basis: { pieces: number | null; pack: boolean }, content: unknown): number | null {
   if (basis.pack && basis.pieces !== null) return basis.pieces;
