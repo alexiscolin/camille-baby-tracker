@@ -102,6 +102,16 @@
   font-weight: 600;
 }
 
+/* The free amount, on its own row under the chips: never pushing them, never pushed. Its hint (not
+   an amount, too much) under it. */
+.typed {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+
 /* « She ate »: an answer, not an amount, on its own row under the amounts, as on a typed row. Its
    label sits inside its group, so the group is heard with it. */
 .ate {

@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MealItem, MealScale, PieceName, ProductLabel } from '../../types/food';
 import type { VoiceQuestion } from '../../types/voice-meal';
@@ -34,6 +34,21 @@ const ACCEPTANCE_BUTTONS = ['All', 'Most', 'Half', 'A taste', 'Refused'];
 const sheAte = (title: string) => screen.getByRole('group', { name: `She ate ${title}` });
 const ate = (title: string) => within(sheAte(title)).getAllByRole('button')
   .filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+/** A pack of 6 frozen blocks, 15 g each: its rows sized from one block. */
+const BLOCKS = 'やさいブロック';
+const blocks = (factor = 1, over: Partial<MealItem> = {}) => {
+  const scale = { steps: 'count' as const, pack: { key: 'blocks', name: BLOCKS, grams: 15, guessed: false } };
+  return [row('carrot', 'Carrot', 8, scale, over), row('spinach', 'Spinach', 5, scale, over), row('onion', 'Onion', 3, scale, over)]
+    .map((r) => ({ ...r, quantity: r.scale!.one * factor }));
+};
+const BLOCKS_TITLE = `${BLOCKS} · 15 g each`;
+const NOUNS: Record<string, PieceName> = { egg: { one: 'egg', other: 'eggs' } };
+const EGG_GRAMS = (id: string) => (id === 'egg' ? 59.3 : undefined);
+const egg = (pieces = 1 / 3): MealItem => ({
+  foodId: 'egg', name: 'Egg', quantity: pieces, unit: 'piece', acceptance: 'all', scale: { one: 1 / 3, steps: 'fraction', estimated: true },
+});
+/** A line's free amount, named for its unit: « Amount in portions ». */
+const field = (line: HTMLElement) => within(line).getByRole('textbox');
 
 describe('PhotoLineCard', () => {
   it('should read a counted food in its own noun', () => {
@@ -48,8 +63,141 @@ describe('PhotoLineCard', () => {
     render(<PhotoLines items={pouch()} onChange={vi.fn()} />);
     const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
     expect(line).toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g');
-    expect(chips(line).map((b) => b.textContent)).toEqual(['¼', '½', '¾', '1', '×2']);
+    expect(chips(line).map((b) => b.textContent)).toEqual(['¼', '½', '1']);
     expect(pressed(line)).toEqual(['1']);
+  });
+
+  // « 6 blocks »: the parent counts the blocks she ate, never a fraction of a guessed meal.
+  it('should count a pack of portions in its portions, « Portions » above its chips', () => {
+    render(<PhotoLines items={blocks()} onChange={vi.fn()} />);
+    const line = screen.getByRole('group', { name: BLOCKS_TITLE });
+    expect(chips(line).map((b) => b.textContent)).toEqual(['1', '2', '3']);
+    expect(pressed(line)).toEqual(['1']);
+    const label = within(line).getByText('Portions');
+    expect(label.compareDocumentPosition(chips(line)[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(line).queryByText('Packs')).not.toBeInTheDocument();
+  });
+
+  it('should say when a pack of portions\' weight was not on the photos', () => {
+    const guessed = blocks().map((r) => ({ ...r, scale: { ...r.scale!, pack: { ...r.scale!.pack!, grams: 30, guessed: true } } }));
+    render(<PhotoLines items={guessed} onChange={vi.fn()} />);
+    expect(screen.getByRole('group', { name: `${BLOCKS} · weight not on the photos` })).toHaveTextContent('Portions');
+  });
+
+  it('should set every food of a pack to the portions tapped', async () => {
+    const onChange = vi.fn();
+    render(<PhotoLines items={blocks()} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: '3' }));
+    expect(onChange.mock.calls[0][0].map((i: MealItem) => [i.quantity, i.scale?.estimated])).toEqual([[24, false], [15, false], [9, false]]);
+  });
+
+  // « dans tous les cas »: when no chip fits, what was given is typed, in the chips' own unit.
+  describe('a free amount', () => {
+    it('should be on every line, after its chips and before « She ate », in the line\'s own unit', () => {
+      render(<PhotoLines items={[...pouch(), ...blocks(), kabocha, senbei(), egg()]} onChange={vi.fn()} pieceNameOf={(id) => NOUNS[id]} />);
+      for (const [title, name, unit] of [
+        [`${POUCH} · 70 g`, 'Amount in packs', 'packs'], [BLOCKS_TITLE, 'Amount in portions', 'portions'],
+        ['Kabocha', 'Amount in grams', 'g'], ['Rice cracker', 'Amount in pieces', 'pieces'], ['Egg', 'Amount in eggs', 'eggs'],
+      ]) {
+        const line = screen.getByRole('group', { name: title });
+        const input = within(line).getByRole('textbox', { name });
+        expect(input).toHaveAttribute('inputmode', 'decimal');
+        expect(input.parentElement).toHaveTextContent(new RegExp(`^${unit}$`));
+        const lastChip = chips(line).at(-1)!;
+        // Never among the chips: it never pushes them, nor they it.
+        expect(lastChip.parentElement!.contains(input)).toBe(false);
+        expect(lastChip.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(input.compareDocumentPosition(sheAte(title)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    });
+
+    it('should set every food of a pack to a typed count of portions on Enter, as a chip would, « She ate » kept', async () => {
+      const onChange = vi.fn();
+      render(<PhotoLines items={blocks(1, { acceptance: 'half' })} onChange={onChange} />);
+      await userEvent.type(field(screen.getByRole('group', { name: BLOCKS_TITLE })), '5{Enter}');
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.calls[0][0].map((i: MealItem) => [i.quantity, i.acceptance, i.scale?.estimated]))
+        .toEqual([[40, 'half', false], [25, 'half', false], [15, 'half', false]]);
+    });
+
+    it('should record a typed amount once focus leaves, never per keystroke', async () => {
+      const onChange = vi.fn();
+      render(<PhotoLines items={pouch()} onChange={onChange} />);
+      await userEvent.type(field(screen.getByRole('group', { name: `${POUCH} · 70 g` })), '1,5');
+      expect(onChange).not.toHaveBeenCalled();
+      await userEvent.click(document.body);
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.calls[0][0].map((i: MealItem) => i.quantity)).toEqual([52.5, 34.5, 18]);
+    });
+
+    it('should set a lone food to exactly what was typed, in grams or in its own pieces', async () => {
+      const onChange = vi.fn();
+      const show = (items: MealItem[]) => <PhotoLines items={items} onChange={onChange} pieceNameOf={(id) => NOUNS[id]} gramsPerPieceOf={EGG_GRAMS} />;
+      const { rerender } = render(show([kabocha, egg()]));
+      await userEvent.type(field(screen.getByRole('group', { name: 'Kabocha' })), '23{Enter}');
+      expect(onChange.mock.calls[0][0][0]).toEqual({ ...kabocha, quantity: 23, scale: { ...kabocha.scale!, estimated: false } });
+      rerender(show(onChange.mock.calls[0][0]));
+      await userEvent.type(field(screen.getByRole('group', { name: 'Egg' })), '1,5{Enter}');
+      // Leaving the kabocha's field, at the amount it recorded, records nothing again.
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange.mock.calls[1][0][1]).toMatchObject({ quantity: 1.5, unit: 'piece', scale: { estimated: false } });
+    });
+
+    it('should show the amount when no chip shows it, no chip pressed then', () => {
+      render(<PhotoLines items={[...blocks(5), { ...kabocha, quantity: 23 }, { ...senbei(6), quantity: 7 }]} onChange={vi.fn()} />);
+      const pack = screen.getByRole('group', { name: BLOCKS_TITLE });
+      expect(field(pack)).toHaveValue('5');
+      expect(pressed(pack)).toEqual([]);
+      expect(field(screen.getByRole('group', { name: 'Kabocha' }))).toHaveValue('23');
+      // A bag keeps its own count among its chips, whatever its amount: the field never adds or takes a chip.
+      const bag = screen.getByRole('group', { name: 'Rice cracker' });
+      expect(chips(bag).map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '6']);
+      expect(field(bag)).toHaveValue('7');
+      expect(pressed(bag)).toEqual([]);
+    });
+
+    it('should be empty while a chip shows the amount', () => {
+      render(<PhotoLines items={[...blocks(2), kabocha]} onChange={vi.fn()} />);
+      expect(field(screen.getByRole('group', { name: BLOCKS_TITLE }))).toHaveValue('');
+      expect(field(screen.getByRole('group', { name: 'Kabocha' }))).toHaveValue('');
+    });
+
+    it('should show what it recorded, and clear once a chip is tapped, the chip deciding alone', async () => {
+      const onChange = vi.fn();
+      const { rerender } = render(<PhotoLines items={blocks()} onChange={onChange} />);
+      const line = () => screen.getByRole('group', { name: BLOCKS_TITLE });
+      await userEvent.type(field(line()), '5{Enter}');
+      rerender(<PhotoLines items={onChange.mock.calls[0][0]} onChange={onChange} />);
+      expect(field(line())).toHaveValue('5');
+      await userEvent.type(field(line()), '{Backspace}4');
+      await userEvent.click(within(line()).getByRole('button', { name: '2' }));
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange.mock.calls[1][0].map((i: MealItem) => i.quantity)).toEqual([16, 10, 6]);
+      expect(field(line())).toHaveValue('');
+    });
+
+    it.each([
+      ['zero', '0', 'Not a number yet'], ['a half-typed number', '1,', 'Not a number yet'], ['words', 'abc', 'Not a number yet'],
+      ['more than one meal holds', '5', 'Too much for one meal'],
+    ])('should record nothing for %s, and say why', async (_name, typed, why) => {
+      const onChange = vi.fn();
+      render(<PhotoLines items={pouch()} onChange={onChange} />);
+      const input = field(screen.getByRole('group', { name: `${POUCH} · 70 g` }));
+      await userEvent.type(input, `${typed}{Enter}`);
+      fireEvent.blur(input);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue(typed);
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAccessibleDescription(why);
+    });
+
+    it('should hold a lone food to the bounds of a typed amount', async () => {
+      const onChange = vi.fn();
+      render(<PhotoLines items={[kabocha, egg()]} onChange={onChange} pieceNameOf={(id) => NOUNS[id]} gramsPerPieceOf={EGG_GRAMS} />);
+      await userEvent.type(field(screen.getByRole('group', { name: 'Kabocha' })), '500{Enter}');
+      await userEvent.type(field(screen.getByRole('group', { name: 'Egg' })), '12{Enter}');
+      expect(onChange).not.toHaveBeenCalled();
+    });
   });
 
   // « 1 » of what? A pack's chips count its containers (a jar, a pouch, a box): said once, on its own
@@ -289,7 +437,7 @@ describe('PhotoLineCard', () => {
     // Only a lone counted food: a pack's rows, a bag and a portion in grams keep their own chips.
     it('should keep the chips of a grams line, a pack line and a bag', () => {
       render(<PhotoLines items={[...pouch(), kabocha, senbei()]} onChange={vi.fn()} gramsPerPieceOf={() => 59.3} />);
-      expect(labels(screen.getByRole('group', { name: `${POUCH} · 70 g` }))).toEqual(['¼', '½', '¾', '1', '×2']);
+      expect(labels(screen.getByRole('group', { name: `${POUCH} · 70 g` }))).toEqual(['¼', '½', '1']);
       expect(labels(screen.getByRole('group', { name: 'Kabocha' }))).toEqual(['¼', '½', '¾', '1', '×2']);
       expect(labels(screen.getByRole('group', { name: 'Rice cracker' }))).toEqual(['1', '2', '3', '4']);
     });

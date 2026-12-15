@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { FoodUnit, PieceName } from '../types/food';
 import { chipsFor, formatQuantity, parseQuantity, sameQuantity } from '../utils/amount-format';
 import { keepFocus } from '../utils/keep-focus';
+import { AmountField, AmountFieldHint, NOT_A_NUMBER } from './AmountField';
 import { SegmentedControl } from './SegmentedControl';
 import styles from './AmountPicker.module.css';
 
@@ -154,33 +155,19 @@ export function AmountPicker({
             ))}
           </div>
           <div className={styles.row}>
-            {/* Read as « 23 g », like a scale. A label: a tap on the unit focuses the field too. */}
-            <label className={styles.fieldBox}>
-              <input
-                type="text"
-                inputMode="decimal"
-                aria-label="Amount"
-                className={styles.field}
-                aria-invalid={invalid || undefined}
-                aria-describedby={invalid ? hintId : undefined}
-                enterKeyHint="done"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
-                  e.preventDefault();
-                  commit();
-                }}
-              />
-              <span className={styles.unit}>{unitLabel(unit)}</span>
-            </label>
+            {/* Recorded on Enter, or once focus leaves the picker (its onBlur), never the field alone. */}
+            <AmountField
+              label="Amount"
+              unit={unitLabel(unit)}
+              text={text}
+              onText={setText}
+              onDone={commit}
+              invalid={invalid}
+              hintId={hintId}
+            />
             {notSure}
           </div>
-          {invalid && (
-            <p id={hintId} className={styles.hint}>
-              Not a number yet
-            </p>
-          )}
+          {invalid && <AmountFieldHint id={hintId}>{NOT_A_NUMBER}</AmountFieldHint>}
         </>
       )}
     </div>

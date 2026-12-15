@@ -1,20 +1,29 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { ACCEPTANCE_SHORT, ACCEPTANCES, type Acceptance, type MealItem, type PieceName } from '../../types/food';
-import { chipsFor, formatAmount, formatQuantity, sameQuantity } from '../../utils/amount-format';
-import { removeLine, setLine, setLineAcceptance, type PhotoLine } from '../../utils/photo-lines';
+import { chipsFor, formatAmount, formatQuantity, parseQuantity, sameQuantity } from '../../utils/amount-format';
+import { keepFocus } from '../../utils/keep-focus';
+import { removeLine, setLine, setLineAcceptance, setLineQuantity, type PhotoLine } from '../../utils/photo-lines';
 import { isUnanswered } from '../../utils/natural-unit';
+import { validAmount } from '../../utils/voice-meal-amount';
 import { firstAllergenWords, questionSubject } from '../../utils/voice-meal-questions';
 import type { VoiceQuestion } from '../../types/voice-meal';
+import { AmountField, AmountFieldHint, NOT_A_NUMBER } from '../AmountField';
 import { SegmentedControl } from '../SegmentedControl';
 import styles from './PhotoLineCard.module.css';
 
+/** A lone portion in grams: parts of it, and twice it. */
 const FRACTIONS = [0.25, 0.5, 0.75, 1, 2];
+/** One container (a jar, a pouch): parts of it; more is typed. */
+const PACK_FRACTIONS = [0.25, 0.5, 1];
 const FRACTION_LABELS: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1: '1', 2: '×2' };
+/** A pack of portions (frozen blocks, a set of jars): how many she had; more is typed. */
+const PORTIONS = [1, 2, 3];
+/** A bag: counts of its pieces. */
 const COUNTS = [1, 2, 3, 4];
 /** Said once above the meal's list while any line is an estimate. */
 export const LINES_LEGEND = '≈ estimated · tap to correct · Save confirms';
-/** What a pack's chips count: its containers, a jar, a pouch or a box alike. */
-const PACK_UNIT = 'Packs';
+/** Said under a typed amount past what a meal holds (see validAmount): nothing is recorded. */
+const TOO_MUCH = 'Too much for one meal';
 
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
@@ -72,22 +81,59 @@ interface Chip { label: string; factor: number; pressed: boolean }
 
 /**
  * A line's chips. A counted food on its own offers its own pieces, as a row typed by hand does
- * (½ is half an egg, never half the estimate), each setting the factor that makes that many. A
- * pack or a portion in grams offers parts of its whole (¼ … ×2); a bag, counts of its pieces.
+ * (½ is half an egg, never half the estimate), each setting the factor that makes that many. A pack
+ * of portions counts them (1 · 2 · 3), one container offers parts of it (¼ · ½ · 1), a portion in
+ * grams parts of it and twice it; a bag, counts of its pieces, its own count among them (a bag of 6).
+ * Whatever the amount, a line keeps its chips: what is typed never adds one nor takes one away.
  */
 function chipsOf(line: PhotoLine, gramsPerPieceOf?: GramsPerPieceOf): Chip[] {
   const [row] = line.rows;
-  const { one, steps } = row.scale!;
+  const { one, steps, pack } = row.scale!;
   if (countedAlone(row)) {
     return chipsFor('piece', gramsPerPieceOf?.(row.foodId)).map((pieces) => ({
       label: formatQuantity(pieces), factor: pieces / one, pressed: sameQuantity(row.quantity, pieces),
     }));
   }
   const factorChip = (factor: number, label: string): Chip => ({ label, factor, pressed: same(line.factor, factor) });
-  if (steps === 'fraction') return FRACTIONS.map((f) => factorChip(f, FRACTION_LABELS[f]));
-  const extra = COUNTS.some((n) => same(n, line.factor)) ? [] : [line.factor];
-  return [...COUNTS, ...extra].sort((a, b) => a - b).map((n) => factorChip(n, String(n)));
+  const counted = (counts: number[]) => counts.map((n) => factorChip(n, String(n)));
+  const parts = (fractions: number[]) => fractions.map((f) => factorChip(f, FRACTION_LABELS[f]));
+  if (pack) return steps === 'count' ? counted(PORTIONS) : parts(PACK_FRACTIONS);
+  if (steps === 'fraction') return parts(FRACTIONS);
+  const bag = row.product?.piecesPerPack;
+  return counted(bag === undefined || COUNTS.includes(bag) ? COUNTS : [...COUNTS, bag].sort((a, b) => a - b));
 }
+
+/**
+ * A line's free amount, in its chips' unit: a pack's portions or packs, setting all its rows as a
+ * chip would; a lone food's own unit (g, or its pieces by their noun), set exactly as typed. `fits`:
+ * the bounds of an amount said for a meal (see validAmount), a pack's weighed in its grams.
+ */
+interface TypedAmount { unit: string; value: number; set: (items: MealItem[], value: number) => MealItem[]; fits: (value: number) => boolean }
+
+function typedAmountOf(line: PhotoLine, pieceNameOf?: PieceNameOf, gramsPerPieceOf?: GramsPerPieceOf): TypedAmount {
+  const [row] = line.rows;
+  const { pack, steps } = row.scale!;
+  if (pack) {
+    return {
+      unit: steps === 'count' ? 'portions' : 'packs',
+      value: line.factor,
+      set: (items, value) => setLine(items, line.id, value),
+      fits: (value) => validAmount(value * pack.grams, 'g', undefined) !== null,
+    };
+  }
+  const set = (items: MealItem[], value: number) => setLineQuantity(items, line.id, value);
+  if (row.unit !== 'piece') return { unit: row.unit, value: row.quantity, set, fits: (value) => validAmount(value, row.unit, undefined) !== null };
+  const gramsPerPiece = gramsPerPieceOf?.(row.foodId) ?? row.product?.gramsPerPiece ?? undefined;
+  return {
+    unit: pieceNameOf?.(row.foodId)?.other ?? row.pieceName?.other ?? 'pieces',
+    value: row.quantity,
+    set,
+    fits: (value) => validAmount(value, 'piece', gramsPerPiece === undefined ? undefined : { gramsPerPiece }) !== null,
+  };
+}
+
+/** How the field is heard, its unit said in full: « Amount in grams », « Amount in portions ». */
+const fieldLabel = (unit: string) => `Amount in ${unit === 'g' ? 'grams' : unit}`;
 
 interface Props {
   /** Its name among the meal's list entries (see MealFields). */
@@ -117,8 +163,37 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
   const name = title(line);
   const titleId = useId();
   const ateId = useId();
+  const hintId = useId();
+  const pack = line.rows[0].scale!.pack;
   const tap = (factor: number) => onChange(setLine(items, line.id, factor));
   const notes = stillAskedOf(line, asked);
+  const chips = chipsOf(line, gramsPerPieceOf);
+  const typed = typedAmountOf(line, pieceNameOf, gramsPerPieceOf);
+
+  /**
+   * The field shows the line's amount while no chip does (« 5 » portions, « 23 » g), else nothing.
+   * Its text follows the amount whenever the amount changes, wherever from; typing changes neither.
+   */
+  const recorded = chips.some((chip) => chip.pressed) ? '' : String(Number(typed.value.toFixed(2)));
+  const [text, setText] = useState(recorded);
+  const [shown, setShown] = useState(recorded);
+  if (shown !== recorded) {
+    setShown(recorded);
+    setText(recorded);
+  }
+  const parsed = parseQuantity(text);
+  const problem = text === '' ? null : parsed === null ? NOT_A_NUMBER : typed.fits(parsed) ? null : TOO_MUCH;
+
+  /**
+   * The typed text is an amount once the parent is done with it: on Enter, or when focus leaves the
+   * field; never per keystroke. Not an amount, zero or past a meal: nothing recorded, the text kept as
+   * typed with why. The amount it stands at already: nothing to record, the field shows it again.
+   */
+  function commit() {
+    if (parsed === null || problem !== null) return;
+    if (sameQuantity(parsed, typed.value)) setText(recorded);
+    else onChange(typed.set(items, parsed));
+  }
   return (
     // Where focus goes: a pick of a food on its own line (see MealFields; a pack's food is the
     // pack's), and a tap on the waiting Save while a row of it still asks (see EventModal).
@@ -131,6 +206,8 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
       data-food={line.rows[0].scale!.pack ? undefined : line.rows[0].foodId}
       data-line={line.id}
       data-open={line.rows.some(isUnanswered) || undefined}
+      // The field its chips and « She ate » keep focus on (see keepFocus): a tap decides alone.
+      data-focus-scope
     >
       <p id={titleId} className={styles.title}>{name}</p>
       <button
@@ -155,20 +232,38 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
         );
       })}
       {/* « 1 » of what? A portion and a bag say it on their amounts line; a pack, here, above its
-          chips as « Served » is above a typed row's. */}
-      {line.rows[0].scale!.pack && <p className={styles.label}>{PACK_UNIT}</p>}
+          chips as « Served » is above a typed row's: its portions, or its containers. */}
+      {pack && <p className={styles.label}>{line.rows[0].scale!.steps === 'count' ? 'Portions' : 'Packs'}</p>}
       <div className={styles.chips}>
-        {chipsOf(line, gramsPerPieceOf).map((chip) => (
+        {chips.map((chip) => (
           <button
             key={chip.label}
             type="button"
             className={styles.chip}
             aria-pressed={chip.pressed}
-            onClick={() => tap(chip.factor)}
+            onMouseDown={keepFocus}
+            onClick={() => {
+              setText('');
+              tap(chip.factor);
+            }}
           >
             {chip.label}
           </button>
         ))}
+      </div>
+      {/* When no chip fits: typed, in the chips' unit. Its own row under them: it never pushes them. */}
+      <div className={styles.typed}>
+        <AmountField
+          label={fieldLabel(typed.unit)}
+          unit={typed.unit}
+          text={text}
+          onText={setText}
+          onDone={commit}
+          onBlur={commit}
+          invalid={problem !== null}
+          hintId={hintId}
+        />
+        {problem && <AmountFieldHint id={hintId}>{problem}</AmountFieldHint>}
       </div>
       {/* What she ate, as on a row typed by hand: its own row under the amounts, heard with the line
           (« She ate Kabocha »). A tap never clears it, and never moves what is above it. */}
@@ -176,6 +271,7 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
         <span id={ateId} className={styles.label}>She ate</span>
         <SegmentedControl<Acceptance | 'none'>
           fill
+          keepFocus
           options={ACCEPTANCES}
           value={line.rows[0].acceptance ?? 'none'}
           onChange={(next) => onChange(setLineAcceptance(items, line.id, next as Acceptance))}
