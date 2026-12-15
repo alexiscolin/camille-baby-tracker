@@ -225,6 +225,18 @@ export type PortionFood = Pick<SeedFood, 'id' | 'group' | 'allergens' | 'gramsPe
   ceilingGrams?: number;
 };
 
+/** What she ate, in the order a meal row offers it. */
+export const ACCEPTANCES = ['all', 'most', 'half', 'taste', 'refused'] as const satisfies readonly Acceptance[];
+
+/** What she ate, short enough for one row of a phone (« She ate » on a meal row): the full labels show in its summary. */
+export const ACCEPTANCE_SHORT: Record<Acceptance, string> = {
+  all: 'All',
+  most: 'Most',
+  half: 'Half',
+  taste: 'A taste',
+  refused: 'Refused',
+};
+
 /** What she ate, as a parent says it. */
 export const ACCEPTANCE_LABELS: Record<Acceptance, string> = {
   all: 'Ate it all',

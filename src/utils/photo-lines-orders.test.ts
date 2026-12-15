@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Acceptance, MealItem } from '../types/food';
 import { isRefusedOnly } from './meal-nutrition';
 import { isUnanswered } from './natural-unit';
-import { joinLine, keyOf, removeLine, setLine } from './photo-lines';
+import { joinLine, keyOf, removeLine, setLine, setLineAcceptance } from './photo-lines';
 
 /**
  * Every order, up to a depth, of what a parent can do to chicken read off two jars and chicken
@@ -70,8 +70,10 @@ const jarEvents = (j: Jar): Event[] => [
       expect(s.items).toBe(before);
     },
   },
-  { name: `ref${j}`, can: (s) => s.present[j] && !s.refused[j], run: (s) => { s.items = setLine(s.items, line(j), 'refused'); s.refused[j] = true; } },
-  { name: `eat${j}`, can: (s) => s.present[j] && s.refused[j], run: (s) => { s.items = setLine(s.items, line(j), 1); s.refused[j] = false; } },
+  { name: `ref${j}`, can: (s) => s.present[j] && !s.refused[j], run: (s) => { s.items = setLineAcceptance(s.items, line(j), 'refused'); s.refused[j] = true; } },
+  { name: `eat${j}`, can: (s) => s.present[j] && s.refused[j], run: (s) => { s.items = setLineAcceptance(s.items, line(j), 'all'); s.refused[j] = false; } },
+  // An amount never says what she ate: a refused jar given an amount stays refused (once was the bug).
+  { name: `amt${j}`, can: (s) => s.log.at(-1) === `ref${j}`, run: (s) => { s.items = setLine(s.items, line(j), 0.5); } },
   {
     name: `rem${j}`,
     can: (s) => s.present[j],

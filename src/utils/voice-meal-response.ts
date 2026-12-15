@@ -1,4 +1,4 @@
-import { MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
+import { ACCEPTANCES, MEAL_SLOTS, MAX_FOOD_NAME_LENGTH } from '../types/food';
 import { nameKey } from './custom-food';
 import type { Acceptance, FoodUnit, MealSlot, NaturalUnit } from '../types/food';
 import type { VoiceMealResponse, VoiceMealResponseItem, Weekday } from '../types/voice-meal';
@@ -25,7 +25,7 @@ export const WEEKDAYS: readonly Weekday[] = ['monday', 'tuesday', 'wednesday', '
 export const UNITS: readonly FoodUnit[] = ['tsp', 'g', 'ml', 'piece'];
 /** How a food is given (`foodUnit`): never grams. */
 export const NATURAL_UNITS: readonly NaturalUnit[] = ['piece', 'tsp', 'ml'];
-export const ACCEPTANCES: readonly Acceptance[] = ['all', 'most', 'half', 'taste', 'refused'];
+export { ACCEPTANCES };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);

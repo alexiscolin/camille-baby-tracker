@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MealItem, MealScale } from '../types/food';
-import { asTheirPacks, foodIdOf, isRefusedPack, joinLine, lineKey, photoLines, removeLine, setLine } from './photo-lines';
+import { asTheirPacks, foodIdOf, isRefusedPack, joinLine, lineKey, photoLines, removeLine, setLine, setLineAcceptance, setLineQuantity } from './photo-lines';
 
 const PACK = { key: 'pouch', name: 'Pouch', grams: 70, guessed: false };
 const inPouch = (foodId: string, one: number, factor = 1, over: Partial<MealItem> = {}, scale: Partial<MealScale> = {}): MealItem => ({
@@ -52,31 +52,39 @@ describe('a row part of a pack', () => {
   });
 
   it('should join the meal eaten as its pack\'s line is: refused with a refused pack', () => {
-    const refused = setLine([inPouch('apple', 35)], 'pack|pouch', 'refused');
+    const refused = setLineAcceptance([inPouch('apple', 35)], 'pack|pouch', 'refused');
     expect(joinLine(refused, chicken())).toEqual([...refused, chicken({ acceptance: 'refused', ownAcceptance: 'all' })]);
     expect(joinLine([inPouch('apple', 35)], chicken())).toEqual([inPouch('apple', 35), chicken()]);
   });
 
   // The chicken was in the jar: a refused jar is a refused chicken, never a false first exposure.
   it('should be refused with its pack, and eaten again when the pack is', () => {
-    const refused = setLine([inPouch('apple', 35), chicken(), plain('rice')], 'pack|pouch', 'refused');
+    const refused = setLineAcceptance([inPouch('apple', 35), chicken(), plain('rice')], 'pack|pouch', 'refused');
     expect(refused[1]).toEqual(chicken({ acceptance: 'refused', ownAcceptance: 'all' }));
     expect(refused[2]).toEqual(plain('rice'));
-    expect(setLine(refused, 'pack|pouch', 0.5)[1]).toEqual(chicken());
+    expect(setLineAcceptance(refused, 'pack|pouch', 'all')[1]).toEqual(chicken());
+    expect(setLineAcceptance(refused, 'pack|pouch', 'half')[1]).toEqual(chicken());
+  });
+
+  // An amount says how much was served, never what she ate: a refused pack stays refused, its food not asked.
+  it('should stay refused with its pack while the pack is only rescaled', () => {
+    const refused = setLineAcceptance([inPouch('apple', 35), chicken()], 'pack|pouch', 'refused');
+    expect(setLine(refused, 'pack|pouch', 0.5)[1]).toEqual(chicken({ acceptance: 'refused', ownAcceptance: 'all' }));
+    expect(isRefusedPack({ key: 'pouch', name: 'Pouch' }, setLine(refused, 'pack|pouch', 2))).toBe(true);
   });
 
   // Only what the pack refused is given back: what the parent said of the food stands.
   it('should keep the parent\'s own Refused when the pack is eaten', () => {
     const own = chicken({ acceptance: 'refused' });
     expect(setLine([inPouch('apple', 35), own], 'pack|pouch', 0.5)[1]).toEqual(own);
-    const refused = setLine([inPouch('apple', 35), own], 'pack|pouch', 'refused');
-    expect(setLine(refused, 'pack|pouch', 1)[1]).toEqual(own);
+    const refused = setLineAcceptance([inPouch('apple', 35), own], 'pack|pouch', 'refused');
+    expect(setLineAcceptance(refused, 'pack|pouch', 'all')[1]).toEqual(own);
   });
 
   it('should give back what she ate of it when the pack is eaten again', () => {
-    const refused = setLine([inPouch('apple', 35), chicken({ acceptance: 'half' })], 'pack|pouch', 'refused');
+    const refused = setLineAcceptance([inPouch('apple', 35), chicken({ acceptance: 'half' })], 'pack|pouch', 'refused');
     expect(refused[1]).toMatchObject({ acceptance: 'refused' });
-    expect(setLine(refused, 'pack|pouch', 1)[1]).toEqual(chicken({ acceptance: 'half' }));
+    expect(setLineAcceptance(refused, 'pack|pouch', 'all')[1]).toEqual(chicken({ acceptance: 'half' }));
   });
 
   it('should keep what the parent said she ate of it while the pack is only rescaled', () => {
@@ -88,7 +96,7 @@ describe('a row part of a pack', () => {
   });
 
   it('should tell a refused pack, by its key alone', () => {
-    const refused = setLine([inPouch('apple', 35)], 'pack|pouch', 'refused');
+    const refused = setLineAcceptance([inPouch('apple', 35)], 'pack|pouch', 'refused');
     expect(isRefusedPack({ key: 'pouch', name: 'Pouch' }, refused)).toBe(true);
     expect(isRefusedPack({ key: 'pouch', name: 'Pouch' }, [inPouch('apple', 35)])).toBe(false);
     expect(isRefusedPack({ key: 'jar', name: 'Jar' }, refused)).toBe(false);
@@ -127,9 +135,9 @@ describe('a row part of a pack', () => {
     });
 
     it('should refuse, give back and take away each jar\'s row with its jar alone', () => {
-      const one = setLine(twoJars(), 'pack|pouch', 'refused');
+      const one = setLineAcceptance(twoJars(), 'pack|pouch', 'refused');
       expect(one.slice(2)).toEqual([chicken({ acceptance: 'refused', ownAcceptance: 'all' }), chicken({ partOf: jar })]);
-      expect(setLine(one, 'pack|pouch', 1)[2]).toEqual(chicken());
+      expect(setLineAcceptance(one, 'pack|pouch', 'all')[2]).toEqual(chicken());
       expect(keys(removeLine(twoJars(), 'pack|pouch'))).toEqual(['jar|pea', 'jar|chicken']);
     });
 
@@ -137,9 +145,9 @@ describe('a row part of a pack', () => {
     it('should leave the food on its own as it is when a jar is refused, eaten again or removed', () => {
       const own = said({ acceptance: 'refused' });
       const items = [inPouch('apple', 35), chicken(), own];
-      const refused = setLine(items, 'pack|pouch', 'refused');
+      const refused = setLineAcceptance(items, 'pack|pouch', 'refused');
       expect(refused[2]).toBe(own);
-      expect(setLine(refused, 'pack|pouch', 1)[2]).toBe(own);
+      expect(setLineAcceptance(refused, 'pack|pouch', 'all')[2]).toBe(own);
       expect(removeLine(items, 'pack|pouch')).toEqual([own]);
     });
 
@@ -171,10 +179,35 @@ describe('photo lines', () => {
     expect(photoLines(next)[0].factor).toBe(0.5);
   });
 
-  it('should refuse a line at its whole amount', () => {
-    const next = setLine(meal, 'kabocha', 'refused');
-    expect(next.find((i) => i.foodId === 'kabocha')).toEqual({ ...kabocha, acceptance: 'refused', scale: { ...kabocha.scale, estimated: false } });
-    expect(photoLines(next)[1].factor).toBe('refused');
+  // « She ate » and the amount answer apart, as on a row typed by hand.
+  it('should keep what she ate when a line is rescaled', () => {
+    const half = setLineAcceptance(meal, 'pack|pouch', 'half');
+    expect(setLine(half, 'pack|pouch', 2).filter((i) => i.scale?.pack).map((i) => [i.quantity, i.acceptance])).toEqual([
+      [70, 'half'], [46, 'half'], [24, 'half'],
+    ]);
+    const refused = setLineAcceptance(meal, 'kabocha', 'refused');
+    expect(setLine(refused, 'kabocha', 0.5).find((i) => i.foodId === 'kabocha')).toMatchObject({ quantity: 15, acceptance: 'refused' });
+  });
+
+  it('should answer what she ate of every row of a line together, its amount kept, no other line touched', () => {
+    const half = setLine(meal, 'pack|pouch', 0.5);
+    const next = setLineAcceptance(half, 'pack|pouch', 'most');
+    expect(next.filter((i) => i.scale?.pack)).toEqual(half.filter((i) => i.scale?.pack).map((i) => ({ ...i, acceptance: 'most' })));
+    expect(next.filter((i) => !i.scale?.pack)).toEqual([plain('pea'), kabocha]);
+  });
+
+  // Served, not eaten: the amount it stands at, still an estimate until an amount is given.
+  it('should refuse a line at the amount it stands at', () => {
+    const next = setLineAcceptance(meal, 'kabocha', 'refused');
+    expect(next.find((i) => i.foodId === 'kabocha')).toEqual({ ...kabocha, acceptance: 'refused' });
+    expect(photoLines(next)[1].factor).toBe(1);
+  });
+
+  // Typed on a lone line, in its own unit: saved as typed, never one × typed / one (float noise).
+  it('should set a lone line to a typed amount exactly, as no longer estimated', () => {
+    const next = setLineQuantity(meal, 'kabocha', 23);
+    expect(next.find((i) => i.foodId === 'kabocha')).toEqual({ ...kabocha, quantity: 23, scale: { ...kabocha.scale, estimated: false } });
+    expect(next.filter((i) => i.foodId !== 'kabocha')).toEqual(meal.filter((i) => i.foodId !== 'kabocha'));
   });
 
   // A photo may read a jar's foods apart: its card shows the first, and so must all that reads the jar.
@@ -185,6 +218,9 @@ describe('photo lines', () => {
       expect(asTheirPacks(mixed)).toEqual([inPouch('apple', 35, 0.5), inPouch('carrot', 12, 0.5), plain('rice')]);
       const refusedFirst = [inPouch('apple', 35, 1, { acceptance: 'refused' }), inPouch('carrot', 12, 0.5)];
       expect(asTheirPacks(refusedFirst)).toEqual([refusedFirst[0], inPouch('carrot', 12, 1, { acceptance: 'refused' })]);
+      // Refused at the amount the parent gave it, which a later photo never resets.
+      const refusedHalf = [inPouch('apple', 35, 0.5, { acceptance: 'refused' }), inPouch('carrot', 12)];
+      expect(asTheirPacks(refusedHalf)).toEqual([refusedHalf[0], inPouch('carrot', 12, 0.5, { acceptance: 'refused' })]);
     });
 
     it('should read a pack refused as its card does: by its first food', () => {

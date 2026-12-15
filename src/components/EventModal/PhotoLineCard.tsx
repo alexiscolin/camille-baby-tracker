@@ -1,9 +1,11 @@
-import { ACCEPTANCE_LABELS, type MealItem, type PieceName } from '../../types/food';
+import { useId } from 'react';
+import { ACCEPTANCE_SHORT, ACCEPTANCES, type Acceptance, type MealItem, type PieceName } from '../../types/food';
 import { chipsFor, formatAmount, formatQuantity, sameQuantity } from '../../utils/amount-format';
-import { removeLine, setLine, type LineFactor, type PhotoLine } from '../../utils/photo-lines';
+import { removeLine, setLine, setLineAcceptance, type PhotoLine } from '../../utils/photo-lines';
 import { isUnanswered } from '../../utils/natural-unit';
 import { firstAllergenWords, questionSubject } from '../../utils/voice-meal-questions';
 import type { VoiceQuestion } from '../../types/voice-meal';
+import { SegmentedControl } from '../SegmentedControl';
 import styles from './PhotoLineCard.module.css';
 
 const FRACTIONS = [0.25, 0.5, 0.75, 1, 2];
@@ -14,7 +16,7 @@ export const LINES_LEGEND = '≈ estimated · tap to correct · Save confirms';
 /** What a pack's chips count: its containers, a jar, a pouch or a box alike. */
 const PACK_UNIT = 'Packs';
 
-const same = (a: LineFactor, b: LineFactor) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
+const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
 type PieceNameOf = (foodId: string) => PieceName | undefined;
 type GramsPerPieceOf = (foodId: string) => number | undefined;
@@ -37,11 +39,6 @@ function title(line: PhotoLine): string {
   return `${pack.name} · ${pack.guessed ? 'weight not on the photos' : `${pack.grams} g${steps === 'count' ? ' each' : ''}`}`;
 }
 
-/** What a note on the photos said she ate, when not all of it nor nothing. */
-function heard(row: MealItem): string {
-  return row.acceptance && row.acceptance !== 'all' && row.acceptance !== 'refused' ? ` · ${ACCEPTANCE_LABELS[row.acceptance]}` : '';
-}
-
 /**
  * A pack's food asked apart (never estimated), said on the pack's line: it is not forgotten. The pack
  * refused, it is not asked (see VoiceQuestionCard): nothing to confirm.
@@ -51,18 +48,23 @@ function stillAsked(q: VoiceQuestion, refused: boolean): string {
   return `${questionSubject(q)}: ${firstAllergenWords(q) ? 'first time, confirm below' : 'confirm below'}`;
 }
 
-/** What she ate, food by food, then a pack's foods still asked; a lone estimate says where it comes from. */
-function amounts(line: PhotoLine, asked: readonly VoiceQuestion[], pieceNameOf?: PieceNameOf): string {
+/**
+ * How much, food by food; a lone estimate says where it comes from. What she ate is « She ate »'s
+ * (a note on the photos included), never said here too.
+ */
+function amounts(line: PhotoLine, pieceNameOf?: PieceNameOf): string {
   const [first] = line.rows;
-  const pack = first.scale!.pack;
-  if (pack) {
-    return [
-      ...line.rows.map((row) => `${row.name} ${amount(row, pieceNameOf)}`),
-      ...asked.filter((q) => q.pack?.key === pack.key).map((q) => stillAsked(q, line.factor === 'refused')),
-    ].join(' · ') + heard(first);
-  }
+  if (first.scale!.pack) return line.rows.map((row) => `${row.name} ${amount(row, pieceNameOf)}`).join(' · ');
   const source = first.scale!.estimated ? (first.product?.piecesPerPack ? ', one bag' : ', a portion at her stage') : '';
-  return `${amount(first, pieceNameOf)}${source}${heard(first)}`;
+  return `${amount(first, pieceNameOf)}${source}`;
+}
+
+/** A pack's foods still asked below it, said on its card; empty for any other line. */
+function stillAskedOf(line: PhotoLine, asked: readonly VoiceQuestion[]): string {
+  const pack = line.rows[0].scale!.pack;
+  if (!pack) return '';
+  const refused = line.rows[0].acceptance === 'refused';
+  return asked.filter((q) => q.pack?.key === pack.key).map((q) => stillAsked(q, refused)).join(' · ');
 }
 
 /** A chip: what it reads, the line factor it sets, and whether the line stands at it. */
@@ -78,12 +80,12 @@ function chipsOf(line: PhotoLine, gramsPerPieceOf?: GramsPerPieceOf): Chip[] {
   const { one, steps } = row.scale!;
   if (countedAlone(row)) {
     return chipsFor('piece', gramsPerPieceOf?.(row.foodId)).map((pieces) => ({
-      label: formatQuantity(pieces), factor: pieces / one, pressed: line.factor !== 'refused' && sameQuantity(row.quantity, pieces),
+      label: formatQuantity(pieces), factor: pieces / one, pressed: sameQuantity(row.quantity, pieces),
     }));
   }
   const factorChip = (factor: number, label: string): Chip => ({ label, factor, pressed: same(line.factor, factor) });
   if (steps === 'fraction') return FRACTIONS.map((f) => factorChip(f, FRACTION_LABELS[f]));
-  const extra = typeof line.factor === 'number' && !COUNTS.some((n) => same(n, line.factor)) ? [line.factor] : [];
+  const extra = COUNTS.some((n) => same(n, line.factor)) ? [] : [line.factor];
   return [...COUNTS, ...extra].sort((a, b) => a - b).map((n) => factorChip(n, String(n)));
 }
 
@@ -108,11 +110,15 @@ interface Props {
 
 /**
  * One thing a photo showed eaten — a pouch with its foods, a food, a bag — its amount already
- * chosen. One tap rescales the whole line; Save confirms it as it is.
+ * chosen. One tap rescales the whole line; « She ate » answers for all its foods together, as on a
+ * row typed by hand, each apart from the other. Save confirms it as it is.
  */
 export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf, pieceNameOf, gramsPerPieceOf, asked = [] }: Props) {
   const name = title(line);
-  const tap = (factor: LineFactor) => onChange(setLine(items, line.id, factor));
+  const titleId = useId();
+  const ateId = useId();
+  const tap = (factor: number) => onChange(setLine(items, line.id, factor));
+  const notes = stillAskedOf(line, asked);
   return (
     // Where focus goes: a pick of a food on its own line (see MealFields; a pack's food is the
     // pack's), and a tap on the waiting Save while a row of it still asks (see EventModal).
@@ -126,7 +132,7 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
       data-line={line.id}
       data-open={line.rows.some(isUnanswered) || undefined}
     >
-      <p className={styles.title}>{name}</p>
+      <p id={titleId} className={styles.title}>{name}</p>
       <button
         type="button"
         className={styles.remove}
@@ -137,7 +143,7 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
       >
         Remove
       </button>
-      <p className={styles.amounts}>{amounts(line, asked, pieceNameOf)}</p>
+      <p className={styles.amounts}>{amounts(line, pieceNameOf)}</p>
       {line.rows.map((row) => {
         const hint = hintOf?.(row);
         if (!hint) return null;
@@ -150,7 +156,7 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
       })}
       {/* « 1 » of what? A portion and a bag say it on their amounts line; a pack, here, above its
           chips as « Served » is above a typed row's. */}
-      {line.rows[0].scale!.pack && <p className={styles.chipsUnit}>{PACK_UNIT}</p>}
+      {line.rows[0].scale!.pack && <p className={styles.label}>{PACK_UNIT}</p>}
       <div className={styles.chips}>
         {chipsOf(line, gramsPerPieceOf).map((chip) => (
           <button
@@ -164,17 +170,21 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
           </button>
         ))}
       </div>
-      {/* An answer, not an amount: outlined, on its own row, as Not sure is in the amount picker. */}
-      <div className={styles.outcomes}>
-        <button
-          type="button"
-          className={styles.outcome}
-          aria-pressed={line.factor === 'refused'}
-          onClick={() => tap('refused')}
-        >
-          Refused
-        </button>
+      {/* What she ate, as on a row typed by hand: its own row under the amounts, heard with the line
+          (« She ate Kabocha »). A tap never clears it, and never moves what is above it. */}
+      <div className={styles.ate} role="group" aria-labelledby={`${ateId} ${titleId}`}>
+        <span id={ateId} className={styles.label}>She ate</span>
+        <SegmentedControl<Acceptance | 'none'>
+          fill
+          options={ACCEPTANCES}
+          value={line.rows[0].acceptance ?? 'none'}
+          onChange={(next) => onChange(setLineAcceptance(items, line.id, next as Acceptance))}
+          labels={ACCEPTANCE_SHORT}
+        />
       </div>
+      {/* Last, under its answers: right above the questions it points to, and changing with « She
+          ate » (« not asked ») with nothing below it to move. */}
+      {notes && <p className={styles.notes}>{notes}</p>}
     </div>
   );
 }

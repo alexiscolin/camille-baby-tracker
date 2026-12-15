@@ -23,7 +23,7 @@ import { mealEntries, type MealEntry } from '../../utils/meal-order';
 import { answerQuestion, swapChoice, wordsFrom } from '../../utils/voice-meal-questions';
 import { labelLines } from '../../utils/label-lines';
 import { ProductFacts } from '../ProductFacts';
-import { ACCEPTANCE_LABELS, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
+import { ACCEPTANCE_LABELS, ACCEPTANCE_SHORT, ACCEPTANCES, MAX_MEAL_ITEMS, MEAL_SLOTS, MEAL_SLOT_LABELS, SYSTEMIC_SYMPTOMS } from '../../types/food';
 import type {
   Acceptance,
   Food,
@@ -35,16 +35,6 @@ import type {
 } from '../../types/food';
 import type { FoodChoice, VoiceAnswer, VoiceDraft, VoiceQuestion } from '../../types/voice-meal';
 import styles from '../EventModal.module.css';
-
-/** What she ate, short enough for one row of a phone: the full labels show on the row itself. */
-const ACCEPTANCES = ['all', 'most', 'half', 'taste', 'refused'] as const satisfies readonly Acceptance[];
-const ACCEPTANCE_SHORT: Record<Acceptance, string> = {
-  all: 'All',
-  most: 'Most',
-  half: 'Half',
-  taste: 'A taste',
-  refused: 'Refused',
-};
 
 const SEVERITIES = ['mild', 'moderate', 'severe'] as const satisfies readonly ReactionSeverity[];
 const SEVERITY_LABELS: Record<ReactionSeverity, string> = {

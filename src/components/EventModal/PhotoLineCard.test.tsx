@@ -26,8 +26,14 @@ const senbei = (piecesPerPack = 2): MealItem => ({
   foodId: 'senbei-iron', name: 'Rice cracker', quantity: piecesPerPack, unit: 'piece', acceptance: 'all',
   scale: { one: 1, steps: 'count', estimated: true }, product: { ...SENBEI, piecesPerPack },
 });
-const chips = (line: HTMLElement) => within(line).getAllByRole('button').filter((b) => b.textContent !== 'Remove');
+/** A line's amount chips: never « She ate », nor Remove. */
+const chips = (line: HTMLElement) => within(line).getAllByRole('button').filter((b) => b.className === 'chip');
 const pressed = (line: HTMLElement) => chips(line).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+const ACCEPTANCE_BUTTONS = ['All', 'Most', 'Half', 'A taste', 'Refused'];
+/** A line's « She ate », named with the line as heard: « She ate Kabocha ». */
+const sheAte = (title: string) => screen.getByRole('group', { name: `She ate ${title}` });
+const ate = (title: string) => within(sheAte(title)).getAllByRole('button')
+  .filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
 
 describe('PhotoLineCard', () => {
   it('should read a counted food in its own noun', () => {
@@ -42,7 +48,7 @@ describe('PhotoLineCard', () => {
     render(<PhotoLines items={pouch()} onChange={vi.fn()} />);
     const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
     expect(line).toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g');
-    expect(chips(line).map((b) => b.textContent)).toEqual(['¼', '½', '¾', '1', '×2', 'Refused']);
+    expect(chips(line).map((b) => b.textContent)).toEqual(['¼', '½', '¾', '1', '×2']);
     expect(pressed(line)).toEqual(['1']);
   });
 
@@ -60,17 +66,38 @@ describe('PhotoLineCard', () => {
     expect(within(screen.getByRole('group', { name: 'Rice cracker' })).queryByText('Packs')).not.toBeInTheDocument();
   });
 
-  // Filled chips are amounts, an outlined pill is not, in every card: Refused is never one more
-  // amount, nor wraps alone where a thumb lands after a quick chip tap.
-  it('should set Refused apart from the amounts, outlined, on its own row under them', () => {
-    render(<PhotoLines items={[kabocha]} onChange={vi.fn()} />);
-    const line = screen.getByRole('group', { name: 'Kabocha' });
-    const refused = within(line).getByRole('button', { name: 'Refused' });
-    const half = within(line).getByRole('button', { name: '½' });
-    expect(refused.parentElement).not.toBe(half.parentElement);
-    expect(half.parentElement!.compareDocumentPosition(refused) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(refused.className).toBe('outcome');
-    expect(refused.parentElement!.className).toBe('outcomes');
+  // What she ate, on every product entered, as on a row typed by hand: its own row under the amounts,
+  // never one more amount, nor wrapping in among them.
+  it('should ask « She ate » on every line, as a row typed by hand, under the amounts', () => {
+    const egg: MealItem = { ...kabocha, foodId: 'egg', name: 'Egg', unit: 'piece', quantity: 1 / 3, scale: { one: 1 / 3, steps: 'fraction', estimated: true } };
+    render(<PhotoLines items={[...pouch(), kabocha, senbei(), egg]} onChange={vi.fn()} />);
+    for (const title of [`${POUCH} · 70 g`, 'Kabocha', 'Rice cracker', 'Egg']) {
+      expect(within(sheAte(title)).getAllByRole('button').map((b) => b.textContent)).toEqual(ACCEPTANCE_BUTTONS);
+      expect(ate(title)).toEqual(['All']);
+      expect(within(sheAte(title)).getByText('She ate')).toBeInTheDocument();
+      const line = screen.getByRole('group', { name: title });
+      const lastChip = chips(line).at(-1)!;
+      expect(sheAte(title).contains(lastChip)).toBe(false);
+      expect(lastChip.compareDocumentPosition(sheAte(title)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    // The lone « Refused » is gone: « She ate » says it.
+    expect(within(screen.getByRole('group', { name: 'Kabocha' })).getAllByRole('button', { name: 'Refused' })).toHaveLength(1);
+  });
+
+  it('should answer what she ate of every food of the pouch together, its amounts kept', async () => {
+    const onChange = vi.fn();
+    render(<PhotoLines items={pouch()} onChange={onChange} />);
+    await userEvent.click(within(sheAte(`${POUCH} · 70 g`)).getByRole('button', { name: 'Most' }));
+    expect(onChange.mock.calls[0][0].map((i: MealItem) => [i.quantity, i.acceptance])).toEqual([[35, 'most'], [23, 'most'], [12, 'most']]);
+  });
+
+  // As on a row typed by hand: how much was served, then what she ate of it, each its own answer.
+  it('should never change « She ate » on an amount', async () => {
+    const onChange = vi.fn();
+    const refused = pouch().map((row) => ({ ...row, acceptance: 'refused' as const }));
+    render(<PhotoLines items={refused} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: '½' }));
+    expect(onChange.mock.calls[0][0].map((i: MealItem) => [i.quantity, i.acceptance])).toEqual([[17.5, 'refused'], [11.5, 'refused'], [6, 'refused']]);
   });
 
   it('should halve every food of the pouch on ½', async () => {
@@ -82,15 +109,43 @@ describe('PhotoLineCard', () => {
     ]);
   });
 
-  it('should refuse the whole pouch, and show it refused', async () => {
+  // Served, not eaten: at the amount it stands at, still an estimate until an amount is given.
+  it('should refuse the whole pouch at its amount, and show it refused', async () => {
     const onChange = vi.fn();
     const { rerender } = render(<PhotoLines items={pouch()} onChange={onChange} />);
     await userEvent.click(screen.getByRole('button', { name: 'Refused' }));
     const refused: MealItem[] = onChange.mock.calls[0][0];
     expect(refused.map((i) => [i.quantity, i.acceptance])).toEqual([[35, 'refused'], [23, 'refused'], [12, 'refused']]);
     rerender(<PhotoLines items={refused} onChange={onChange} />);
-    expect(pressed(screen.getByRole('group'))).toEqual(['Refused']);
-    expect(screen.getByRole('group')).toHaveTextContent('Apple 35 g · Banana 23 g · Carrot 12 g');
+    const title = `${POUCH} · 70 g`;
+    expect(ate(title)).toEqual(['Refused']);
+    expect(pressed(screen.getByRole('group', { name: title }))).toEqual(['1']);
+    expect(screen.getByRole('group', { name: title })).toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g');
+  });
+
+  // A tap on « She ate » leaves every line above it as it was: nothing moves under the finger.
+  it('should keep what is above « She ate » as it was when she refused a pack whose food is asked below', async () => {
+    const chicken: VoiceQuestion = {
+      id: 'q-chicken', heard: '鶏肉', amountOpen: true, firstAllergens: ['chicken'], pack: { key: 'pouch', name: POUCH },
+      pick: { kind: 'variant', choices: [{ foodId: 'chicken-mince-cooked', name: 'Chicken mince', label: 'Chicken mince' }] },
+    };
+    const onChange = vi.fn();
+    const title = `${POUCH} · 70 g`;
+    const { rerender } = render(<PhotoLines items={pouch()} onChange={onChange} asked={[chicken]} />);
+    const above = () => {
+      const line = screen.getByRole('group', { name: title });
+      const texts: string[] = [];
+      for (const el of line.children) {
+        if (el.contains(sheAte(title)) || el === sheAte(title)) break;
+        texts.push(el.textContent ?? '');
+      }
+      return texts;
+    };
+    const before = above();
+    await userEvent.click(within(sheAte(title)).getByRole('button', { name: 'Refused' }));
+    rerender(<PhotoLines items={onChange.mock.calls[0][0]} onChange={onChange} asked={[chicken]} />);
+    expect(above()).toEqual(before);
+    expect(screen.getByRole('group', { name: title })).toHaveTextContent('Chicken: not asked');
   });
 
   it('should remove the whole pouch and nothing else', async () => {
@@ -114,13 +169,13 @@ describe('PhotoLineCard', () => {
     render(<PhotoLines items={[senbei()]} onChange={vi.fn()} />);
     const line = screen.getByRole('group', { name: 'Rice cracker' });
     expect(line).toHaveTextContent('≈2 pieces, one bag');
-    expect(chips(line).map((b) => b.textContent)).toEqual(['1', '2', '3', '4', 'Refused']);
+    expect(chips(line).map((b) => b.textContent)).toEqual(['1', '2', '3', '4']);
     expect(pressed(line)).toEqual(['2']);
   });
 
   it('should offer a bag of more pieces than the chips count', () => {
     render(<PhotoLines items={[senbei(6)]} onChange={vi.fn()} />);
-    expect(chips(screen.getByRole('group')).map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '6', 'Refused']);
+    expect(chips(screen.getByRole('group', { name: 'Rice cracker' })).map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '6']);
   });
 
   it('should draw nothing for rows typed by hand', () => {
@@ -145,8 +200,10 @@ describe('PhotoLineCard', () => {
     // Its own allergen: were it said on this pouch's line, its words would show (the chicken's would not).
     const elsewhere: VoiceQuestion = { ...chicken, id: 'q-other', heard: '鮭', firstAllergens: ['salmon'], pack: { key: 'other', name: 'Other jar' } };
     render(<PhotoLines items={[...pouch(), kabocha]} onChange={vi.fn()} asked={[chicken, rice, elsewhere]} />);
-    expect(screen.getByRole('group', { name: `${POUCH} · 70 g` }))
-      .toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g · Chicken: first time, confirm below · « 米 »: confirm below');
+    // Said last, under its answers: right above the question it points to, and moving nothing as « She ate » is answered.
+    const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
+    expect(line).toHaveTextContent('Apple ≈35 g · Banana ≈23 g · Carrot ≈12 g');
+    expect(line.lastElementChild).toHaveTextContent(/^Chicken: first time, confirm below · « 米 »: confirm below$/);
     expect(screen.getByRole('group', { name: `${POUCH} · 70 g` })).not.toHaveTextContent(/salmon/i);
     expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('confirm');
   });
@@ -160,13 +217,15 @@ describe('PhotoLineCard', () => {
     const refused = pouch().map((row) => ({ ...row, acceptance: 'refused' as const }));
     render(<PhotoLines items={refused} onChange={vi.fn()} asked={[chicken]} />);
     const line = screen.getByRole('group', { name: `${POUCH} · 70 g` });
-    expect(line).toHaveTextContent('· Chicken: not asked');
+    expect(line.lastElementChild).toHaveTextContent(/^Chicken: not asked$/);
     expect(line).not.toHaveTextContent('confirm');
   });
 
-  it('should say what a note said she ate', () => {
+  // « Most of it » on a note on the photos: she ate it, as « She ate » says, said once.
+  it('should show what a note said she ate as « She ate »', () => {
     render(<PhotoLines items={[{ ...kabocha, acceptance: 'half' }]} onChange={vi.fn()} />);
-    expect(screen.getByRole('group', { name: 'Kabocha' })).toHaveTextContent('≈30 g, a portion at her stage · About half');
+    expect(ate('Kabocha')).toEqual(['Half']);
+    expect(screen.getByRole('group', { name: 'Kabocha' })).not.toHaveTextContent('About half');
   });
 
   // A parent reads ½ on an egg's line as half an egg, as on a row typed by hand: never half the estimate.
@@ -185,7 +244,7 @@ describe('PhotoLineCard', () => {
       const onChange = vi.fn();
       const { rerender } = render(show([counted('egg', 'Egg', 1 / 3)], onChange));
       const line = () => screen.getByRole('group', { name: 'Egg' });
-      expect(labels(line())).toEqual(['¼', '⅓', '½', '¾', '1', '2', 'Refused']);
+      expect(labels(line())).toEqual(['¼', '⅓', '½', '¾', '1', '2']);
       expect(pressed(line())).toEqual(['⅓']);
 
       await userEvent.click(within(line()).getByRole('button', { name: '½' }));
@@ -210,28 +269,29 @@ describe('PhotoLineCard', () => {
       const onChange = vi.fn();
       render(show([counted('strawberry', 'Strawberry', 1)], onChange));
       const line = screen.getByRole('group', { name: 'Strawberry' });
-      expect(labels(line)).toEqual(['½', '1', '2', '3', '4', '5', 'Refused']);
+      expect(labels(line)).toEqual(['½', '1', '2', '3', '4', '5']);
       expect(pressed(line)).toEqual(['1']);
       await userEvent.click(within(line).getByRole('button', { name: '2' }));
       expect(onChange.mock.calls[0][0][0]).toMatchObject({ quantity: 2, unit: 'piece', acceptance: 'all', scale: { one: 1, estimated: false } });
     });
 
-    it('should refuse it at its estimate, only Refused pressed', async () => {
+    it('should refuse it at its amount, its amount still pressed', async () => {
       const onChange = vi.fn();
       const { rerender } = render(show([counted('egg', 'Egg', 1 / 3)], onChange));
       await userEvent.click(screen.getByRole('button', { name: 'Refused' }));
       const refused: MealItem[] = onChange.mock.calls[0][0];
       expect(refused[0]).toMatchObject({ quantity: 1 / 3, acceptance: 'refused' });
       rerender(show(refused, onChange));
-      expect(pressed(screen.getByRole('group', { name: 'Egg' }))).toEqual(['Refused']);
+      expect(pressed(screen.getByRole('group', { name: 'Egg' }))).toEqual(['⅓']);
+      expect(ate('Egg')).toEqual(['Refused']);
     });
 
     // Only a lone counted food: a pack's rows, a bag and a portion in grams keep their own chips.
     it('should keep the chips of a grams line, a pack line and a bag', () => {
       render(<PhotoLines items={[...pouch(), kabocha, senbei()]} onChange={vi.fn()} gramsPerPieceOf={() => 59.3} />);
-      expect(labels(screen.getByRole('group', { name: `${POUCH} · 70 g` }))).toEqual(['¼', '½', '¾', '1', '×2', 'Refused']);
-      expect(labels(screen.getByRole('group', { name: 'Kabocha' }))).toEqual(['¼', '½', '¾', '1', '×2', 'Refused']);
-      expect(labels(screen.getByRole('group', { name: 'Rice cracker' }))).toEqual(['1', '2', '3', '4', 'Refused']);
+      expect(labels(screen.getByRole('group', { name: `${POUCH} · 70 g` }))).toEqual(['¼', '½', '¾', '1', '×2']);
+      expect(labels(screen.getByRole('group', { name: 'Kabocha' }))).toEqual(['¼', '½', '¾', '1', '×2']);
+      expect(labels(screen.getByRole('group', { name: 'Rice cracker' }))).toEqual(['1', '2', '3', '4']);
     });
   });
 });
