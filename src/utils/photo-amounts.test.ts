@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_SEED } from '../data/food-seed';
-import { lonePortions, packOneGrams, piecesFromGrams, packShares, splitPack, toPortionFood } from './photo-amounts';
+import { lonePortions, packOneGrams, piecesFromGrams, packShares, splitPack, startPortions, toPortionFood } from './photo-amounts';
 import type { WeaningStage } from '../types/food';
 
 const seed = (id: string) => toPortionFood(FOOD_SEED.find((s) => s.id === id)!);
@@ -40,7 +40,7 @@ describe('splitPack', () => {
 describe('packOneGrams', () => {
   it('should take the printed weight of one container', () => {
     expect(packOneGrams('70g', [apple, banana, carrot], 2)).toEqual({ grams: 70, units: false, guessed: false });
-    expect(packOneGrams('15g×8個', [carrot], 2)).toEqual({ grams: 15, units: true, guessed: false });
+    expect(packOneGrams('15g×8個', [carrot], 2)).toEqual({ grams: 15, units: true, guessed: false, portions: 8 });
   });
 
   // A freeze-dried pack weighs a few grams, a family pack hundreds: neither is one meal.
@@ -55,6 +55,104 @@ describe('packOneGrams', () => {
 
   it('should give nothing for a pack of foods without a portion, with no weight printed', () => {
     expect(packOneGrams(null, [{ ...carrot, gramsPerTsp: undefined }], 2)).toBeNull();
+  });
+});
+
+// A pack of frozen blocks: she eats several. One block is a portion, however small beside her meal.
+describe('packOneGrams for a pack of portions', () => {
+  const okayu = seed('okayu-10x');
+  const each = (grams: number, portions = 8) => ({ grams, units: true, guessed: false, portions });
+  /** Her stage meal, guessed, in parts of one pack: what a pack with no portion read was given before. */
+  const guessedMeal = (grams: number) => ({ grams, units: false, guessed: true });
+  /** A printed unit taken as a container, by the rules from before portions were counted. */
+  const asUnits = (grams: number) => ({ grams, units: true, guessed: false });
+  const noPortion = [{ ...carrot, gramsPerTsp: undefined }];
+
+  it.each(['15g×8個', '15gx8', '8個×15g', '8X15g', '8*15g'])('should take a printed unit weight as one portion, small beside her stage meal (« %s »)', (content) => {
+    expect(packOneGrams(content, [okayu, carrot], 2)).toEqual(each(15));
+  });
+
+  // Over five of her meals, a printed unit is not hers to count in (a 100 g pouch at 5–6 months):
+  // her meal, guessed, in parts of it, as before.
+  it.each(['100g×2袋', '2袋×150g'])('should keep the bound of five of her meals on a printed unit weight (« %s »)', (content) => {
+    const meal = packOneGrams(null, [carrot], 1)!;
+    expect(meal.grams * 5).toBeLessThan(100);
+    expect(packOneGrams(content, [carrot], 1)).toEqual(meal);
+  });
+
+  // Over the ceiling, a printed unit is a family pack's bag, not a portion: as before.
+  it.each(['200g×2袋', '2袋×200g'])('should keep the ceiling on a printed unit weight (« %s »)', (content) => {
+    expect(packOneGrams(content, [okayu, carrot], 2)).toEqual(guessedMeal(110));
+  });
+
+  it('should weigh a portion as the printed total over its count', () => {
+    expect(packOneGrams('90g（6ブロック）', [carrot], 2)).toEqual(each(15, 6));
+    expect(packOneGrams('100g(6個入)', [carrot], 2)).toEqual(each(16.7, 6));
+    expect(packOneGrams('30g（6個）', [carrot], 2)).toEqual(each(5, 6));
+  });
+
+  it('should keep the ceiling on the total over its count', () => {
+    expect(packOneGrams('400g(2食入り)', [okayu, carrot], 2)).toEqual(guessedMeal(110));
+  });
+
+  // Under 5 g, a « portion » is a freeze-dried cube or a sachet (eaten mixed with water), or one
+  // block's weight read as the pack's: each gives what it gave before portions were counted.
+  it.each([
+    ['15g（6ブロック）', guessedMeal(30), null],
+    ['15g 6個入', guessedMeal(30), null],
+    ['29g（6個）', guessedMeal(30), null],
+    ['7.5g（6個）', guessedMeal(30), null],
+    ['2.1g×8袋', guessedMeal(30), asUnits(2.1)],
+    ['1.2g×6個', guessedMeal(30), asUnits(1.2)],
+    ['4.9g×6個', guessedMeal(30), asUnits(4.9)],
+    ['40g(2枚×12袋)', { grams: 40, units: false, guessed: false }, { grams: 40, units: false, guessed: false }],
+  ])('should never count a portion under 5 g: « %s » as before', (content, atHerMeal, unknownMeal) => {
+    expect(packOneGrams(content, [apple, banana, carrot], 2)).toEqual(atHerMeal);
+    expect(packOneGrams(content, noPortion, 2)).toEqual(unknownMeal);
+  });
+
+  // A count with no weight printed, or one not printed exactly: never portions each her whole meal.
+  it.each([
+    ['6個入', guessedMeal(30)],
+    ['（6ブロック）', guessedMeal(30)],
+    ['6ブロック', guessedMeal(30)],
+    ['約15g×6個', guessedMeal(30)],
+    ['90g（約6個）', guessedMeal(30)],
+    ['約90g（6個）', guessedMeal(30)],
+    ['90g（1.5個）', { grams: 90, units: false, guessed: false }],
+    ['90g（0.5食）', { grams: 90, units: false, guessed: false }],
+  ])('should size « %s » as before, with no portion counted', (content, expected) => {
+    expect(packOneGrams(content, [apple, banana, carrot], 2)).toEqual(expected);
+  });
+
+  it('should give nothing for a count alone when her meal is unknown, as before', () => {
+    expect(packOneGrams('6個入', noPortion, 2)).toBeNull();
+    expect(packOneGrams('6個入', [okayu, carrot], 2)).toEqual(guessedMeal(110));
+  });
+});
+
+// Untouched, a pack of portions saves about her meal, never one block of it.
+describe('startPortions', () => {
+  const okayu = seed('okayu-10x');
+
+  it('should start at the count of portions nearest her stage meal', () => {
+    expect(startPortions(15, 6, [apple, banana, carrot], 2)).toBe(2);
+    expect(startPortions(25, 6, [apple, banana, carrot], 2)).toBe(1);
+  });
+
+  // The pack's chips count 1 · 2 · 3: one of them always stands lit.
+  it('should start within the chips, 1 to 3', () => {
+    expect(startPortions(15, 6, [okayu, carrot], 2)).toBe(3);
+    expect(startPortions(100, 6, [apple, banana, carrot], 2)).toBe(1);
+  });
+
+  // Untouched, a pack never saves more than it held.
+  it('should start at no more portions than the pack holds', () => {
+    expect(startPortions(15, 2, [okayu, carrot], 2)).toBe(2);
+  });
+
+  it('should start at one portion when her stage meal is unknown', () => {
+    expect(startPortions(15, 6, [{ ...carrot, gramsPerTsp: undefined }], 2)).toBe(1);
   });
 });
 

@@ -170,6 +170,9 @@ function contentPieceGrams(raw: unknown): number | null {
 
 const inPieceRange = (g: number | null): g is number => g !== null && g >= MIN_PIECE_GRAMS && g <= MAX_PIECE_GRAMS;
 
+/** An approximate (約) or ranged number on a pack: never read as printed. */
+const approximate = (normalized: string) => normalized.includes('約') || /\d[〜~\-–—−]\d/.test(normalized);
+
 /**
  * One container of a pack, from its 内容量: « 70g » → 70; « 15g×8個 » → one unit of 15 g (`units`).
  * ml counts as g. Null for an approximate (約), ranged or missing weight: never a number not printed.
@@ -177,11 +180,59 @@ const inPieceRange = (g: number | null): g is number => g !== null && g >= MIN_P
 export function packGrams(content: unknown): { grams: number; units: boolean } | null {
   if (typeof content !== 'string') return null;
   const t = normalize(content);
-  if (t.includes('約') || /\d[〜~\-–—−]\d/.test(t)) return null;
+  if (approximate(t)) return null;
   const unit = /(?<![\d.a-z])(\d+(?:\.\d+)?)(?:g|ml)[×x*]\d+/.exec(t);
   if (unit && Number(unit[1]) > 0) return { grams: Number(unit[1]), units: true };
   const whole = /(?<![\d.a-z])(\d+(?:\.\d+)?)(?:g|ml)(?![a-z])/.exec(t);
   return whole && Number(whole[1]) > 0 ? { grams: Number(whole[1]), units: false } : null;
+}
+
+/** A pack holds at most this many portions: more is a misread number, or a bag of pieces. */
+const MAX_PACK_PORTIONS = 50;
+/** Counters of a pack's portions: frozen blocks, cubes, jars, meals, bags. */
+const PORTION_COUNTERS = '個|ブロック|キューブ|食|袋|パック|本|カップ|cubes?|blocks?|portions?|servings?|pouches?|jars?|cups?';
+
+/**
+ * How many portions a pack holds, from its 内容量: 「90g（6ブロック）」, 「6個入」, 「2食入り」,
+ * 「15g×6個」 → 6, 6, 2, 6. Null for one portion, for two different counts (「3袋(1袋あたり6個)」:
+ * per bag or in all cannot be told), and for an approximate, ranged or decimal count (「約6個」,
+ * 「1.5個」): never a count not printed.
+ */
+export function packPortionCount(content: unknown): number | null {
+  if (typeof content !== 'string') return null;
+  const t = normalize(content);
+  if (approximate(t)) return null;
+  const counts = [...t.matchAll(new RegExp(`(?<![\\d.])(\\d+)(?:${PORTION_COUNTERS})`, 'g'))].map((m) => Number(m[1]));
+  const count = counts[0];
+  if (count === undefined || counts.some((n) => n !== count)) return null;
+  return count >= 2 && count <= MAX_PACK_PORTIONS ? count : null;
+}
+
+/** A unit weight written weight first, its count after: 「15g×6個」, 「15gx6」. */
+const WEIGHT_TIMES_COUNT = /(?<![\d.a-z])(\d+(?:\.\d+)?)(?:g|ml)[×x*](\d+)(?![\d.])/;
+/** A unit weight written count first: 「6個×15g」, 「2x100g」. */
+const COUNT_TIMES_WEIGHT = new RegExp(`(?<![\\d.])(\\d+)(?:${PORTION_COUNTERS})?[×x*](\\d+(?:\\.\\d+)?)(?:g|ml)(?![a-z])`);
+
+/**
+ * One portion of a pack of portions, and how many it holds, from its 内容量. Its own weight only when
+ * written as a product, either way round (「15g×6個」, 「6個×15g」); else the printed total over the
+ * printed count (「90g（6ブロック）」 → 15). A weight beside a count is a total, however small
+ * (「15g（6ブロック）」 → 2.5): whether it is one block's cannot be told. Null with no count, one of one
+ * (「70g×1袋」 is a container), or a number not printed exactly.
+ */
+export function packPortion(content: unknown): { grams: number; count: number } | null {
+  if (typeof content !== 'string') return null;
+  const t = normalize(content);
+  if (approximate(t)) return null;
+  const portion = (grams: number, count: number) =>
+    (grams > 0 && count >= 2 && count <= MAX_PACK_PORTIONS ? { grams, count } : null);
+  const weightFirst = WEIGHT_TIMES_COUNT.exec(t);
+  if (weightFirst) return portion(Number(weightFirst[1]), Number(weightFirst[2]));
+  const countFirst = COUNT_TIMES_WEIGHT.exec(t);
+  if (countFirst) return portion(Number(countFirst[2]), Number(countFirst[1]));
+  const read = packGrams(t);
+  const count = packPortionCount(t);
+  return read && count !== null ? { grams: read.grams / count, count } : null;
 }
 
 /** Pieces in one bag: the basis's when it is for one bag (« 1袋(3.4g・2枚)あたり »), else 内容量's. */

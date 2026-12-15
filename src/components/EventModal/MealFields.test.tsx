@@ -206,7 +206,9 @@ describe('MealFields', () => {
       render(<MealFields {...base} items={[egg]} onItemsChange={onItemsChange} />);
       const line = screen.getByRole('group', { name: 'Whole egg' });
       expect(line).toHaveTextContent('≈⅓ egg');
-      expect(within(line).getAllByRole('button').map((b) => b.textContent)).toEqual(['Remove', '¼', '⅓', '½', '¾', '1', '2', 'Refused']);
+      expect(within(line).getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'Remove', '¼', '⅓', '½', '¾', '1', '2', 'All', 'Most', 'Half', 'A taste', 'Refused',
+      ]);
       await user.click(within(line).getByRole('button', { name: '½' }));
       expect(onItemsChange).toHaveBeenCalledWith([{ ...egg, quantity: 0.5, scale: { ...egg.scale!, estimated: false } }]);
     });

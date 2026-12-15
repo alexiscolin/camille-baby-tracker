@@ -49,8 +49,4 @@ describe('a selected chip', () => {
   ])('should ring %s in the strong meal green', (_, sheet, selector) => {
     expect(rule(sheet, selector)).toMatch(/box-shadow:\s*inset 0 0 0 2px var\(--color-meal-strong\)/);
   });
-
-  it('should border a photo line\'s chosen Refused in the strong meal green', () => {
-    expect(rule(photoLine, ".outcome[aria-pressed='true']")).toMatch(/border-color:\s*var\(--color-meal-strong\)/);
-  });
 });

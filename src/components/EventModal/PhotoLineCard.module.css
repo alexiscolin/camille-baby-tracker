@@ -62,8 +62,9 @@
   padding-right: var(--space-sm);
 }
 
-/* What a pack's chips count, on its own line above them, as the « Served » label of a typed row. */
-.chipsUnit {
+/* What a pack's chips count, on its own line above them, and « She ate » above its answers: as the
+   « Served » and « She ate » labels of a typed row. */
+.label {
   grid-column: 1 / -1;
   margin: 0 0 var(--space-xs);
   color: var(--color-text-secondary);
@@ -72,7 +73,6 @@
 }
 
 .chip,
-.outcome,
 .remove {
   display: inline-flex;
   align-items: center;
@@ -102,28 +102,43 @@
   font-weight: 600;
 }
 
-/* Refused: an answer, not an amount, so outlined and quieter than the chips, right-aligned on its
-   own row under them, as Not sure and Refused are in the amount picker. */
-.outcomes {
+/* The free amount, on its own row under the chips: never pushing them, never pushed. Its hint (not
+   an amount, too much) under it. */
+.typed {
   grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
+  display: grid;
+  gap: var(--space-xs);
   margin-top: var(--space-sm);
   padding-right: var(--space-sm);
 }
 
-.outcome {
-  padding: 0 calc(var(--space-sm) + var(--space-xs));
-  border: 1.5px solid var(--color-border);
-  color: var(--color-text-secondary);
+/* The hint's line, one line of its text, kept empty while nothing is wrong: a hint appearing as a
+   number is typed (« 1/6 » passes « 1/ ») or cleared by a chip never moves « She ate » or anything
+   under it. Beside the field instead, it would narrow the field as it came and wrap at 320 px. */
+.hintLine {
+  font-size: var(--font-size-xs);
+  min-height: 1.5em;
 }
 
-/* Chosen, it is the line's one lit answer: in the meal colour, as a chosen chip. */
-.outcome[aria-pressed='true'] {
-  border-color: var(--color-meal-strong);
-  background: var(--color-meal-bg);
-  color: var(--color-text);
-  font-weight: 600;
+/* « She ate »: an answer, not an amount, on its own row under the amounts, as on a typed row. Its
+   label sits inside its group, so the group is heard with it. Closer under the hint's line, which
+   is part of the gap above it while empty. */
+.ate {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+
+/* A pack's foods still asked below it: last, with nothing under it to move as it changes. */
+.notes {
+  grid-column: 1 / -1;
+  margin: var(--space-sm) 0 0;
+  padding-right: var(--space-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
 }
 
 .remove {
@@ -137,11 +152,6 @@
 @media (hover: hover) {
   .chip:hover {
     background: var(--color-meal-bg);
-  }
-
-  .outcome:hover {
-    background: var(--color-border-light);
-    color: var(--color-text);
   }
 
   .remove:hover {

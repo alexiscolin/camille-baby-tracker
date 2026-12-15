@@ -1,6 +1,6 @@
 import type { NaturalUnit, NutrientKey, PortionFood, SeedFood, WeaningStage } from '../types/food';
 import { referenceFor } from '../data/nutrient-reference';
-import { packGrams } from './product-label';
+import { packGrams, packPortion } from './product-label';
 import { isPinchFood, servingGrams, slotOf } from './shopping-list';
 
 export type { PortionFood } from '../types/food';
@@ -90,10 +90,41 @@ function stageMeal(foods: PortionFood[], stage: WeaningStage): number {
 }
 
 /**
+ * A pack's portion weighs at least this. Under it, it is a freeze-dried cube or a sachet eaten mixed
+ * with water (「2.1g×8袋」), or one block's weight read as the pack's (「15g（6ブロック）」 → 2.5 g):
+ * never a portion she eats as weighed.
+ */
+const MIN_PORTION_GRAMS = 5;
+
+/** A portion weighed as a printed total over its count, to the tenth of a gram (90 g / 7 → 12.9 g). */
+const tenth = (grams: number) => Math.round(grams * 10) / 10;
+
+/**
+ * One container's grams, or one portion's for a pack of portions (`units`): frozen blocks, a set of
+ * jars, with `portions`, how many it holds. A portion weighs as printed (see packPortion), however
+ * small beside her meal: she eats several. Under MIN_PORTION_GRAMS, over a container's ceiling or over
+ * five of her meals (as a container is), or with no count or no weight printed exactly, it is sized as
+ * a container.
+ */
+export function packOneGrams(
+  content: string | null, foods: PortionFood[], stage: WeaningStage,
+): { grams: number; units: boolean; guessed: boolean; portions?: number } | null {
+  const portion = packPortion(content);
+  const meal = stageMeal(foods, stage);
+  if (
+    portion !== null && portion.grams >= MIN_PORTION_GRAMS && portion.grams <= CONTAINER_GRAMS.max
+    && (meal === 0 || portion.grams <= meal * PACK_RANGE.max)
+  ) {
+    return { grams: tenth(portion.grams), units: true, guessed: false, portions: portion.count };
+  }
+  return containerGrams(content, foods, stage);
+}
+
+/**
  * One container's grams: its printed weight when it is plausibly one meal at her stage (a freeze-dried
  * pack or a family pack is not), else her stage meal, `guessed`. Null when neither can be told.
  */
-export function packOneGrams(
+function containerGrams(
   content: string | null, foods: PortionFood[], stage: WeaningStage,
 ): { grams: number; units: boolean; guessed: boolean } | null {
   const read = packGrams(content);
@@ -104,6 +135,20 @@ export function packOneGrams(
     return { ...container, guessed: false };
   }
   return { grams: meal, units: false, guessed: true };
+}
+
+/** A pack of portions starts at most at this count: its chips count 1 · 2 · 3 (see PhotoLineCard). */
+const MAX_START_PORTIONS = 3;
+
+/**
+ * How many of a pack's portions it starts at, estimated: the count nearest her stage meal, so an
+ * untouched pack saves about her meal, never one block of it, nor more than the pack held. Within its
+ * chips, one always lit; one portion when her stage meal is unknown.
+ */
+export function startPortions(portionGrams: number, portions: number, foods: PortionFood[], stage: WeaningStage): number {
+  const meal = stageMeal(foods, stage);
+  if (meal === 0) return 1;
+  return Math.min(MAX_START_PORTIONS, portions, Math.max(1, Math.round(meal / portionGrams)));
 }
 
 /** A food counted in pieces that has a weight per piece: its portion in grams can be turned into pieces. */

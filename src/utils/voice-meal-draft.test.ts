@@ -1815,9 +1815,50 @@ describe('toVoiceDraft for photos', () => {
       expect(d.ready.map((r) => r.quantity)).toEqual([28, 28, 14]);
     });
 
-    it('should count units of a pack sold by the piece', () => {
+    // Two units of 15 g make her 30 g meal: the pack starts there, estimated, its chip « 2 » lit.
+    it('should count units of a pack sold by the piece, starting at the count nearest her meal', () => {
       const d = toVoiceDraft(res({ items: pouch({ packContent: '15g×8個' }) }), lines());
-      expect(d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams])).toEqual([[8, 'count', 15], [5, 'count', 15], [3, 'count', 15]]);
+      expect(d.ready.map((r) => [r.quantity, r.scale?.one, r.scale?.steps, r.scale?.estimated, r.scale?.pack?.grams]))
+        .toEqual([[16, 8, 'count', true, 15], [10, 5, 'count', true, 15], [6, 3, 'count', true, 15]]);
+    });
+
+    it('should start a pack\'s food still to pick at the same count', () => {
+      const units = { packContent: '15g×8個' };
+      const d = toVoiceDraft(res({ items: [
+        inPouch('りんご', 'apple', units), inPouch('バナナ', 'banana', units), inPouch('にんじん', 'carrot', { ...units, alternatives: ['carrot-raw'] }),
+      ] }), lines());
+      expect(d.ready.map((r) => r.quantity)).toEqual([16, 10]);
+      for (const c of d.questions[0].pick!.choices) expect([c.scale?.one, c.factor]).toEqual([3, 2]);
+    });
+
+    // Untouched, a pack never saves more than it held: two 10 g blocks start at two, not her 30 g.
+    it('should start a pack of portions at no more than it holds', () => {
+      const d = toVoiceDraft(res({ items: pouch({ packContent: '10g×2個' }) }), lines());
+      const saved = d.ready.reduce((sum, r) => sum + r.quantity, 0);
+      expect(saved).toBeCloseTo(20, 0);
+      expect(d.ready.every((r) => r.scale?.steps === 'count')).toBe(true);
+    });
+
+    // One of one is a pouch, not a pack of portions: as before portions were counted, one 70 g unit.
+    it('should start « 70g×1袋 » at its one pouch', () => {
+      const d = toVoiceDraft(res({ items: pouch({ packContent: '70g×1袋' }) }), lines());
+      expect(d.ready.map((r) => [r.scale?.steps, r.scale?.pack?.grams])).toEqual([['count', 70], ['count', 70], ['count', 70]]);
+      expect(d.ready.reduce((sum, r) => sum + r.quantity, 0)).toBeCloseTo(70, 0);
+    });
+
+    // A pack of 6 frozen blocks: its chips count blocks, each a portion of the printed weight.
+    it('should count the portions a pack holds, its total over the count printed beside it', () => {
+      const counted = (d: ReturnType<typeof toVoiceDraft>) => d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams, r.scale?.pack?.guessed]);
+      expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '90g（6ブロック）' }) }), lines())))
+        .toEqual([[16, 'count', 15, false], [10, 'count', 15, false], [6, 'count', 15, false]]);
+    });
+
+    // A count with no weight, or a « portion » of a few grams: one guessed meal in parts, as before
+    // portions were counted; never several of her meals.
+    it.each(['6ブロック', '6個入', '15g（6ブロック）', '2.1g×8袋'])('should size « %s » as her stage meal, guessed, in parts of it', (packContent) => {
+      const d = toVoiceDraft(res({ items: pouch({ packContent }) }), lines());
+      expect(d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack]))
+        .toEqual([[15, 'fraction', pack(30, true)], [10, 'fraction', pack(30, true)], [5, 'fraction', pack(30, true)]]);
     });
 
     it('should size a pack whose weight is implausible or unread as her stage meal, guessed', () => {

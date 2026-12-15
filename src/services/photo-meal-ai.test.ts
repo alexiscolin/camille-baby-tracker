@@ -277,6 +277,20 @@ describe('analysePhotos', () => {
     expect(item.share).toMatchObject({ type: 'number', nullable: true });
   });
 
+  // « 6 blocks » on the front of a pack of 90 g: the parent counts what she ate in blocks of 15 g.
+  // Carried in packContent: a new schema field could make the live API refuse the schema. A count
+  // with no weight gives no portion's weight: null, as before portions were counted.
+  it('should have the model give a pack\'s portion count in brackets after its printed weight, only as printed', async () => {
+    const { PHOTO_MEAL_INSTRUCTIONS, PHOTO_MEAL_SCHEMA } = await load();
+    for (const rule of [
+      'When the product is divided into portions (blocks, cubes, 個, 食, ブロック) and their count is printed anywhere on its pack',
+      'give that count in brackets after its printed net weight: 「90g（6ブロック）」; 「15g×8個」 already gives it.',
+      'Never count the portions yourself from a weight, nor give a count without its printed weight.',
+    ]) expect(PHOTO_MEAL_INSTRUCTIONS).toContain(rule);
+    expect(PHOTO_MEAL_INSTRUCTIONS).not.toContain('when no weight is printed');
+    expect(JSON.stringify(PHOTO_MEAL_SCHEMA)).not.toContain('packPortions');
+  });
+
   // A new biscuit read from its pack, its label giving no piece weight, would ask how it is given.
   it('should have the model say how a new or unit-unknown food is given, and its noun, after the label', async () => {
     const { PHOTO_MEAL_INSTRUCTIONS } = await load();

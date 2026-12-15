@@ -1,0 +1,59 @@
+/* The typed amount: a pill like the chips with its unit inside, read as « 23 g », never the bare
+   rectangle of the food search above. Room for a number, always: the global `input { width: 100% }`
+   once let a unit menu beside it crush the field to a sliver; a wrap now moves the outcomes instead. */
+.fieldBox {
+  flex: 1 1 7rem;
+  min-width: 6rem;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-right: var(--space-md);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  cursor: text;
+  transition: border-color var(--transition-fast);
+}
+
+.fieldBox:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-bg);
+}
+
+/* 16 px, never less: anything smaller makes iOS zoom the page on focus. The box draws the border
+   and the focus ring. */
+.field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--space-xs) 0 var(--space-md);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--font-size-md);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.field:focus {
+  box-shadow: none;
+}
+
+/* Its placeholder (« Other ») at its start, in the placeholder colour; a number typed is read
+   against its unit, at the end. */
+.field:placeholder-shown {
+  text-align: left;
+}
+
+.unit {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}

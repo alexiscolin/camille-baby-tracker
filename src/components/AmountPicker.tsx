@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { FoodUnit, PieceName } from '../types/food';
 import { chipsFor, formatQuantity, parseQuantity, sameQuantity } from '../utils/amount-format';
 import { keepFocus } from '../utils/keep-focus';
+import { AmountField, AmountFieldHint, NOT_A_NUMBER } from './AmountField';
 import { SegmentedControl } from './SegmentedControl';
 import styles from './AmountPicker.module.css';
 
@@ -44,13 +45,13 @@ export function AmountPicker({
 }: AmountPickerProps) {
   /**
    * A recorded amount no chip shows (« 23 g » off a scale) stays in the field, or the picker reopens
-   * looking unanswered. As a decimal: « 1½ » is how a row prints it, not a number the field reads.
+   * looking unanswered. As a row prints it (« 1½ », else « 12.35 »), which the field reads back.
    */
   const recordedText = () =>
     quantity === null || quantity <= 0 || unit === null
       || chipsFor(unit, gramsPerPiece).some((chip) => sameQuantity(chip, quantity))
       ? ''
-      : String(Number(quantity.toFixed(2)));
+      : formatQuantity(quantity);
   // The field's own text, reset whenever the unit changes: a number never carries across units.
   const [text, setText] = useState(recordedText);
   const [textUnit, setTextUnit] = useState(unit);
@@ -63,11 +64,12 @@ export function AmountPicker({
    * The typed text is an amount only once the parent is done with it: on Enter, or when focus
    * leaves the picker. Never per keystroke, or « 15 » would record its first digit, and answering
    * would take the field away mid-number. Half-typed text (« 0, ») records nothing and stays as
-   * typed; an amount already recorded is not recorded again.
+   * typed; an amount already recorded is not recorded again, nor is the text the field was drawn
+   * with (« ⅓ » for 0.34, « 0.17 » for ⅙: rounded, never the amount itself).
    */
   function commit() {
     const parsed = parseQuantity(text);
-    if (parsed === null || (quantity !== null && sameQuantity(parsed, quantity))) return;
+    if (parsed === null || (quantity !== null && (sameQuantity(parsed, quantity) || text === recordedText()))) return;
     onAmount(parsed);
   }
 
@@ -154,33 +156,19 @@ export function AmountPicker({
             ))}
           </div>
           <div className={styles.row}>
-            {/* Read as « 23 g », like a scale. A label: a tap on the unit focuses the field too. */}
-            <label className={styles.fieldBox}>
-              <input
-                type="text"
-                inputMode="decimal"
-                aria-label="Amount"
-                className={styles.field}
-                aria-invalid={invalid || undefined}
-                aria-describedby={invalid ? hintId : undefined}
-                enterKeyHint="done"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
-                  e.preventDefault();
-                  commit();
-                }}
-              />
-              <span className={styles.unit}>{unitLabel(unit)}</span>
-            </label>
+            {/* Recorded on Enter, or once focus leaves the picker (its onBlur), never the field alone. */}
+            <AmountField
+              label="Amount"
+              unit={unitLabel(unit)}
+              text={text}
+              onText={setText}
+              onDone={commit}
+              invalid={invalid}
+              hintId={hintId}
+            />
             {notSure}
           </div>
-          {invalid && (
-            <p id={hintId} className={styles.hint}>
-              Not a number yet
-            </p>
-          )}
+          {invalid && <AmountFieldHint id={hintId}>{NOT_A_NUMBER}</AmountFieldHint>}
         </>
       )}
     </div>

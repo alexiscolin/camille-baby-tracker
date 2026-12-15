@@ -281,6 +281,13 @@ describe('parsePhotoMealResponse', () => {
     expect(parsed.items[0]).not.toHaveProperty('share');
   });
 
+  // A pack's portion count rides in its contents (「90g（6ブロック）」): no field of its own is kept.
+  it('should keep a portion count in the pack contents, and no field the schema does not ask', () => {
+    const parsed = parsePhotoMealResponse({ ...photo, items: [{ ...item, pack: 'P', packContent: '90g（6ブロック）', packPortions: 6 }] })!;
+    expect(parsed.items[0]).toMatchObject({ pack: 'P', packContent: '90g（6ブロック）' });
+    expect(parsed.items[0]).not.toHaveProperty('packPortions');
+  });
+
   it('should trim pack names and contents, cap them at 100 characters, and drop empty or non-string ones', () => {
     const parsed = parsePhotoMealResponse({ ...photo, items: [
       { ...item, pack: `  ${'p'.repeat(150)} `, packContent: 70 },

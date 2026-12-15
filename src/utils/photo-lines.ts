@@ -1,4 +1,4 @@
-import type { MealItem, MealScale, PackRef } from '../types/food';
+import type { Acceptance, MealItem, MealScale, PackRef } from '../types/food';
 
 /**
  * Where a row stands in the meal: its food, or for a pack's row, or a food asked apart from a pack
@@ -54,11 +54,11 @@ export function joinLine(items: MealItem[], row: MealItem): MealItem[] {
   return [...items, joined];
 }
 
-/** A line's chip: a factor of its rows' one, or Refused (served, not eaten, at its whole amount). */
-export type LineFactor = number | 'refused';
-
-/** One photo line: a pack's rows, or one row; `factor`: the chip it stands at. */
-export interface PhotoLine { id: string; rows: MealItem[]; factor: LineFactor }
+/**
+ * One photo line: a pack's rows, or one row; `factor`: the amount it stands at, a factor of its rows'
+ * one. What she ate of it is its rows' acceptance, apart from the amount, as on a row typed by hand.
+ */
+export interface PhotoLine { id: string; rows: MealItem[]; factor: number }
 
 const lineIdOf = (item: MealItem) => (item.scale?.pack ? `pack|${item.scale.pack.key}` : item.foodId);
 
@@ -70,36 +70,49 @@ export function photoLines(items: MealItem[]): PhotoLine[] {
     const id = lineIdOf(item);
     lines.set(id, [...(lines.get(id) ?? []), item]);
   }
-  return [...lines].map(([id, rows]) => ({
-    id, rows, factor: rows[0].acceptance === 'refused' ? 'refused' : rows[0].quantity / rows[0].scale!.one,
-  }));
+  return [...lines].map(([id, rows]) => ({ id, rows, factor: rows[0].quantity / rows[0].scale!.one }));
 }
 
 const onLine = (item: MealItem, id: string) => item.scale !== undefined && lineIdOf(item) === id;
 /** A food asked apart from a pack's line (see MealItem.partOf): it goes, and is refused, with the line. */
 const partOfLine = (item: MealItem, id: string) => item.partOf !== undefined && `pack|${item.partOf.key}` === id;
 
+/** Every row of a line at the amount `quantityOf` gives it, together: no longer an estimate. */
+function sized(items: MealItem[], id: string, quantityOf: (scale: MealScale) => number): MealItem[] {
+  return items.map((item) => (onLine(item, id)
+    ? { ...item, quantity: quantityOf(item.scale!), scale: { ...item.scale!, estimated: false } }
+    : item));
+}
+
 /**
- * Every row of a line at one chip, together; a tapped line is no longer an estimate. A food asked
- * apart from the pack is refused with it, and given back what she ate of it when the pack is eaten
- * again; what the parent said she ate of it stands, their Refused included, its amount not being the
- * line's.
+ * Every row of a line at one amount, `factor` times its one, together (a chip, a pack's typed count);
+ * a tapped line is no longer an estimate. Only the amount: what she ate of it, refused included,
+ * stays as it was, and so do the foods asked apart from it.
  */
-export function setLine(items: MealItem[], id: string, factor: LineFactor): MealItem[] {
+export function setLine(items: MealItem[], id: string, factor: number): MealItem[] {
+  return sized(items, id, (scale) => scale.one * factor);
+}
+
+/** A lone line (one row) at an amount typed in its own unit, exactly: never one × typed / one, float noise saved. */
+export function setLineQuantity(items: MealItem[], id: string, quantity: number): MealItem[] {
+  return sized(items, id, () => quantity);
+}
+
+/**
+ * What she ate of a line: every row of it, together, at the amount it stands at. A food asked apart
+ * from the pack is refused with it, and given back what she ate of it when the pack is eaten again;
+ * what the parent said she ate of it stands, their Refused included, its amount not being the line's.
+ */
+export function setLineAcceptance(items: MealItem[], id: string, acceptance: Acceptance): MealItem[] {
   return items.map((item) => {
     if (partOfLine(item, id)) {
-      if (factor === 'refused') return refusedWithPack(item);
+      if (acceptance === 'refused') return refusedWithPack(item);
       if (!item.ownAcceptance) return item;
       const back: MealItem = { ...item, acceptance: item.ownAcceptance };
       delete back.ownAcceptance;
       return back;
     }
-    return onLine(item, id) ? {
-      ...item,
-      quantity: item.scale!.one * (factor === 'refused' ? 1 : factor),
-      acceptance: factor === 'refused' ? 'refused' : 'all',
-      scale: { ...item.scale!, estimated: false },
-    } : item;
+    return onLine(item, id) ? { ...item, acceptance } : item;
   });
 }
 
@@ -114,7 +127,7 @@ export function isRefusedPack(pack: PackRef | undefined, items: MealItem[]): boo
 
 /**
  * Every pack's foods answered as its card shows the pack: as its first food is, eaten or refused, at
- * its chip. A photo may read them apart (one eaten, one refused): the card would show the jar eaten
+ * its amount (a refused pack's included: refused at the amount the parent gave it). A photo may read them apart (one eaten, one refused): the card would show the jar eaten
  * while its foods asked apart were not asked, a first allergen she ate dropped with no tap.
  */
 export function asTheirPacks(items: MealItem[]): MealItem[] {
@@ -127,8 +140,7 @@ export function asTheirPacks(items: MealItem[]): MealItem[] {
       firsts.set(key, item);
       return item;
     }
-    const refused = first.acceptance === 'refused';
-    const same: MealItem = { ...item, quantity: item.scale.one * (refused ? 1 : first.quantity / first.scale.one) };
+    const same: MealItem = { ...item, quantity: item.scale.one * (first.quantity / first.scale.one) };
     if (first.acceptance) same.acceptance = first.acceptance;
     else delete same.acceptance;
     return same;

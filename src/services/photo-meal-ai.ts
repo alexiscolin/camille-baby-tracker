@@ -57,7 +57,7 @@ Each food
 - foodUnit: how the food is given: piece (counted), tsp (spooned) or ml (a drink). Set it only when its line says "unit: unknown" or the food is new (foodId null); otherwise null. Judge it from what the food is: biscuits, crackers, bread, eggs and sausages are counted; purées, yoghurt, porridge and powders are spooned; drinks are ml. A product's own label still decides how it is counted: give foodUnit all the same.
 - pieceName: when foodUnit is piece, the English singular noun for one piece ("biscuit", "cracker", "slice"); otherwise null.
 - pack: for each food taken from a prepared product's ingredient list (a baby-food pouch, jar or cup, a ready meal, frozen cubes): that product's name as printed on its front, the same text on each of its foods. null for a food sold alone, a product taken whole, a recipe or a note.
-- packContent: that product's net contents (内容量) exactly as printed, the same text on each of its foods: 「70g」, 「15g×8個」. null when not visible, and for a product mixed with water or milk before eating.
+- packContent: that product's net contents (内容量) exactly as printed, the same text on each of its foods: 「70g」, 「15g×8個」. When the product is divided into portions (blocks, cubes, 個, 食, ブロック) and their count is printed anywhere on its pack (its front included), give that count in brackets after its printed net weight: 「90g（6ブロック）」; 「15g×8個」 already gives it. Never count the portions yourself from a weight, nor give a count without its printed weight. null when not visible, and for a product mixed with water or milk before eating.
 - share: the % printed beside this food in that product's ingredient list (りんご(40%) → 40); null when none is printed. Never 果汁100%, a % of daily value or a nutrition value.
 
 Product label
