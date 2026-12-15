@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_SEED } from '../data/food-seed';
-import { lonePortions, packOneGrams, piecesFromGrams, packShares, splitPack, toPortionFood } from './photo-amounts';
+import { lonePortions, packOneGrams, piecesFromGrams, packShares, splitPack, startPortions, toPortionFood } from './photo-amounts';
 import type { WeaningStage } from '../types/food';
 
 const seed = (id: string) => toPortionFood(FOOD_SEED.find((s) => s.id === id)!);
@@ -118,6 +118,26 @@ describe('packOneGrams for a pack of portions', () => {
   it('should give nothing for a count alone when her meal is unknown, as before', () => {
     expect(packOneGrams('6個入', noPortion, 2)).toBeNull();
     expect(packOneGrams('6個入', [okayu, carrot], 2)).toEqual(guessedMeal(110));
+  });
+});
+
+// Untouched, a pack of portions saves about her meal, never one block of it.
+describe('startPortions', () => {
+  const okayu = seed('okayu-10x');
+
+  it('should start at the count of portions nearest her stage meal', () => {
+    expect(startPortions(15, [apple, banana, carrot], 2)).toBe(2);
+    expect(startPortions(25, [apple, banana, carrot], 2)).toBe(1);
+  });
+
+  // The pack's chips count 1 · 2 · 3: one of them always stands lit.
+  it('should start within the chips, 1 to 3', () => {
+    expect(startPortions(15, [okayu, carrot], 2)).toBe(3);
+    expect(startPortions(100, [apple, banana, carrot], 2)).toBe(1);
+  });
+
+  it('should start at one portion when her stage meal is unknown', () => {
+    expect(startPortions(15, [{ ...carrot, gramsPerTsp: undefined }], 2)).toBe(1);
   });
 });
 

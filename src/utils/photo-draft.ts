@@ -2,7 +2,7 @@ import type { Acceptance, MealItem, MealScale, WeaningStage } from '../types/foo
 import type { CatalogEntry, FoodChoice, VoiceMealResponseItem } from '../types/voice-meal';
 import type { Settled } from './voice-meal-draft';
 import { nameKey, productAllergens } from './custom-food';
-import { isWeighedPiece, lonePortions, packOneGrams, packShares, piecesFromGrams, splitPack, type PortionFood } from './photo-amounts';
+import { isWeighedPiece, lonePortions, packOneGrams, packShares, piecesFromGrams, splitPack, startPortions, type PortionFood } from './photo-amounts';
 import { lineKey } from './photo-lines';
 
 /** One item of the answer and what it became. */
@@ -17,9 +17,12 @@ function estimable(foodId: string, catalog: Map<string, CatalogEntry>): CatalogE
   return entry && !firstIntroduction(entry) ? entry : undefined;
 }
 
-/** A note on the photos is taken as is: what it says she ate (a refusal included) stays on the row. */
-function lineRow(food: FoodChoice, scale: MealScale, heard: Acceptance | null, unit: 'g' | 'piece' = 'g'): Settled {
-  const row: MealItem = { foodId: food.foodId, name: food.name, quantity: scale.one, unit, acceptance: heard ?? 'all', scale };
+/**
+ * A note on the photos is taken as is: what it says she ate (a refusal included) stays on the row.
+ * At `factor` times its one: a pack of portions starts at several.
+ */
+function lineRow(food: FoodChoice, scale: MealScale, heard: Acceptance | null, unit: 'g' | 'piece' = 'g', factor = 1): Settled {
+  const row: MealItem = { foodId: food.foodId, name: food.name, quantity: scale.one * factor, unit, acceptance: heard ?? 'all', scale };
   return { kind: 'row', settles: lineKey(food.foodId, scale), row };
 }
 
@@ -39,15 +42,17 @@ function sizePack(group: ReadItem[], catalog: Map<string, CatalogEntry>, stage: 
   if (!container) return group.map((r) => r.result);
   const grams = splitPack(container.grams, packShares(group.map((r) => r.item.share ?? null)));
   const pack = { key: nameKey(name), name, grams: container.grams, guessed: container.guessed };
+  const start = container.units ? startPortions(container.grams, foods, stage) : 1;
   return group.map(({ item, result }, i) => {
     const scale: MealScale = { one: grams[i], steps: container.units ? 'count' : 'fraction', estimated: true, pack };
     if (result.kind !== 'question') return result;
     const question = { ...result.question, pack: { key: pack.key, name } };
     if (question.food) {
-      return estimable(question.food.foodId, catalog) ? lineRow(question.food, scale, item.acceptance) : { ...result, question };
+      return estimable(question.food.foodId, catalog) ? lineRow(question.food, scale, item.acceptance, 'g', start) : { ...result, question };
     }
     if (!question.pick) return { ...result, question };
-    const choices = question.pick.choices.map((c) => (!c.isNew && estimable(c.foodId, catalog) ? { ...c, scale } : c));
+    const sized = start === 1 ? { scale } : { scale, factor: start };
+    const choices = question.pick.choices.map((c) => (!c.isNew && estimable(c.foodId, catalog) ? { ...c, ...sized } : c));
     return { ...result, question: { ...question, pick: { ...question.pick, choices } } };
   });
 }

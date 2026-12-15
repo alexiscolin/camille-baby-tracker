@@ -1815,16 +1815,27 @@ describe('toVoiceDraft for photos', () => {
       expect(d.ready.map((r) => r.quantity)).toEqual([28, 28, 14]);
     });
 
-    it('should count units of a pack sold by the piece', () => {
+    // Two units of 15 g make her 30 g meal: the pack starts there, estimated, its chip « 2 » lit.
+    it('should count units of a pack sold by the piece, starting at the count nearest her meal', () => {
       const d = toVoiceDraft(res({ items: pouch({ packContent: '15g×8個' }) }), lines());
-      expect(d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams])).toEqual([[8, 'count', 15], [5, 'count', 15], [3, 'count', 15]]);
+      expect(d.ready.map((r) => [r.quantity, r.scale?.one, r.scale?.steps, r.scale?.estimated, r.scale?.pack?.grams]))
+        .toEqual([[16, 8, 'count', true, 15], [10, 5, 'count', true, 15], [6, 3, 'count', true, 15]]);
+    });
+
+    it('should start a pack\'s food still to pick at the same count', () => {
+      const units = { packContent: '15g×8個' };
+      const d = toVoiceDraft(res({ items: [
+        inPouch('りんご', 'apple', units), inPouch('バナナ', 'banana', units), inPouch('にんじん', 'carrot', { ...units, alternatives: ['carrot-raw'] }),
+      ] }), lines());
+      expect(d.ready.map((r) => r.quantity)).toEqual([16, 10]);
+      for (const c of d.questions[0].pick!.choices) expect([c.scale?.one, c.factor]).toEqual([3, 2]);
     });
 
     // A pack of 6 frozen blocks: its chips count blocks, each a portion of the printed weight.
     it('should count the portions a pack holds, its total over the count printed beside it', () => {
       const counted = (d: ReturnType<typeof toVoiceDraft>) => d.ready.map((r) => [r.quantity, r.scale?.steps, r.scale?.pack?.grams, r.scale?.pack?.guessed]);
       expect(counted(toVoiceDraft(res({ items: pouch({ packContent: '90g（6ブロック）' }) }), lines())))
-        .toEqual([[8, 'count', 15, false], [5, 'count', 15, false], [3, 'count', 15, false]]);
+        .toEqual([[16, 'count', 15, false], [10, 'count', 15, false], [6, 'count', 15, false]]);
     });
 
     // A count with no weight, or a « portion » of a few grams: one guessed meal in parts, as before

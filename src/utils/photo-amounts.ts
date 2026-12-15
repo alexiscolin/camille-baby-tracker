@@ -132,6 +132,20 @@ function containerGrams(
   return { grams: meal, units: false, guessed: true };
 }
 
+/** A pack of portions starts at most at this count: its chips count 1 · 2 · 3 (see PhotoLineCard). */
+const MAX_START_PORTIONS = 3;
+
+/**
+ * How many of a pack's portions it starts at, estimated: the count nearest her stage meal, so an
+ * untouched pack saves about her meal, never one block of it. Within its chips, one always lit; one
+ * portion when her stage meal is unknown.
+ */
+export function startPortions(portionGrams: number, foods: PortionFood[], stage: WeaningStage): number {
+  const meal = stageMeal(foods, stage);
+  if (meal === 0) return 1;
+  return Math.min(MAX_START_PORTIONS, Math.max(1, Math.round(meal / portionGrams)));
+}
+
 /** A food counted in pieces that has a weight per piece: its portion in grams can be turned into pieces. */
 export const isWeighedPiece = (food: PortionFood): food is PortionFood & { gramsPerPiece: number } =>
   food.unit === 'piece' && food.gramsPerPiece !== undefined;
