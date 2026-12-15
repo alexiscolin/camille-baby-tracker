@@ -151,8 +151,8 @@ describe('isSchemaTooLarge', () => {
 describe('VOICE_ERROR_MESSAGES', () => {
   it('should have the exact copy', () => {
     expect(VOICE_ERROR_MESSAGES).toEqual({
-      'mic-denied': 'Microphone blocked. Allow it in Settings, or type instead.',
-      'mic-unsupported': 'No microphone here. Type instead.',
+      'mic-denied': 'Microphone blocked. Allow it in Settings, or use Describe.',
+      'mic-unsupported': 'No microphone here. Use Describe instead.',
       interrupted: 'Recording stopped. Try again.',
       offline: 'No connection. Try again.',
       connection: 'No connection or too slow. Try again.',
