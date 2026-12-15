@@ -222,6 +222,50 @@ describe('PhotoLineCard', () => {
       expect(input).toHaveAccessibleDescription(why);
     });
 
+    // Typed, even the amount it already stands at, an estimate is confirmed there and then, as a chip
+    // tap confirms it; only a field left untouched waits for Save.
+    it('should confirm the estimate when the amount it stands at is typed, as a chip would', async () => {
+      const onChange = vi.fn();
+      render(<PhotoLines items={[...blocks(), { ...kabocha, quantity: 23 }]} onChange={onChange} />);
+      await userEvent.type(field(screen.getByRole('group', { name: BLOCKS_TITLE })), '1{Enter}');
+      expect(onChange.mock.calls[0][0].slice(0, 3).map((i: MealItem) => [i.quantity, i.scale?.estimated]))
+        .toEqual([[8, false], [5, false], [3, false]]);
+      // Drawn « 23 », no chip at it: typed again, it is the parent's.
+      const lone = field(screen.getByRole('group', { name: 'Kabocha' }));
+      expect(lone).toHaveValue('23');
+      await userEvent.clear(lone);
+      await userEvent.type(lone, '23{Enter}');
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange.mock.calls[1][0][3]).toEqual({ ...kabocha, quantity: 23, scale: { ...kabocha.scale!, estimated: false } });
+    });
+
+    // What a chip records, typing records too: a bag of 12 biscuits, three portions of 180 g.
+    it('should take any amount up to its largest chip, whatever a meal holds', async () => {
+      const onChange = vi.fn();
+      const biscuits = { ...senbei(12), quantity: 2, product: { ...SENBEI, gramsPerPiece: 5, piecesPerPack: 12 } };
+      const big = blocks().map((r) => ({ ...r, scale: { ...r.scale!, pack: { ...r.scale!.pack!, grams: 180 } } }));
+      render(<PhotoLines items={[biscuits, ...big]} onChange={onChange} />);
+      await userEvent.type(field(screen.getByRole('group', { name: 'Rice cracker' })), '12{Enter}');
+      await userEvent.type(field(screen.getByRole('group', { name: `${BLOCKS} · 180 g each` })), '3{Enter}');
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange.mock.calls[0][0][0]).toMatchObject({ quantity: 12, scale: { estimated: false } });
+      expect(onChange.mock.calls[1][0].slice(1).map((i: MealItem) => i.quantity)).toEqual([24, 15, 9]);
+    });
+
+    it('should hold an amount past its largest chip to what a meal holds', async () => {
+      const onChange = vi.fn();
+      const biscuits = { ...senbei(12), quantity: 2, product: { ...SENBEI, gramsPerPiece: 5, piecesPerPack: 12 } };
+      const big = blocks().map((r) => ({ ...r, scale: { ...r.scale!, pack: { ...r.scale!.pack!, grams: 180 } } }));
+      render(<PhotoLines items={[biscuits, ...big]} onChange={onChange} />);
+      const bag = field(screen.getByRole('group', { name: 'Rice cracker' }));
+      const pack = field(screen.getByRole('group', { name: `${BLOCKS} · 180 g each` }));
+      await userEvent.type(bag, '13{Enter}');
+      await userEvent.type(pack, '4{Enter}');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(bag).toHaveAccessibleDescription('Too much for one meal');
+      expect(pack).toHaveAccessibleDescription('Too much for one meal');
+    });
+
     it('should hold a lone food to the bounds of a typed amount', async () => {
       const onChange = vi.fn();
       render(<PhotoLines items={[kabocha, egg()]} onChange={onChange} pieceNameOf={(id) => NOUNS[id]} gramsPerPieceOf={EGG_GRAMS} />);

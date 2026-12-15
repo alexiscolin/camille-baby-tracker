@@ -106,29 +106,35 @@ function chipsOf(line: PhotoLine, gramsPerPieceOf?: GramsPerPieceOf): Chip[] {
 /**
  * A line's free amount, in its chips' unit: a pack's portions or packs, setting all its rows as a
  * chip would; a lone food's own unit (g, or its pieces by their noun), set exactly as typed. `fits`:
+ * up to its largest chip, as that chip records it (a bag of 12, three portions of 180 g); past it,
  * the bounds of an amount said for a meal (see validAmount), a pack's weighed in its grams.
  */
 interface TypedAmount { unit: string; value: number; set: (items: MealItem[], value: number) => MealItem[]; fits: (value: number) => boolean }
 
-function typedAmountOf(line: PhotoLine, pieceNameOf?: PieceNameOf, gramsPerPieceOf?: GramsPerPieceOf): TypedAmount {
+function typedAmountOf(line: PhotoLine, chips: Chip[], pieceNameOf?: PieceNameOf, gramsPerPieceOf?: GramsPerPieceOf): TypedAmount {
   const [row] = line.rows;
-  const { pack, steps } = row.scale!;
+  const { one, pack, steps } = row.scale!;
+  // A chip sets a factor of the line's one: in a lone food's own unit, that many times its one.
+  const largest = Math.max(...chips.map((chip) => chip.factor)) * (pack ? 1 : one);
+  const fitsOr = (withinMeal: (value: number) => boolean) => (value: number) => value <= largest + 1e-9 || withinMeal(value);
   if (pack) {
     return {
       unit: steps === 'count' ? 'portions' : 'packs',
       value: line.factor,
       set: (items, value) => setLine(items, line.id, value),
-      fits: (value) => validAmount(value * pack.grams, 'g', undefined) !== null,
+      fits: fitsOr((value) => validAmount(value * pack.grams, 'g', undefined) !== null),
     };
   }
   const set = (items: MealItem[], value: number) => setLineQuantity(items, line.id, value);
-  if (row.unit !== 'piece') return { unit: row.unit, value: row.quantity, set, fits: (value) => validAmount(value, row.unit, undefined) !== null };
+  if (row.unit !== 'piece') {
+    return { unit: row.unit, value: row.quantity, set, fits: fitsOr((value) => validAmount(value, row.unit, undefined) !== null) };
+  }
   const gramsPerPiece = gramsPerPieceOf?.(row.foodId) ?? row.product?.gramsPerPiece ?? undefined;
   return {
     unit: pieceNameOf?.(row.foodId)?.other ?? row.pieceName?.other ?? 'pieces',
     value: row.quantity,
     set,
-    fits: (value) => validAmount(value, 'piece', gramsPerPiece === undefined ? undefined : { gramsPerPiece }) !== null,
+    fits: fitsOr((value) => validAmount(value, 'piece', gramsPerPiece === undefined ? undefined : { gramsPerPiece }) !== null),
   };
 }
 
@@ -168,7 +174,8 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
   const tap = (factor: number) => onChange(setLine(items, line.id, factor));
   const notes = stillAskedOf(line, asked);
   const chips = chipsOf(line, gramsPerPieceOf);
-  const typed = typedAmountOf(line, pieceNameOf, gramsPerPieceOf);
+  const typed = typedAmountOf(line, chips, pieceNameOf, gramsPerPieceOf);
+  const estimated = line.rows.some((row) => row.scale!.estimated);
 
   /**
    * Drawn from the meal, the field shows the line's amount while no chip does, as a row prints it
@@ -180,11 +187,14 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
   const [shown, setShown] = useState(recorded);
   /** The amount the field's own text recorded, while the line stands at it. */
   const [own, setOwn] = useState<number | null>(null);
+  /** The text is the parent's, typed since the field last drew or recorded it: only then is it recorded. */
+  const [typing, setTyping] = useState(false);
   if (shown !== recorded) {
     setShown(recorded);
     if (own === null || !sameQuantity(own, typed.value)) {
       setText(recorded);
       setOwn(null);
+      setTyping(false);
     }
   }
   const parsed = parseQuantity(text);
@@ -193,11 +203,14 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
   /**
    * The typed text is an amount once the parent is done with it: on Enter, or when focus leaves the
    * field; never per keystroke. Not an amount, zero or past a meal: nothing recorded, the text kept as
-   * typed with why. The amount it stands at already, or the text it was drawn with (rounded: never
-   * the amount itself): nothing to record.
+   * typed with why. Left untouched (the text it was drawn with is rounded: never the amount itself),
+   * nothing to record. The amount it stands at, typed: an estimate is confirmed, as a chip tap
+   * confirms it; a confirmed amount has nothing to record.
    */
   function commit() {
-    if (parsed === null || problem !== null || text === recorded || sameQuantity(parsed, typed.value)) return;
+    if (!typing || parsed === null || problem !== null) return;
+    setTyping(false);
+    if (sameQuantity(parsed, typed.value) && !estimated) return;
     setOwn(parsed);
     onChange(typed.set(items, parsed));
   }
@@ -252,6 +265,7 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
             onClick={() => {
               setText('');
               setOwn(null);
+              setTyping(false);
               tap(chip.factor);
             }}
           >
@@ -267,7 +281,10 @@ export function PhotoLineCard({ entry, line, items, onChange, onRemoved, hintOf,
           // Empty, a pill with its unit alone reads as a label: it says it is typed in.
           placeholder="Other"
           text={text}
-          onText={setText}
+          onText={(next) => {
+            setText(next);
+            setTyping(true);
+          }}
           onDone={commit}
           onBlur={commit}
           invalid={problem !== null}
